@@ -8,6 +8,7 @@ import { getLiveLinkCopy } from "@/content/live-link";
 import { trackEvent } from "@/lib/analytics/events";
 import { getGeneratorTemplateById, isProTemplateId } from "@/lib/generator/templates";
 import type { GeneratorSettings } from "@/lib/generator/types";
+import { getLiveLinkId } from "@/lib/live/live-link-id";
 import {
   buildLiveTimerUrl,
   LIVE_TIMER_MAX_SECONDS,
@@ -89,6 +90,8 @@ function LiveLinkDialogContent({
   const [copied, setCopied] = useState(false);
   const [copyFallback, setCopyFallback] = useState(false);
   const [licenseToken] = useState(() => getStoredProToken());
+  // Ready before the link is shown, so a manual copy carries the same number.
+  const [linkId] = useState(() => getLiveLinkId());
 
   const timeZone = useMemo(
     () => Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
@@ -134,6 +137,7 @@ function LiveLinkDialogContent({
       message,
       licenseToken: proTemplate && isPro ? licenseToken : null,
     }),
+    linkId,
   );
 
   const copiedPayload = () => ({
@@ -165,7 +169,7 @@ function LiveLinkDialogContent({
       setCopied(false);
       setCopyFallback(true);
     }
-    trackEvent("live_link_copied", copiedPayload());
+    trackEvent("live_link_copied", copiedPayload(), { linkId });
   };
 
   const handlePreview = () => {

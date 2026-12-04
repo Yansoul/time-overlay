@@ -3,6 +3,9 @@ import React, { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+vi.mock("posthog-js", () => ({ default: { capture: vi.fn() } }));
+import posthog from "posthog-js";
+
 import { LiveLinkDialog } from "@/components/generator/live-link-dialog";
 import { createGeneratorSettings } from "@/lib/generator/defaults";
 import type { GeneratorSettings } from "@/lib/generator/types";
@@ -83,6 +86,7 @@ describe("LiveLinkDialog", () => {
   afterEach(async () => {
     await act(async () => root.unmount());
     container.remove();
+    delete window.gtag;
     vi.clearAllMocks();
   });
 
@@ -178,6 +182,66 @@ describe("LiveLinkDialog", () => {
     await act(async () => button("Copy").click());
 
     expect(writeText).toHaveBeenCalledWith(linkInput().value);
+    expect(container.textContent).toContain("Copied");
+  });
+
+  function copiedLinkIds() {
+    return writeText.mock.calls.map(([link]) =>
+      new URL(link as string).searchParams.get("lid"),
+    );
+  }
+
+  function copiedEvents() {
+    return vi
+      .mocked(posthog.capture)
+      .mock.calls.filter(([name]) => name === "live_link_copied")
+      .map(([, properties]) => properties);
+  }
+
+  it("keeps one link number across repeat copies, new settings and reopening", async () => {
+    await renderDialog();
+    await act(async () => button("Copy").click());
+    await act(async () => button("Count up").click());
+    await act(async () => button("Copied").click());
+    await renderDialog({ open: false });
+    await renderDialog();
+    await act(async () => button("Copy").click());
+
+    const ids = copiedLinkIds();
+    expect(ids).toHaveLength(3);
+    expect(ids[0]).toMatch(/^[0-9a-f]{32}$/);
+    expect(new Set(ids).size).toBe(1);
+    expect(copiedEvents().map((event) => event?.linkId)).toEqual(ids);
+  });
+
+  it("sends the number to PostHog only, and never the link itself", async () => {
+    const gtag = vi.fn();
+    window.gtag = gtag;
+    await renderDialog();
+    await act(async () => button("Copy").click());
+
+    const [event] = copiedEvents();
+    expect(event).toEqual({
+      mode: "countdown",
+      templateId: expect.any(String),
+      endBehavior: "hold",
+      resolution: expect.any(String),
+      isPro: false,
+      proTemplate: false,
+      linkId: copiedLinkIds()[0],
+    });
+    expect(JSON.stringify(gtag.mock.calls)).not.toContain(copiedLinkIds()[0]);
+  });
+
+  it("still copies when analytics throws", async () => {
+    vi.mocked(posthog.capture).mockImplementation(() => {
+      throw new Error("analytics broken");
+    });
+    await renderDialog();
+    await act(async () => button("Copy").click());
+    vi.mocked(posthog.capture).mockReset();
+
+    expect(writeText).toHaveBeenCalledTimes(1);
     expect(container.textContent).toContain("Copied");
   });
 });

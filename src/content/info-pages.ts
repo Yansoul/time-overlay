@@ -32,6 +32,7 @@ export type InfoPageContent = {
 };
 
 const UPDATED_AT = "2026-10-26";
+const PRIVACY_UPDATED_AT = "2026-12-04";
 
 function displayEmail(): string {
   return publicationConfig.contactEmail || "[public contact email pending]";
@@ -113,7 +114,7 @@ function buildEnglishPages(): Record<InfoPageKey, InfoPageContent> {
         operator +
         " about a privacy request.",
       updatedLabel: "Effective and last updated",
-      updatedAt: UPDATED_AT,
+      updatedAt: PRIVACY_UPDATED_AT,
       sections: [
         {
           heading: "Scope and operator",
@@ -179,6 +180,14 @@ function buildEnglishPages(): Record<InfoPageKey, InfoPageContent> {
           paragraphs: [
             "If you join the Time Overlay Desktop waitlist, Time Overlay stores the email address you enter together with your answers (platform, intended use, and price expectation) and an approximate country derived from your network. These are kept in PostHog and used only to announce the beta and to decide what to build first.",
             "Waitlist emails are not sold or shared for advertising. To be removed from a waitlist, email the privacy contact above.",
+          ],
+        },
+        {
+          heading: "Live links and OBS status",
+          paragraphs: [
+            "When you open the live link dialog, your browser creates a random link number and keeps it in its local storage. It is not derived from your name, email, license, or device. Live links you copy include this number, and later links copied in the same browser reuse it. Links copied before this was introduced have no number and keep working.",
+            "Time Overlay sends the number to PostHog when you copy a live link and when that link is opened, for example as an OBS browser source. This shows whether copied links are used later and which kinds of timer people rely on. Clearing this site's data gives later links a new number; links you already copied keep the old one.",
+            "Inside OBS, the live page reads whether OBS is streaming or recording when it loads, and records the first time streaming or recording starts after that. This is sent to PostHog with the link number, if the link has one, to understand whether the timer is used in real broadcasts and recordings. The page does not read your stream key, streaming platform, scenes, audio, or video. When the status cannot be read, it is recorded as unknown.",
           ],
         },
         {
@@ -415,7 +424,7 @@ function buildChinesePages(): Record<InfoPageKey, InfoPageContent> {
       heading: "隐私政策",
       lead: `本政策说明 Time Overlay 会处理哪些信息、哪些内容留在设备上、分析服务可能收到什么数据，以及如何就隐私问题联系 ${operator}。`,
       updatedLabel: "生效及最后更新",
-      updatedAt: UPDATED_AT,
+      updatedAt: PRIVACY_UPDATED_AT,
       sections: [
         {
           heading: "适用范围与运营者",
@@ -477,6 +486,14 @@ function buildChinesePages(): Record<InfoPageKey, InfoPageContent> {
           paragraphs: [
             "如果你加入 Time Overlay Desktop 等候名单，Time Overlay 会保存你填写的邮箱和问卷回答（平台、用途、价格预期），以及根据网络推断的大致国家。这些信息保存在 PostHog 中，仅用于通知测试版上线和决定优先开发的功能。",
             "等候名单邮箱不会被出售，也不会用于广告。如需从名单中移除，请发邮件至上方的隐私联系邮箱。",
+          ],
+        },
+        {
+          heading: "直播链接与 OBS 状态",
+          paragraphs: [
+            "打开直播链接弹窗时，浏览器会生成一个随机的链接编号，并保存在本地存储中。编号不是由你的姓名、邮箱、许可证或设备信息推导出来的。你复制的直播链接会带上这个编号，之后在同一浏览器中复制的链接会沿用它。此功能上线前复制的链接没有编号，仍可照常使用。",
+            "你复制直播链接时，以及链接被打开时（例如作为 OBS 浏览器源），Time Overlay 会把编号发送给 PostHog，用于了解复制的链接之后是否被使用，以及哪类计时器更常用。清理本网站的数据后，新复制的链接会使用新编号；已经复制的链接仍保留原编号。",
+            "在 OBS 中，直播页面会在加载时读取 OBS 是否正在推流或录制，并记录此后第一次开始推流和第一次开始录制。这些状态会连同链接编号（如果链接带有编号）发送给 PostHog，用于了解计时器是否用在真实的直播和录制中。页面不会读取你的推流密钥、直播平台、场景、音频或视频。读不到状态时，会记为“未知”。",
           ],
         },
         {

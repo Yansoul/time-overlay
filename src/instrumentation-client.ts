@@ -2,6 +2,7 @@ import posthog from "posthog-js";
 
 import { posthogConfig } from "@/lib/analytics/posthog";
 import { detectAiReferrerSource } from "@/lib/analytics/ai-referrer";
+import { stripLiveLinkFromOutputEvents } from "@/lib/live/live-analytics";
 
 // `instrumentation-client` runs after the HTML document loads but before React
 // hydration (Next.js 15.3+ convention). That is the point PostHog recommends
@@ -24,6 +25,7 @@ try {
           capture_pageview: false,
           capture_pageleave: false,
           disable_session_recording: true,
+          before_send: stripLiveLinkFromOutputEvents,
         }
       : {}),
   });

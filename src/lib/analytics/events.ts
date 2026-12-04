@@ -52,9 +52,14 @@ export type AnalyticsEventName =
   | "presenter_waitlist_failed"
   | "email_captured";
 
+/**
+ * `posthogOnly` properties stay out of Google Analytics and pvuv. Use it for
+ * identifiers such as the anonymous live link number.
+ */
 export function trackEvent(
   event: AnalyticsEventName,
   payload: AnalyticsEventPayload = {},
+  posthogOnly: Record<string, string | null> = {},
 ): void {
   if (typeof window === "undefined") {
     return;
@@ -66,7 +71,11 @@ export function trackEvent(
   // Forwarding the funnel events here lets us analyse them alongside
   // autocaptured pageviews. Every caller fires on a user interaction, which
   // can only happen after init has run — capture() is a noop before init.
-  posthog.capture(event, payload);
+  try {
+    posthog.capture(event, { ...payload, ...posthogOnly });
+  } catch {
+    // Tracking must not interrupt the action being tracked.
+  }
 
   const gtag: GtagFn | undefined =
     typeof window.gtag === "function" ? window.gtag : undefined;

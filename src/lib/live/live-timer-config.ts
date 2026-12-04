@@ -14,6 +14,7 @@ import type {
   TemplateId,
   TimerDisplayFormat,
 } from "@/lib/generator/types";
+import { LIVE_LINK_ID_PARAM, parseLiveLinkId } from "@/lib/live/live-link-id";
 
 export const LIVE_TIMER_MAX_SECONDS = 359_999; // 99:59:59
 export const LIVE_MESSAGE_MAX_LENGTH = 40;
@@ -43,6 +44,8 @@ export type LiveTimerConfig = {
 
 export type LiveTimerParseResult = {
   config: LiveTimerConfig;
+  /** Anonymous link number; null on links copied before it existed. */
+  linkId: string | null;
   preview: boolean;
   debug: boolean;
   warnings: string[];
@@ -329,13 +332,18 @@ export function parseLiveTimerParams(params: URLSearchParams): LiveTimerParseRes
       message,
       licenseToken,
     },
+    linkId: parseLiveLinkId(params.get(LIVE_LINK_ID_PARAM)),
     preview,
     debug,
     warnings,
   };
 }
 
-export function buildLiveTimerUrl(origin: string, config: LiveTimerConfig): string {
+export function buildLiveTimerUrl(
+  origin: string,
+  config: LiveTimerConfig,
+  linkId: string | null = null,
+): string {
   const url = new URL("/live", origin);
   const params = url.searchParams;
   const templateDefaults = createGeneratorSettings({
@@ -380,6 +388,9 @@ export function buildLiveTimerUrl(origin: string, config: LiveTimerConfig): stri
   }
   if (config.licenseToken !== null) {
     params.set("license", config.licenseToken);
+  }
+  if (linkId !== null) {
+    params.set(LIVE_LINK_ID_PARAM, linkId);
   }
 
   return url.toString();

@@ -173,6 +173,33 @@ describe("POST /api/live-feedback", () => {
     expect(upstream).not.toHaveBeenCalled();
   });
 
+  it("stops reading a streamed body once it passes the limit", async () => {
+    let pulled = 0;
+    const body = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        pulled += 1;
+        controller.enqueue(new Uint8Array(4096).fill(32));
+        if (pulled === 100) {
+          controller.close();
+        }
+      },
+    });
+    const streamed = new Request("https://timeoverlay.co/api/live-feedback", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        origin: "https://timeoverlay.co",
+        "x-forwarded-for": "203.0.113.5",
+      },
+      body,
+      duplex: "half",
+    } as RequestInit);
+
+    expect((await POST(streamed)).status).toBe(413);
+    expect(pulled).toBeLessThan(10);
+    expect(upstream).not.toHaveBeenCalled();
+  });
+
   it("pretends success for a filled honeypot", async () => {
     expect((await POST(request({ ...feedback, company: "Acme" }))).status).toBe(200);
     expect(upstream).not.toHaveBeenCalled();

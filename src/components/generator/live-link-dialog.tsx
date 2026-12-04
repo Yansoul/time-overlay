@@ -3,15 +3,24 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Check, ExternalLink, Lock, X } from "lucide-react";
 
+import { LiveLinkFeedback } from "@/components/generator/live-link-feedback";
 import { Button } from "@/components/ui/button";
 import { getLiveLinkCopy } from "@/content/live-link";
 import { trackEvent } from "@/lib/analytics/events";
 import { getGeneratorTemplateById, isProTemplateId } from "@/lib/generator/templates";
 import type { GeneratorSettings } from "@/lib/generator/types";
+import { buildLocalizedPath, defaultLocale, isEnabledLocale } from "@/lib/i18n";
+import type { LiveFeedbackContext } from "@/lib/live/live-feedback";
+import {
+  markLiveFeedbackShown,
+  shouldAskLiveFeedback,
+} from "@/lib/live/live-feedback-client";
+import { getLiveLinkId } from "@/lib/live/live-link-id";
 import {
   buildLiveTimerUrl,
   LIVE_TIMER_MAX_SECONDS,
   liveConfigFromGeneratorSettings,
+  liveDurationSeconds,
   type LiveTimerEndBehavior,
   type LiveTimerMode,
 } from "@/lib/live/live-timer-config";
@@ -31,6 +40,9 @@ const labelClassName =
 
 const fieldClassName =
   "mt-2 h-10 w-full rounded-none border border-border/80 bg-background/65 px-3 text-sm text-foreground outline-none transition-colors placeholder:text-muted-foreground/70 focus:border-tertiary";
+
+/** Lets "Copied" register before the question appears. */
+const QUESTION_DELAY_MS = 400;
 
 function pad(value: number): string {
   return String(value).padStart(2, "0");
@@ -68,7 +80,11 @@ function LiveLinkDialogContent({
 }: Omit<LiveLinkDialogProps, "open">) {
   const copy = getLiveLinkCopy(locale);
   const panelRef = useRef<HTMLDivElement | null>(null);
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+  const spacerRef = useRef<HTMLDivElement | null>(null);
   const linkInputRef = useRef<HTMLInputElement | null>(null);
+  const copyButtonRef = useRef<HTMLButtonElement | null>(null);
+  const questionTimerRef = useRef<number | null>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
   const copyResetRef = useRef<number | null>(null);
   const openedReportedRef = useRef(false);
@@ -88,7 +104,12 @@ function LiveLinkDialogContent({
   const [message, setMessage] = useState("LIVE NOW");
   const [copied, setCopied] = useState(false);
   const [copyFallback, setCopyFallback] = useState(false);
+  // Settings of the copied link while its question is on screen.
+  const [question, setQuestion] = useState<LiveFeedbackContext | null>(null);
+  const [announcement, setAnnouncement] = useState("");
   const [licenseToken] = useState(() => getStoredProToken());
+  // Ready before the link is shown, so a manual copy carries the same number.
+  const [linkId] = useState(() => getLiveLinkId());
 
   const timeZone = useMemo(
     () => Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
@@ -134,10 +155,12 @@ function LiveLinkDialogContent({
       message,
       licenseToken: proTemplate && isPro ? licenseToken : null,
     }),
+    linkId,
   );
 
   const copiedPayload = () => ({
     mode,
+    durationSeconds: liveDurationSeconds(mode, durationSeconds),
     templateId: settings.templateId,
     endBehavior,
     resolution: settings.canvas.resolutionPresetId,
@@ -145,10 +168,40 @@ function LiveLinkDialogContent({
     proTemplate,
   });
 
+  const cancelQuestion = () => {
+    if (questionTimerRef.current !== null) {
+      window.clearTimeout(questionTimerRef.current);
+      questionTimerRef.current = null;
+    }
+  };
+
+  const scheduleQuestion = () => {
+    cancelQuestion();
+    // The dialog can be closed while the browser is still writing the clipboard.
+    if (!panelRef.current || question !== null || !shouldAskLiveFeedback()) {
+      return;
+    }
+    const context: LiveFeedbackContext = {
+      timerMode: mode,
+      durationSeconds: liveDurationSeconds(mode, durationSeconds),
+      endBehavior,
+      templateId: settings.templateId,
+      uiLocale: locale,
+      linkId,
+    };
+    setAnnouncement(copy.feedbackAnnouncement);
+    questionTimerRef.current = window.setTimeout(() => {
+      questionTimerRef.current = null;
+      setQuestion(context);
+      markLiveFeedbackShown(linkId);
+    }, QUESTION_DELAY_MS);
+  };
+
   const handleCopy = async () => {
     if (disabled) {
       return;
     }
+    let succeeded = false;
     try {
       if (!navigator.clipboard?.writeText) {
         throw new Error("clipboard_unavailable");
@@ -159,13 +212,21 @@ function LiveLinkDialogContent({
       if (copyResetRef.current !== null) {
         window.clearTimeout(copyResetRef.current);
       }
-      copyResetRef.current = window.setTimeout(() => setCopied(false), 2000);
+      copyResetRef.current = window.setTimeout(() => {
+        setCopied(false);
+        setAnnouncement("");
+      }, 2000);
+      succeeded = true;
     } catch {
+      cancelQuestion();
       linkInputRef.current?.select();
       setCopied(false);
       setCopyFallback(true);
     }
-    trackEvent("live_link_copied", copiedPayload());
+    trackEvent("live_link_copied", copiedPayload(), { linkId });
+    if (succeeded) {
+      scheduleQuestion();
+    }
   };
 
   const handlePreview = () => {
@@ -208,6 +269,11 @@ function LiveLinkDialogContent({
 
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
+        // While an input method is open, Escape belongs to it. Safari reports
+        // that only through the legacy key code.
+        if (event.isComposing || event.keyCode === 229) {
+          return;
+        }
         closeRef.current();
         return;
       }
@@ -216,7 +282,7 @@ function LiveLinkDialogContent({
       }
       const elements = [
         ...panelRef.current.querySelectorAll<HTMLElement>(
-          "button:not(:disabled), input:not(:disabled), select:not(:disabled)",
+          'button:not(:disabled), input:not(:disabled):not([tabindex="-1"]), select:not(:disabled), textarea:not(:disabled)',
         ),
       ];
       if (elements.length === 0) {
@@ -238,6 +304,9 @@ function LiveLinkDialogContent({
       document.removeEventListener("keydown", onKeyDown);
       if (copyResetRef.current !== null) {
         window.clearTimeout(copyResetRef.current);
+      }
+      if (questionTimerRef.current !== null) {
+        window.clearTimeout(questionTimerRef.current);
       }
       previousFocusRef.current?.focus();
     };
@@ -267,7 +336,7 @@ function LiveLinkDialogContent({
     <div
       aria-label={copy.title}
       aria-modal="true"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-background/80 px-4"
+      className="fixed inset-0 z-50 flex flex-col items-center bg-background/80 p-4"
       onClick={(event) => {
         if (event.target === event.currentTarget) {
           onClose();
@@ -275,249 +344,278 @@ function LiveLinkDialogContent({
       }}
       role="dialog"
     >
+      {/* The two spacers center the panel. While the question is open, the first
+          one starts at the question's height, which cancels the re-centering: the
+          top edge stays put and only moves up once the bottom runs out of room. */}
+      <div className="pointer-events-none grow" ref={spacerRef} />
       <div
-        className="cyber-panel cyber-chamfer relative max-h-[90vh] w-full max-w-lg overflow-y-auto px-6 py-6"
+        className="cyber-panel cyber-chamfer relative flex max-h-full w-full max-w-lg shrink-0 flex-col"
         ref={panelRef}
       >
         <button
           aria-label={copy.close}
-          className="absolute right-3 top-3 text-muted-foreground transition-colors hover:text-foreground"
+          className="absolute right-3 top-3 z-10 text-muted-foreground transition-colors hover:text-foreground"
           onClick={onClose}
           type="button"
         >
           <X className="size-4" />
         </button>
 
-        <h2 className="text-lg font-semibold tracking-[-0.02em] text-foreground">
-          {copy.title}
-        </h2>
-        <p className="mt-2 text-sm text-muted-foreground">{copy.subtitle}</p>
+        <div className="min-h-0 overflow-y-auto px-6 py-6" ref={scrollRef}>
+          <h2 className="text-lg font-semibold tracking-[-0.02em] text-foreground">
+            {copy.title}
+          </h2>
+          <p className="mt-2 text-sm text-muted-foreground">{copy.subtitle}</p>
 
-        <p className={`${labelClassName} mt-6`}>{copy.modeLabel}</p>
-        <div className="mt-2 grid grid-cols-3 gap-1">
-          {(
-            [
-              ["countdown", copy.modeCountdown],
-              ["until", copy.modeUntil],
-              ["countup", copy.modeCountup],
-            ] as const
-          ).map(([value, label]) => (
-            <button
-              aria-pressed={mode === value}
-              className={modeButtonClass(mode === value)}
-              data-live-mode="true"
-              key={value}
-              onClick={() => selectMode(value)}
-              type="button"
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-
-        {mode === "countdown" ? (
-          <div className="mt-4 grid grid-cols-2 gap-3">
-            <label className="block text-xs text-muted-foreground">
-              {copy.minutesLabel}
-              <input
-                className={fieldClassName}
-                max={5999}
-                min={0}
-                onChange={(event) => setMinutesInput(event.target.value)}
-                type="number"
-                value={minutesInput}
-              />
-            </label>
-            <label className="block text-xs text-muted-foreground">
-              {copy.secondsLabel}
-              <input
-                className={fieldClassName}
-                max={59}
-                min={0}
-                onChange={(event) => setSecondsInput(event.target.value)}
-                type="number"
-                value={secondsInput}
-              />
-            </label>
-            {durationInvalid ? (
-              <p className="col-span-2 mt-2 text-sm text-destructive" role="alert">
-                {copy.errorDuration}
-              </p>
-            ) : null}
-          </div>
-        ) : null}
-
-        {mode === "until" ? (
-          <div className="mt-4">
-            <label className="block text-xs text-muted-foreground">
-              {copy.untilLabel}
-              <input
-                className={fieldClassName}
-                onChange={(event) => setUntilValue(event.target.value)}
-                type="datetime-local"
-                value={untilValue}
-              />
-            </label>
-            <p className="mt-2 text-xs text-muted-foreground">
-              {copy.timeZoneLabel.replace("{zone}", timeZone)}
-            </p>
-            {untilPast ? (
-              <p className="mt-2 text-sm text-destructive" role="alert">
-                {copy.errorUntilPast}
-              </p>
-            ) : untilTooFar ? (
-              <p className="mt-2 text-sm text-destructive" role="alert">
-                {copy.errorUntilTooFar}
-              </p>
-            ) : null}
-          </div>
-        ) : null}
-
-        {mode === "countup" ? (
-          <p className="mt-4 text-sm text-muted-foreground">
-            {copy.countupHint}
-          </p>
-        ) : null}
-
-        {mode === "countup" ? null : (
-          <>
-            <p className={`${labelClassName} mt-6`}>{copy.endLabel}</p>
-            <div className="flex items-start gap-2">
-              <select
-                className={`${fieldClassName} flex-1`}
-                onChange={(event) =>
-                  setEndBehavior(event.target.value as LiveTimerEndBehavior)
-                }
-                value={endBehavior}
-              >
-                <option value="hold">{copy.endHold}</option>
-                <option value="hide">{copy.endHide}</option>
-                <option value="message">{copy.endMessage}</option>
-                {mode === "countdown" ? (
-                  <option value="loop">{copy.endLoop}</option>
-                ) : null}
-              </select>
-              {endBehavior === "message" ? (
-                <input
-                  className={`${fieldClassName} flex-1`}
-                  maxLength={40}
-                  onChange={(event) => setMessage(event.target.value)}
-                  placeholder={copy.messagePlaceholder}
-                  type="text"
-                  value={message}
-                />
-              ) : null}
-            </div>
-          </>
-        )}
-
-        {locked ? (
-          <div className="mt-6 border border-primary/40 bg-primary/5 px-4 py-4">
-            <p className="flex items-center gap-2 text-sm font-medium text-foreground">
-              <Lock className="size-4 text-primary" />
-              <span>
-                {copy.proLockedTitle.replace("{template}", templateName)}
-              </span>
-            </p>
-            <p className="mt-2 text-sm text-muted-foreground">
-              {copy.proLockedBody}
-            </p>
-            <Button className="mt-3" onClick={onUnlockPro} type="button">
-              {copy.proLockedCta}
-            </Button>
-          </div>
-        ) : (
-          <>
-            <p className={`${labelClassName} mt-6`}>{copy.linkLabel}</p>
-            <div className="flex gap-2">
-              <input
-                className={`${fieldClassName} font-mono text-xs`}
-                onFocus={(event) => event.currentTarget.select()}
-                readOnly
-                ref={linkInputRef}
-                type="text"
-                value={link}
-              />
-              <Button
-                className="h-10 shrink-0 rounded-none px-4 font-mono text-[11px] uppercase tracking-[0.24em]"
-                disabled={disabled}
-                onClick={handleCopy}
+          <p className={`${labelClassName} mt-6`}>{copy.modeLabel}</p>
+          <div className="mt-2 grid grid-cols-3 gap-1">
+            {(
+              [
+                ["countdown", copy.modeCountdown],
+                ["until", copy.modeUntil],
+                ["countup", copy.modeCountup],
+              ] as const
+            ).map(([value, label]) => (
+              <button
+                aria-pressed={mode === value}
+                className={modeButtonClass(mode === value)}
+                data-live-mode="true"
+                key={value}
+                onClick={() => selectMode(value)}
                 type="button"
               >
-                {copied ? (
-                  <span className="flex items-center gap-1">
-                    <Check className="size-4" />
-                    {copy.copied}
-                  </span>
-                ) : (
-                  copy.copy
-                )}
+                {label}
+              </button>
+            ))}
+          </div>
+
+          {mode === "countdown" ? (
+            <div className="mt-4 grid grid-cols-2 gap-3">
+              <label className="block text-xs text-muted-foreground">
+                {copy.minutesLabel}
+                <input
+                  className={fieldClassName}
+                  max={5999}
+                  min={0}
+                  onChange={(event) => setMinutesInput(event.target.value)}
+                  type="number"
+                  value={minutesInput}
+                />
+              </label>
+              <label className="block text-xs text-muted-foreground">
+                {copy.secondsLabel}
+                <input
+                  className={fieldClassName}
+                  max={59}
+                  min={0}
+                  onChange={(event) => setSecondsInput(event.target.value)}
+                  type="number"
+                  value={secondsInput}
+                />
+              </label>
+              {durationInvalid ? (
+                <p className="col-span-2 mt-2 text-sm text-destructive" role="alert">
+                  {copy.errorDuration}
+                </p>
+              ) : null}
+            </div>
+          ) : null}
+
+          {mode === "until" ? (
+            <div className="mt-4">
+              <label className="block text-xs text-muted-foreground">
+                {copy.untilLabel}
+                <input
+                  className={fieldClassName}
+                  onChange={(event) => setUntilValue(event.target.value)}
+                  type="datetime-local"
+                  value={untilValue}
+                />
+              </label>
+              <p className="mt-2 text-xs text-muted-foreground">
+                {copy.timeZoneLabel.replace("{zone}", timeZone)}
+              </p>
+              {untilPast ? (
+                <p className="mt-2 text-sm text-destructive" role="alert">
+                  {copy.errorUntilPast}
+                </p>
+              ) : untilTooFar ? (
+                <p className="mt-2 text-sm text-destructive" role="alert">
+                  {copy.errorUntilTooFar}
+                </p>
+              ) : null}
+            </div>
+          ) : null}
+
+          {mode === "countup" ? (
+            <p className="mt-4 text-sm text-muted-foreground">
+              {copy.countupHint}
+            </p>
+          ) : null}
+
+          {mode === "countup" ? null : (
+            <>
+              <p className={`${labelClassName} mt-6`}>{copy.endLabel}</p>
+              <div className="flex items-start gap-2">
+                <select
+                  className={`${fieldClassName} flex-1`}
+                  onChange={(event) =>
+                    setEndBehavior(event.target.value as LiveTimerEndBehavior)
+                  }
+                  value={endBehavior}
+                >
+                  <option value="hold">{copy.endHold}</option>
+                  <option value="hide">{copy.endHide}</option>
+                  <option value="message">{copy.endMessage}</option>
+                  {mode === "countdown" ? (
+                    <option value="loop">{copy.endLoop}</option>
+                  ) : null}
+                </select>
+                {endBehavior === "message" ? (
+                  <input
+                    className={`${fieldClassName} flex-1`}
+                    maxLength={40}
+                    onChange={(event) => setMessage(event.target.value)}
+                    placeholder={copy.messagePlaceholder}
+                    type="text"
+                    value={message}
+                  />
+                ) : null}
+              </div>
+            </>
+          )}
+
+          {locked ? (
+            <div className="mt-6 border border-primary/40 bg-primary/5 px-4 py-4">
+              <p className="flex items-center gap-2 text-sm font-medium text-foreground">
+                <Lock className="size-4 text-primary" />
+                <span>
+                  {copy.proLockedTitle.replace("{template}", templateName)}
+                </span>
+              </p>
+              <p className="mt-2 text-sm text-muted-foreground">
+                {copy.proLockedBody}
+              </p>
+              <Button className="mt-3" onClick={onUnlockPro} type="button">
+                {copy.proLockedCta}
               </Button>
             </div>
-            {copyFallback ? (
-              <p className="mt-2 text-sm text-destructive" role="alert">
-                {copy.copyFallback}
+          ) : (
+            <>
+              <p className={`${labelClassName} mt-6`}>{copy.linkLabel}</p>
+              <div className="flex gap-2">
+                <input
+                  className={`${fieldClassName} font-mono text-xs`}
+                  onFocus={(event) => event.currentTarget.select()}
+                  data-clarity-mask="true"
+                  readOnly
+                  ref={linkInputRef}
+                  type="text"
+                  value={link}
+                />
+                <Button
+                  className="h-10 shrink-0 rounded-none px-4 font-mono text-[11px] uppercase tracking-[0.24em]"
+                  disabled={disabled}
+                  onClick={handleCopy}
+                  ref={copyButtonRef}
+                  type="button"
+                >
+                  {copied ? (
+                    <span className="flex items-center gap-1">
+                      <Check className="size-4" />
+                      {copy.copied}
+                    </span>
+                  ) : (
+                    copy.copy
+                  )}
+                </Button>
+              </div>
+              {copyFallback ? (
+                <p className="mt-2 text-sm text-destructive" role="alert">
+                  {copy.copyFallback}
+                </p>
+              ) : null}
+              <p className="mt-2 text-xs text-muted-foreground">
+                {copy.styleNote}
               </p>
-            ) : null}
-            <p className="mt-2 text-xs text-muted-foreground">
-              {copy.styleNote}
-            </p>
 
-            <p className={`${labelClassName} mt-6`}>{copy.obsLabel}</p>
-            <ol className="mt-2 space-y-1.5 text-sm text-muted-foreground">
-              <li>
-                <span className="mr-2 font-mono text-tertiary">01</span>
-                {copy.obsStep1}
-              </li>
-              <li>
-                <span className="mr-2 font-mono text-tertiary">02</span>
-                {copy.obsStep2}
-              </li>
-              <li>
-                <span className="mr-2 font-mono text-tertiary">03</span>
-                {copy.obsStep3
-                  .split(/(\{w\}|\{h\})/)
-                  .map((part, index) => {
-                    if (part === "{w}") {
-                      return (
-                        <span className="font-mono text-foreground" key={index}>
-                          {settings.canvas.width}
-                        </span>
-                      );
-                    }
-                    if (part === "{h}") {
-                      return (
-                        <span className="font-mono text-foreground" key={index}>
-                          {settings.canvas.height}
-                        </span>
-                      );
-                    }
-                    return <span key={index}>{part}</span>;
-                  })}
-              </li>
-              {mode === "until" ? null : (
+              <p className={`${labelClassName} mt-6`}>{copy.obsLabel}</p>
+              <ol className="mt-2 space-y-1.5 text-sm text-muted-foreground">
                 <li>
-                  <span className="mr-2 font-mono text-tertiary">04</span>
-                  {copy.obsStep4}
+                  <span className="mr-2 font-mono text-tertiary">01</span>
+                  {copy.obsStep1}
                 </li>
-              )}
-            </ol>
+                <li>
+                  <span className="mr-2 font-mono text-tertiary">02</span>
+                  {copy.obsStep2}
+                </li>
+                <li>
+                  <span className="mr-2 font-mono text-tertiary">03</span>
+                  {copy.obsStep3
+                    .split(/(\{w\}|\{h\})/)
+                    .map((part, index) => {
+                      if (part === "{w}") {
+                        return (
+                          <span className="font-mono text-foreground" key={index}>
+                            {settings.canvas.width}
+                          </span>
+                        );
+                      }
+                      if (part === "{h}") {
+                        return (
+                          <span className="font-mono text-foreground" key={index}>
+                            {settings.canvas.height}
+                          </span>
+                        );
+                      }
+                      return <span key={index}>{part}</span>;
+                    })}
+                </li>
+                {mode === "until" ? null : (
+                  <li>
+                    <span className="mr-2 font-mono text-tertiary">04</span>
+                    {copy.obsStep4}
+                  </li>
+                )}
+              </ol>
 
-            <Button
-              className="mt-6 h-10 w-full justify-between rounded-none font-mono text-[11px] uppercase tracking-[0.24em]"
-              disabled={disabled}
-              onClick={handlePreview}
-              type="button"
-              variant="outline"
-            >
-              <span className="flex items-center gap-2">
-                <ExternalLink className="size-4" />
-                {copy.preview}
-              </span>
-            </Button>
-          </>
-        )}
+              <Button
+                className="mt-6 h-10 w-full justify-between rounded-none font-mono text-[11px] uppercase tracking-[0.24em]"
+                disabled={disabled}
+                onClick={handlePreview}
+                type="button"
+                variant="outline"
+              >
+                <span className="flex items-center gap-2">
+                  <ExternalLink className="size-4" />
+                  {copy.preview}
+                </span>
+              </Button>
+
+              {question ? (
+                <LiveLinkFeedback
+                  context={question}
+                  copy={copy}
+                  onSkip={() => {
+                    setQuestion(null);
+                    copyButtonRef.current?.focus({ preventScroll: true });
+                  }}
+                  privacyHref={buildLocalizedPath(
+                    "/privacy",
+                    isEnabledLocale(locale) ? locale : defaultLocale,
+                  )}
+                  scrollRef={scrollRef}
+                  spacerRef={spacerRef}
+                />
+              ) : null}
+            </>
+          )}
+        </div>
+        <p className="sr-only" role="status">
+          {announcement}
+        </p>
       </div>
+      <div className="pointer-events-none grow" />
     </div>
   );
 }

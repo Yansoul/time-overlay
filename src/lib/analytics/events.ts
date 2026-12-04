@@ -38,6 +38,7 @@ export type AnalyticsEventName =
   | "pro_restore_failed"
   | "live_link_dialog_opened"
   | "live_link_copied"
+  | "live_link_use_case_answered"
   | "live_link_preview_opened"
   | "live_link_pro_locked"
   | "duration_limit_hit"
@@ -52,9 +53,30 @@ export type AnalyticsEventName =
   | "presenter_waitlist_failed"
   | "email_captured";
 
+/** Events the other providers have no use for. */
+export type PosthogOnlyEventName =
+  | "live_link_question_shown"
+  | "live_link_question_skipped";
+
+export function trackPosthogEvent(
+  event: AnalyticsEventName | PosthogOnlyEventName,
+  properties: Record<string, string | number | boolean | null | undefined>,
+): void {
+  try {
+    posthog.capture(event, properties);
+  } catch {
+    // Tracking must not interrupt the action being tracked.
+  }
+}
+
+/**
+ * `posthogOnly` properties stay out of Google Analytics and pvuv. Use it for
+ * identifiers such as the anonymous live link number.
+ */
 export function trackEvent(
   event: AnalyticsEventName,
   payload: AnalyticsEventPayload = {},
+  posthogOnly: Record<string, string | null> = {},
 ): void {
   if (typeof window === "undefined") {
     return;
@@ -66,7 +88,7 @@ export function trackEvent(
   // Forwarding the funnel events here lets us analyse them alongside
   // autocaptured pageviews. Every caller fires on a user interaction, which
   // can only happen after init has run — capture() is a noop before init.
-  posthog.capture(event, payload);
+  trackPosthogEvent(event, { ...payload, ...posthogOnly });
 
   const gtag: GtagFn | undefined =
     typeof window.gtag === "function" ? window.gtag : undefined;

@@ -6,7 +6,7 @@ import { trackEvent } from "@/lib/analytics/events";
 import { saveProToken, usePro } from "@/lib/pro/client";
 import { sanitizeReturnPath } from "@/lib/pro/return-path";
 
-type VerifyOutcome = "pending" | "verified" | "unpaid" | "error";
+type VerifyOutcome = "pending" | "verified" | "unpaid" | "rate_limited" | "error";
 
 export function ProSuccessClient() {
   const { status } = usePro();
@@ -42,6 +42,11 @@ export function ProSuccessClient() {
         if (response.status === 402) {
           setOutcome("unpaid");
           trackEvent("pro_purchase_verify_failed", { reason: "unpaid" });
+          return;
+        }
+        if (response.status === 429) {
+          setOutcome("rate_limited");
+          trackEvent("pro_purchase_verify_failed", { reason: "rate_limited" });
           return;
         }
         if (!response.ok) {
@@ -102,6 +107,15 @@ export function ProSuccessClient() {
             Stripe has not marked this checkout as paid. If you already
             completed the payment, wait a moment and reopen the success link
             from the checkout page.
+          </p>
+        </>
+      ) : null}
+      {outcome === "rate_limited" ? (
+        <>
+          <h1>Too many checks in a short time</h1>
+          <p>
+            Your purchase is safe. Please wait 10 minutes, then refresh this
+            page to unlock Pro.
           </p>
         </>
       ) : null}

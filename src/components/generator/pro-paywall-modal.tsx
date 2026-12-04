@@ -45,6 +45,8 @@ export const DEFAULT_PAYWALL_COPY: ProPaywallCopy = {
   restoreButton: "Restore purchase",
   restoreSuccessMessage: "Pro unlocked on this device.",
   restoreNotFoundMessage: "No Pro purchase found for that email address.",
+  restoreRateLimitedMessage:
+    "Too many attempts. Please wait 10 minutes and try again.",
   closeLabel: "Close",
 };
 
@@ -57,6 +59,7 @@ export type CheckoutStartResult =
 export type RestoreStartResult =
   | "restored"
   | "not_found"
+  | "rate_limited"
   | "unavailable"
   | "error";
 
@@ -69,7 +72,7 @@ type ProPaywallModalProps = {
   onRestore: (email: string) => Promise<RestoreStartResult>;
 };
 
-type RestoreFeedback = "success" | "not_found" | "failed" | null;
+type RestoreFeedback = "success" | "not_found" | "rate_limited" | "failed" | null;
 
 /**
  * The checkout API needs the UI locale plus an in-site return path. The
@@ -209,8 +212,8 @@ function PaywallContent({ trigger, copy, onClose, onCheckout, onRestore }: ProPa
         setRestoreState("success");
         return;
       }
-      if (result === "not_found") {
-        setRestoreState("not_found");
+      if (result === "not_found" || result === "rate_limited") {
+        setRestoreState(result);
         return;
       }
       setRestoreState("failed");
@@ -354,6 +357,11 @@ function PaywallContent({ trigger, copy, onClose, onCheckout, onRestore }: ProPa
           {restoreState === "not_found" ? (
             <p className="mt-2 text-sm text-destructive" role="alert">
               {mergedCopy.restoreNotFoundMessage}
+            </p>
+          ) : null}
+          {restoreState === "rate_limited" ? (
+            <p className="mt-2 text-sm text-destructive" role="alert">
+              {mergedCopy.restoreRateLimitedMessage}
             </p>
           ) : null}
           {restoreState === "failed" ? (

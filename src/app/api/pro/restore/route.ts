@@ -2,6 +2,12 @@ import {
   createProStripeConfig,
   PRO_PRODUCT,
 } from "@/lib/pro/config";
+import {
+  rateLimited,
+  requestSource,
+  restoreEmailLimit,
+  restoreSourceLimit,
+} from "@/lib/pro/request-limits";
 import { signProToken } from "@/lib/pro/token";
 
 function notConfigured(): Response {
@@ -25,6 +31,14 @@ export async function POST(request: Request): Promise<Response> {
   const email = typeof input.email === "string" ? input.email.trim() : "";
   if (!email || !email.includes("@")) {
     return Response.json({ error: "invalid_request" }, { status: 400 });
+  }
+
+  // Counted before the lookup, so the limit says nothing about who is a buyer.
+  if (
+    !restoreSourceLimit.take(requestSource(request)) ||
+    !restoreEmailLimit.take(email.toLowerCase())
+  ) {
+    return rateLimited();
   }
 
   let result;

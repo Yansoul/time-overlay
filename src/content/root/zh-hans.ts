@@ -358,6 +358,7 @@ const zhHansRootPageContent = {
         restoreButton: "找回购买",
         restoreSuccessMessage: "已在此设备解锁 Pro。",
         restoreNotFoundMessage: "没有找到该邮箱对应的 Pro 购买记录。",
+        restoreRateLimitedMessage: "尝试次数过多，请等 10 分钟后再试。",
         closeLabel: "关闭",
       },
     },

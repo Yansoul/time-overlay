@@ -303,6 +303,7 @@ export type RootPageContent = {
         restoreButton: string;
         restoreSuccessMessage: string;
         restoreNotFoundMessage: string;
+        restoreRateLimitedMessage: string;
         closeLabel: string;
       };
     };

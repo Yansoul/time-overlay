@@ -11,9 +11,10 @@ function quote(country="IN"):PriceQuote {
 }
 let root:Root, container:HTMLDivElement;
 const checkout=vi.fn();
+const restore=vi.fn();
 async function render(open=true) {
   await act(async()=>{root.render(<ProPaywallModal open={open} trigger={open?"duration":null}
-    onClose={()=>{}} onCheckout={checkout} onRestore={async()=>"not_found"} />);});
+    onClose={()=>{}} onCheckout={checkout} onRestore={restore} />);});
 }
 function button(text:string) {return [...container.querySelectorAll("button")].find(b=>b.textContent===text)!;}
 async function click(text:string) {await act(async()=>button(text).click());}
@@ -96,6 +97,18 @@ describe("regional paywall interaction",()=>{
     await click("Already purchased? Restore purchase");
     expect(container.querySelector("input[type=email]")).not.toBeNull();
     expect(button("Restore purchase").disabled).toBe(true);
+  });
+  it("tells a rate-limited buyer to wait instead of showing a checkout error",async()=>{
+    restore.mockResolvedValue("rate_limited");
+    await render();
+    await click("Already purchased? Restore purchase");
+    const input=container.querySelector<HTMLInputElement>("input[type=email]")!;
+    await act(async()=>{
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value")!.set!.call(input,"buyer@example.com");
+      input.dispatchEvent(new Event("input",{bubbles:true}));
+    });
+    await click("Restore purchase");
+    expect(container.querySelector("[role=alert]")?.textContent).toBe("Too many attempts. Please wait 10 minutes and try again.");
   });
 });
 

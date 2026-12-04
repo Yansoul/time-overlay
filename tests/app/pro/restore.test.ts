@@ -21,12 +21,13 @@ vi.mock("stripe", () => {
 });
 
 import { POST } from "@/app/api/pro/restore/route";
+import { restoreEmailLimit, restoreSourceLimit } from "@/lib/pro/request-limits";
 import { verifyProToken } from "@/lib/pro/token";
 
-function makeRequest(body: unknown): Request {
+function makeRequest(body: unknown, source = "192.0.2.1"): Request {
   return new Request("https://timeoverlay.co/api/pro/restore", {
     method: "POST",
-    headers: { "content-type": "application/json" },
+    headers: { "content-type": "application/json", "x-forwarded-for": source },
     body: JSON.stringify(body),
   });
 }
@@ -39,6 +40,9 @@ describe("POST /api/pro/restore", () => {
   });
 
   afterEach(() => {
+    vi.useRealTimers();
+    restoreSourceLimit.reset();
+    restoreEmailLimit.reset();
     vi.unstubAllEnvs();
     vi.clearAllMocks();
   });
@@ -114,6 +118,53 @@ describe("POST /api/pro/restore", () => {
       assert.equal(response.status, 400);
     }
     assert.equal(stripeMocks.list.mock.calls.length, 0);
+  });
+
+  it("limits one source across emails, leaves others alone, and recovers", async () => {
+    vi.useFakeTimers({ now: 1_800_000_000_000 });
+    stripeMocks.list.mockResolvedValue({ data: [] });
+    for (let i = 0; i < 10; i += 1) {
+      assert.equal((await POST(makeRequest({ email: `guess${i}@example.com` }))).status, 404);
+    }
+
+    const blocked = await POST(makeRequest({ email: "guess10@example.com" }));
+    assert.equal(blocked.status, 429);
+    assert.deepEqual(await blocked.json(), { error: "rate_limited" });
+    assert.equal(blocked.headers.get("retry-after"), "600");
+    assert.equal(stripeMocks.list.mock.calls.length, 10);
+    assert.equal(
+      (await POST(makeRequest({ email: "guess10@example.com" }, "192.0.2.2"))).status,
+      404,
+    );
+
+    vi.advanceTimersByTime(10 * 60_000);
+    assert.equal((await POST(makeRequest({ email: "guess10@example.com" }))).status, 404);
+  });
+
+  it("limits one email across sources, ignoring case and spaces", async () => {
+    stripeMocks.list.mockResolvedValue({ data: [] });
+    for (let i = 0; i < 5; i += 1) {
+      const email = i % 2 ? " Buyer@Example.com " : "buyer@example.com";
+      assert.equal((await POST(makeRequest({ email }, `192.0.2.${i}`))).status, 404);
+    }
+    assert.equal(
+      (await POST(makeRequest({ email: "BUYER@example.com" }, "192.0.2.99"))).status,
+      429,
+    );
+  });
+
+  it("still restores after a few typos, and malformed input is not counted", async () => {
+    stripeMocks.list.mockResolvedValue({ data: [] });
+    for (let i = 0; i < 20; i += 1) {
+      assert.equal((await POST(makeRequest({ email: "no-at-sign" }))).status, 400);
+    }
+    for (let i = 0; i < 4; i += 1) {
+      assert.equal((await POST(makeRequest({ email: `typo${i}@example.com` }))).status, 404);
+    }
+    stripeMocks.list.mockResolvedValue({
+      data: [{ id: "cs_unit", payment_status: "paid", metadata: { product: "time-overlay-pro" } }],
+    });
+    assert.equal((await POST(makeRequest({ email: "unit-buyer@example.com" }))).status, 200);
   });
 
   it("returns 503 not_configured when a required env var is missing", async () => {

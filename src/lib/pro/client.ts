@@ -238,7 +238,7 @@ export async function startProCheckout(
 
 export async function restorePro(
   email: string,
-): Promise<"restored" | "not_found" | "unavailable" | "error"> {
+): Promise<"restored" | "not_found" | "rate_limited" | "unavailable" | "error"> {
   if (typeof window === "undefined") {
     return "error";
   }
@@ -254,6 +254,10 @@ export async function restorePro(
     if (response.status === 404) {
       trackEvent("pro_restore_failed", { reason: "not_found" });
       return "not_found";
+    }
+    if (response.status === 429) {
+      trackEvent("pro_restore_failed", { reason: "rate_limited" });
+      return "rate_limited";
     }
     if (!response.ok) {
       trackEvent("pro_restore_failed", { reason: "error" });

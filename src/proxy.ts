@@ -5,6 +5,12 @@ import {
   CSP_NONCE_HEADER,
 } from "@/lib/content-security-policy";
 
+import {
+  CHECKOUT_SESSION_COOKIE,
+  CHECKOUT_SESSION_COOKIE_MAX_AGE,
+  CHECKOUT_SESSION_COOKIE_PATH,
+} from "@/lib/pro/checkout-session-cookie";
+
 // The /styles/<preset> landing pages (and their /<locale>/styles/<preset>
 // variants) were retired after producing no search demand. Preserve the
 // explicit 410 response while expanding Proxy coverage to inject CSP nonces.
@@ -16,6 +22,22 @@ export function proxy(request: NextRequest): NextResponse {
       status: 410,
       headers: { "content-type": "text/plain; charset=utf-8" },
     });
+  }
+
+  const checkoutSessionId = request.nextUrl.searchParams.get("session_id");
+  if (request.nextUrl.pathname === "/pro/success" && checkoutSessionId) {
+    const cleanUrl = request.nextUrl.clone();
+    cleanUrl.searchParams.delete("session_id");
+    const redirect = NextResponse.redirect(cleanUrl, 307);
+    redirect.headers.set("Cache-Control", "no-store");
+    redirect.cookies.set(CHECKOUT_SESSION_COOKIE, checkoutSessionId, {
+      httpOnly: true,
+      secure: request.nextUrl.protocol === "https:",
+      sameSite: "lax",
+      path: CHECKOUT_SESSION_COOKIE_PATH,
+      maxAge: CHECKOUT_SESSION_COOKIE_MAX_AGE,
+    });
+    return redirect;
   }
 
   const nonce = crypto.randomUUID();

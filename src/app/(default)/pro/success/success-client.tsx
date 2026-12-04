@@ -25,18 +25,16 @@ export function ProSuccessClient() {
       const params = new URLSearchParams(window.location.search);
       setReturnPath(sanitizeReturnPath(params.get("return")));
 
-      const sessionId = params.get("session_id");
-      if (!sessionId) {
-        setOutcome("error");
-        trackEvent("pro_purchase_verify_failed", { reason: "missing_session" });
-        return;
-      }
-
       try {
-        const response = await fetch(
-          "/api/pro/verify?session_id=" + encodeURIComponent(sessionId),
-        );
+        // The checkout session travels in an HttpOnly cookie set by the proxy,
+        // so analytics on this page never see it.
+        const response = await fetch("/api/pro/verify", { cache: "no-store" });
         if (cancelled) {
+          return;
+        }
+        if (response.status === 400) {
+          setOutcome("error");
+          trackEvent("pro_purchase_verify_failed", { reason: "missing_session" });
           return;
         }
         if (response.status === 402) {

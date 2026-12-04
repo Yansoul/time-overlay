@@ -4,7 +4,7 @@ import { posthogConfig } from "@/lib/analytics/posthog";
 import { detectAiReferrerSource } from "@/lib/analytics/ai-referrer";
 import {
   createRedactingBeforeSend,
-  redactStoredPersonInfo,
+  redactPersistedSecrets,
 } from "@/lib/analytics/redact-secrets";
 
 // `instrumentation-client` runs after the HTML document loads but before React
@@ -25,7 +25,7 @@ try {
     // On every page, not just /live: PostHog remembers session and first-visit
     // URLs, so a live link opened earlier would resurface on later pages.
     before_send: createRedactingBeforeSend(posthog),
-    loaded: redactStoredPersonInfo,
+    loaded: () => redactPersistedSecrets(posthog),
     ...(isLiveOverlay
       ? {
           autocapture: false,

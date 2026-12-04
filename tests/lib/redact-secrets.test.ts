@@ -8,7 +8,8 @@ import { redactSecrets } from "@/lib/analytics/redact-secrets";
 const LICENSE = `v1.${"A".repeat(40)}.${"b".repeat(43)}`;
 const SESSION = `cs_live_${"c".repeat(40)}`;
 const LINK_ID = "0123456789abcdef0123456789abcdef";
-const LIVE_PATH = `/live?v=1&mode=countdown&duration=60&license=${LICENSE}&lid=${LINK_ID}`;
+const END_TEXT = "SECRETENDTEXT";
+const LIVE_PATH = `/live?v=1&mode=countdown&duration=60&end=message&message=${END_TEXT}&license=${LICENSE}&lid=${LINK_ID}`;
 
 describe("redactSecrets", () => {
   it.each([
@@ -63,6 +64,13 @@ describe("PostHog payloads", () => {
 
   const storedInitialProps = () =>
     JSON.stringify(posthog.persistence?.get_initial_props());
+  // Everything the SDK keeps in this browser.
+  const browserStorage = () =>
+    JSON.stringify([
+      Object.entries(window.localStorage),
+      Object.entries(window.sessionStorage),
+      document.cookie,
+    ]);
 
   beforeEach(() => {
     sent = [];
@@ -127,5 +135,35 @@ describe("PostHog payloads", () => {
     posthog.capture("editor_viewed");
     expect(sent.map((event) => event.event)).toContain("editor_viewed");
     expect(JSON.stringify(sent)).not.toContain(LICENSE);
+  });
+
+  it("leaves no license or end text anywhere in its storage after /live", async () => {
+    await loadPage(LIVE_PATH);
+    posthog.capture("live_overlay_loaded");
+    expect(JSON.stringify(posthog.persistence?.props)).toContain("$client_session_props");
+    expect(browserStorage()).not.toContain(LICENSE);
+    expect(browserStorage()).not.toContain(END_TEXT);
+
+    await loadPage("/");
+    posthog.capture("editor_viewed");
+    expect(browserStorage()).toContain("/live");
+    expect(browserStorage()).not.toContain(LICENSE);
+    expect(browserStorage()).not.toContain(END_TEXT);
+  });
+
+  it("cleans the session entry an older version stored", async () => {
+    await loadPage(LIVE_PATH);
+    posthog.capture("live_overlay_loaded");
+    posthog.persistence?.register({
+      $client_session_props: {
+        sessionId: "old",
+        props: { r: "$direct", u: `https://timeoverlay.co${LIVE_PATH}` },
+      },
+    });
+    expect(browserStorage()).toContain(LICENSE);
+
+    await loadPage("/");
+    expect(browserStorage()).not.toContain(LICENSE);
+    expect(browserStorage()).not.toContain(END_TEXT);
   });
 });

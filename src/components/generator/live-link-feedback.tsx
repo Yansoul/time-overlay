@@ -180,7 +180,8 @@ export function LiveLinkFeedback({
   };
 
   return (
-    <div className="flow-root" ref={rootRef}>
+    // Clarity records the text of what is clicked; mask the answers there too.
+    <div className="flow-root" data-clarity-mask="true" ref={rootRef}>
       {/* The negative margins leave room for focus rings inside the clipping. */}
       <div className="-mx-1 -mb-1 grid grid-rows-[1fr] transition-[grid-template-rows,opacity] duration-200 ease-out motion-reduce:transition-none starting:grid-rows-[0fr] starting:opacity-0">
         <div className="min-h-0 overflow-hidden px-1 pb-1">

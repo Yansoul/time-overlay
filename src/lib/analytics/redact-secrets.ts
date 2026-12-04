@@ -8,8 +8,6 @@ import type { BeforeSendFn, PostHog } from "posthog-js";
  * checked instead of a list of property names.
  */
 const REDACTED = "redacted";
-// PostHog's own storage key for the first URL and referrer it saw.
-const INITIAL_PERSON_INFO = "$initial_person_info";
 
 export function redactSecrets(text: string): string {
   return text
@@ -37,33 +35,43 @@ function redactDeep(value: unknown): unknown {
   return value;
 }
 
+type PersistedPostHog = Pick<PostHog, "persistence" | "sessionPersistence">;
+
 /**
- * PostHog stores the first URL it saw and sends it with feature flag requests,
- * which skip `before_send`. Also cleans browsers that stored it before this fix.
+ * PostHog keeps page URLs in its own storage: the first visit
+ * ($initial_person_info), the session entry ($client_session_props) and more.
+ * Feature flag requests send some of them without going through `before_send`,
+ * so every stored field is cleaned, in both localStorage and sessionStorage.
+ * This also cleans browsers that stored them before this fix.
  */
-export function redactStoredPersonInfo(
-  posthog: Pick<PostHog, "get_property" | "register">,
-): void {
-  const stored: unknown = posthog.get_property(INITIAL_PERSON_INFO);
-  if (!stored) {
-    return;
-  }
-  const clean = redactDeep(stored);
-  if (JSON.stringify(clean) !== JSON.stringify(stored)) {
-    posthog.register({ [INITIAL_PERSON_INFO]: clean });
+export function redactPersistedSecrets(posthog: PersistedPostHog): void {
+  for (const store of [posthog.persistence, posthog.sessionPersistence]) {
+    if (!store?.props) {
+      continue;
+    }
+    const changed: Record<string, unknown> = {};
+    for (const [key, value] of Object.entries(store.props)) {
+      const clean = redactDeep(value);
+      if (JSON.stringify(clean) !== JSON.stringify(value)) {
+        changed[key] = clean;
+      }
+    }
+    if (Object.keys(changed).length > 0) {
+      // `register` writes the merged object back to storage.
+      store.register(changed);
+    }
   }
 }
 
 /** Drops the event if it cannot be cleaned: losing one beats leaking a license. */
-export function createRedactingBeforeSend(
-  posthog: Pick<PostHog, "get_property" | "register">,
-): BeforeSendFn {
+export function createRedactingBeforeSend(posthog: PersistedPostHog): BeforeSendFn {
   return (event) => {
     if (event === null) {
       return null;
     }
     try {
-      redactStoredPersonInfo(posthog);
+      // The session entry URL is stored while this very event is built.
+      redactPersistedSecrets(posthog);
       return redactDeep(event) as typeof event;
     } catch {
       return null;

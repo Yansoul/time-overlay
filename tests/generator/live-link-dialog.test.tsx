@@ -322,6 +322,7 @@ describe("LiveLinkDialog", () => {
       await wait(1);
 
       const group = container.querySelector('[role="group"]')!;
+      expect(group.closest('[data-clarity-mask="true"]')).not.toBeNull();
       const name = document.getElementById(group.getAttribute("aria-labelledby")!);
       expect(name?.textContent).toBe("What's this timer for?");
       expect([...group.querySelectorAll("button")].map((item) => item.textContent)).toEqual([

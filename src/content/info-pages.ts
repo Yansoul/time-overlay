@@ -146,14 +146,16 @@ function buildEnglishPages(): Record<InfoPageKey, InfoPageContent> {
         {
           heading: "Analytics providers",
           paragraphs: [
-            "Time Overlay currently integrates Google Analytics, PostHog, Microsoft Clarity, and Ahrefs Web Analytics. These services may use cookies, local storage, or similar identifiers and may process technical usage data under their own terms. PostHog is also used for product events and may autocapture page interactions; Clarity helps identify usability friction through aggregated interaction diagnostics.",
+            "Time Overlay currently integrates Google Analytics, PostHog, Microsoft Clarity, Ahrefs Web Analytics, and PVUV. These services may use cookies, local storage, or similar identifiers and may process technical usage data under their own terms. PostHog is also used for product events and may autocapture page interactions; Clarity helps identify usability friction through aggregated interaction diagnostics.",
             "Analytics is used to measure whether the generator works, which formats need better fallbacks, how content is discovered, and whether navigation is understandable. It is not used to inspect the contents of a generated overlay file or underlying video footage.",
+            "PVUV measures page visits and product events such as exports, live link copies, and checkout steps, using an anonymous visitor identifier stored in a cookie. If you buy Pro, that identifier is kept with the Stripe checkout, and Time Overlay's server reports the confirmed purchase to PVUV with its amount and currency, but not your name, email, or card details. PVUV does not run on live timer pages.",
           ],
           links: [
             { label: "Google Privacy Policy", href: "https://policies.google.com/privacy" },
             { label: "PostHog Privacy", href: "https://posthog.com/privacy" },
             { label: "Microsoft Privacy Statement", href: "https://privacy.microsoft.com/privacystatement" },
             { label: "Ahrefs Privacy Policy", href: "https://ahrefs.com/privacy-policy" },
+            { label: "PVUV Privacy Policy", href: "https://www.pvuv.ai/privacy" },
           ],
         },
         {
@@ -452,14 +454,16 @@ function buildChinesePages(): Record<InfoPageKey, InfoPageContent> {
         {
           heading: "分析服务",
           paragraphs: [
-            "Time Overlay 当前接入 Google Analytics、PostHog、Microsoft Clarity 和 Ahrefs Web Analytics。这些服务可能使用 Cookie、本地存储或类似标识符，并根据各自政策处理技术使用数据。PostHog 用于产品事件和页面交互分析；Clarity 用于发现聚合的可用性问题。",
+            "Time Overlay 当前接入 Google Analytics、PostHog、Microsoft Clarity、Ahrefs Web Analytics 和 PVUV。这些服务可能使用 Cookie、本地存储或类似标识符，并根据各自政策处理技术使用数据。PostHog 用于产品事件和页面交互分析；Clarity 用于发现聚合的可用性问题。",
             "这些数据用于判断生成器是否工作、哪些格式需要降级方案、用户如何发现内容以及导航是否清楚，不用于查看导出文件或底层视频内容。",
+            "PVUV 用于统计页面访问和产品事件，例如导出、复制直播链接和结账步骤，并使用保存在 Cookie 中的匿名访客编号。如果你购买 Pro，该编号会随 Stripe 结账信息保存；付款确认后，Time Overlay 的服务器会向 PVUV 上报这笔购买的金额和币种，不包含你的姓名、邮箱或银行卡信息。直播计时页面不加载 PVUV。",
           ],
           links: [
             { label: "Google 隐私政策", href: "https://policies.google.com/privacy" },
             { label: "PostHog 隐私政策", href: "https://posthog.com/privacy" },
             { label: "Microsoft 隐私声明", href: "https://privacy.microsoft.com/privacystatement" },
             { label: "Ahrefs 隐私政策", href: "https://ahrefs.com/privacy-policy" },
+            { label: "PVUV 隐私政策", href: "https://www.pvuv.ai/privacy" },
           ],
         },
         {

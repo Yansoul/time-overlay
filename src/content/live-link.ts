@@ -40,6 +40,21 @@ const enLiveLinkCopy = {
     "Live links can use Pro templates with Time Overlay Pro. All free templates work in live links at no cost.",
   proLockedCta: "Unlock Pro",
   close: "Close",
+  useCaseQuestion: "What's this timer for?",
+  useCasePreStream: "Before going live",
+  useCaseIntermission: "Break",
+  useCaseGame: "Game or challenge",
+  useCaseTalk: "Talk or event",
+  useCaseOther: "Other",
+  painPointQuestion: "What's the most annoying part so far?",
+  contactQuestion: "Up for a chat? Leave a way to reach you.",
+  contactPlaceholder: "Email, Discord, anything works",
+  feedbackSend: "Send",
+  feedbackSkip: "Skip",
+  feedbackPrivacy: "Privacy policy",
+  feedbackThanks: "Thanks for telling us.",
+  feedbackAnnouncement:
+    "Copied. There is one optional question at the end of this dialog.",
 } as const;
 
 const zhHansLiveLinkCopy: LiveLinkCopy = {
@@ -84,6 +99,20 @@ const zhHansLiveLinkCopy: LiveLinkCopy = {
     "开通 Time Overlay Pro 后，直播链接可以使用 Pro 模板。所有免费模板都可以免费用于直播链接。",
   proLockedCta: "解锁 Pro",
   close: "关闭",
+  useCaseQuestion: "这个计时器用来做什么？",
+  useCasePreStream: "开播前等待",
+  useCaseIntermission: "中场休息",
+  useCaseGame: "游戏或挑战",
+  useCaseTalk: "演讲或活动",
+  useCaseOther: "其他",
+  painPointQuestion: "现在最不顺手的是什么？",
+  contactQuestion: "愿意聊聊的话，留个联系方式",
+  contactPlaceholder: "邮箱、Discord 等都可以",
+  feedbackSend: "发送",
+  feedbackSkip: "跳过",
+  feedbackPrivacy: "隐私政策",
+  feedbackThanks: "谢谢你告诉我们。",
+  feedbackAnnouncement: "已复制。弹窗末尾有一个选填的问题。",
 };
 
 export type LiveLinkCopy = {

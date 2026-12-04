@@ -40,16 +40,16 @@ describe("live feedback client", () => {
   it("asks twice at most when ignored", async () => {
     let client = await load();
     expect(client.shouldAskLiveFeedback()).toBe(true);
-    client.markLiveFeedbackShown();
+    client.markLiveFeedbackShown(context.linkId);
     client = await load();
     expect(client.shouldAskLiveFeedback()).toBe(true);
-    client.markLiveFeedbackShown();
+    client.markLiveFeedbackShown(context.linkId);
     client = await load();
     expect(client.shouldAskLiveFeedback()).toBe(false);
   });
 
   it("never asks again after a skip or an answer, even if saving failed", async () => {
-    (await load()).markLiveFeedbackSkipped();
+    (await load()).markLiveFeedbackSkipped("use_case", context.linkId);
     expect((await load()).shouldAskLiveFeedback()).toBe(false);
 
     window.localStorage.clear();
@@ -66,7 +66,7 @@ describe("live feedback client", () => {
     vi.stubGlobal("localStorage", { getItem: blocked, setItem: blocked });
     const client = await load();
     expect(client.shouldAskLiveFeedback()).toBe(true);
-    client.markLiveFeedbackSkipped();
+    client.markLiveFeedbackSkipped("use_case", context.linkId);
     expect(client.shouldAskLiveFeedback()).toBe(false);
   });
 
@@ -114,5 +114,17 @@ describe("live feedback client", () => {
       client.submitLiveFeedback({ painPoint: " ", contact: "" }, context),
     ).resolves.toBe(false);
     expect(send).not.toHaveBeenCalled();
+  });
+
+  it("reports prompts and skips to PostHog only", async () => {
+    const client = await load();
+    client.markLiveFeedbackShown(context.linkId);
+    client.markLiveFeedbackSkipped("feedback", context.linkId);
+
+    expect(capture.mock.calls).toEqual([
+      ["live_link_question_shown", { linkId: context.linkId }],
+      ["live_link_question_skipped", { step: "feedback", linkId: context.linkId }],
+    ]);
+    expect(window.gtag).not.toHaveBeenCalled();
   });
 });

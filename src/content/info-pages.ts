@@ -185,6 +185,13 @@ function buildEnglishPages(): Record<InfoPageKey, InfoPageContent> {
           ],
         },
         {
+          heading: "Email updates",
+          paragraphs: [
+            "After an export, you can enter your email address to hear about new templates and product updates. Time Overlay stores the address, the time you signed up, where on the site you signed up, and an approximate country derived from your network. These are kept in PostHog and used only to send those updates. Your browser also remembers that you signed up, so the form is not shown again.",
+            "The addresses are not sold or shared for advertising. To unsubscribe or have your address deleted, email the privacy contact above.",
+          ],
+        },
+        {
           heading: "Live links and OBS status",
           paragraphs: [
             "When you open the live link dialog, your browser creates a random link number and keeps it in its local storage. It is not derived from your name, email, license, or device. Live links you copy include this number, and later links copied in the same browser reuse it. Links copied before this was introduced have no number and keep working.",
@@ -197,7 +204,7 @@ function buildEnglishPages(): Record<InfoPageKey, InfoPageContent> {
           paragraphs: [
             "After you copy a live link, Time Overlay may ask what you use the timer for, what is not working well, and how to reach you. Every question is optional. The answers are used to understand how the timer is used and to improve it. Contact details are used only to talk with you about your feedback, not for marketing.",
             "Answers go through Time Overlay's server to a survey service run by the same operator, and a copy is posted to the team's private chat group in Feishu. They are stored with the timer mode, length, end behavior, template, page language, link number, and an approximate country derived from your network. The full live link is not included. A random identifier in a cookie, used only for this feature, connects your answers to each other.",
-            "PostHog, Google Analytics, and PVUV receive only the use you selected, and PostHog also receives the link number. Your written feedback and contact details are not sent to them.",
+            "PostHog, Google Analytics, and PVUV receive the use you selected. PostHog also receives the link number and whether the question was shown or skipped. Your written feedback and contact details are not sent to them.",
             "To have your feedback and contact details deleted, email " +
               email +
               " and include the contact you left or your link number, which is the value after lid= in the live link. Both the stored answers and the copy in the team chat will be deleted.",
@@ -504,6 +511,13 @@ function buildChinesePages(): Record<InfoPageKey, InfoPageContent> {
           ],
         },
         {
+          heading: "邮件更新",
+          paragraphs: [
+            "导出完成后，你可以填写邮箱，接收新模板和产品更新通知。Time Overlay 会保存邮箱、订阅时间、订阅入口，以及根据网络推断的大致国家。这些信息保存在 PostHog 中，仅用于发送上述通知。浏览器也会记住你已订阅，之后不再显示订阅框。",
+            "这些邮箱不会被出售，也不会用于广告。如需退订或删除邮箱，请发邮件至上方的隐私联系邮箱。",
+          ],
+        },
+        {
           heading: "直播链接与 OBS 状态",
           paragraphs: [
             "打开直播链接弹窗时，浏览器会生成一个随机的链接编号，并保存在本地存储中。编号不是由你的姓名、邮箱、许可证或设备信息推导出来的。你复制的直播链接会带上这个编号，之后在同一浏览器中复制的链接会沿用它。此功能上线前复制的链接没有编号，仍可照常使用。",
@@ -516,7 +530,7 @@ function buildChinesePages(): Record<InfoPageKey, InfoPageContent> {
           paragraphs: [
             "复制直播链接后，Time Overlay 可能会询问你用计时器做什么、哪里不顺手，以及怎么联系你。所有问题都可以不答。回答用于了解计时器的使用情况并改进产品；联系方式只用于和你沟通这些反馈，不用于营销。",
             "回答会经过 Time Overlay 的服务器，保存到同一运营者的问卷服务，并在团队的飞书内部群里发送一份。随回答保存的还有计时模式、时长、结束方式、模板、页面语言、链接编号，以及根据网络推断的大致国家，不包含完整的直播链接。一个仅用于此功能的 Cookie 会保存随机编号，用来把你的几次回答对应起来。",
-            "PostHog、Google Analytics 和 PVUV 只会收到你选择的用途，其中 PostHog 还会收到链接编号。你填写的文字和联系方式不会发送给它们。",
+            "PostHog、Google Analytics 和 PVUV 会收到你选择的用途。PostHog 还会收到链接编号，以及问题是否展示过、是否被跳过。你填写的文字和联系方式不会发送给它们。",
             `如需删除反馈内容和联系方式，请发邮件至 ${email}，并附上你留下的联系方式或链接编号（直播链接中 lid= 后面的内容）。已保存的回答和团队群里的消息都会删除。`,
           ],
         },

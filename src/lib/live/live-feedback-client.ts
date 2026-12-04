@@ -1,4 +1,4 @@
-import { trackEvent } from "@/lib/analytics/events";
+import { trackEvent, trackPosthogEvent } from "@/lib/analytics/events";
 
 import {
   LIVE_FEEDBACK_PATH,
@@ -51,14 +51,22 @@ export function shouldAskLiveFeedback(): boolean {
 }
 
 /** Call once each time the first question appears. */
-export function markLiveFeedbackShown(): void {
+export function markLiveFeedbackShown(linkId: string | null): void {
   const state = readState();
   writeState({ ...state, shown: state.shown + 1 });
+  trackPosthogEvent("live_link_question_shown", { linkId });
 }
 
-/** Call when the person chooses Skip. Answering records itself. */
-export function markLiveFeedbackSkipped(): void {
+/**
+ * Call when the person chooses Skip. `step` tells skipping the question apart
+ * from answering it and skipping the optional fields.
+ */
+export function markLiveFeedbackSkipped(
+  step: "use_case" | "feedback",
+  linkId: string | null,
+): void {
   writeState({ ...readState(), done: true });
+  trackPosthogEvent("live_link_question_skipped", { step, linkId });
 }
 
 async function post(body: Record<string, unknown>): Promise<boolean> {

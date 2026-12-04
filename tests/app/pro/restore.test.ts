@@ -167,6 +167,19 @@ describe("POST /api/pro/restore", () => {
     assert.equal((await POST(makeRequest({ email: "unit-buyer@example.com" }))).status, 200);
   });
 
+  it("rejects an over-long email before counting it or calling Stripe", async () => {
+    const tooLong = "a".repeat(243) + "@example.com";
+    assert.equal(tooLong.length, 255);
+    for (let i = 0; i < 20; i += 1) {
+      assert.equal((await POST(makeRequest({ email: tooLong }))).status, 400);
+    }
+    assert.equal(stripeMocks.list.mock.calls.length, 0);
+
+    stripeMocks.list.mockResolvedValue({ data: [] });
+    const longest = "a".repeat(242) + "@example.com";
+    assert.equal((await POST(makeRequest({ email: longest }))).status, 404);
+  });
+
   it("returns 503 not_configured when a required env var is missing", async () => {
     vi.stubEnv("PRO_LICENSE_SECRET", "");
 

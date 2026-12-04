@@ -10,6 +10,8 @@ import {
 } from "@/lib/pro/request-limits";
 import { signProToken } from "@/lib/pro/token";
 
+const MAX_EMAIL_LENGTH = 254;
+
 function notConfigured(): Response {
   return Response.json({ error: "not_configured" }, { status: 503 });
 }
@@ -29,7 +31,9 @@ export async function POST(request: Request): Promise<Response> {
 
   const input = (body ?? {}) as Record<string, unknown>;
   const email = typeof input.email === "string" ? input.email.trim() : "";
-  if (!email || !email.includes("@")) {
+  // 254 is the longest valid address (RFC 5321). The cap also keeps the
+  // rate-limit keys short.
+  if (!email || !email.includes("@") || email.length > MAX_EMAIL_LENGTH) {
     return Response.json({ error: "invalid_request" }, { status: 400 });
   }
 

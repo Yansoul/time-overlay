@@ -139,7 +139,7 @@ export type ProTrigger = "duration" | "fps" | "template" | "direct";
 export type ProStatus = "unknown" | "free" | "pro";
 export function usePro(): { status: ProStatus };          // useSyncExternalStore + localStorage key "timeoverlay.pro.v1"
 export function startProCheckout(trigger: ProTrigger, locale: string, returnPath: string): Promise<"redirected" | "unavailable" | "error">;
-export function restorePro(email: string): Promise<"restored" | "not_found" | "unavailable" | "error">;
+export function restorePro(email: string): Promise<"restored" | "not_found" | "rate_limited" | "unavailable" | "error">;
 ```
 - `usePro`：本地有 token 时显示 `pro`；每 7 天调用一次 `/api/pro/validate`，返回无效就清掉 token。服务端渲染和首屏阶段返回 `unknown`。
 

@@ -191,11 +191,20 @@ describe("LiveTimerOverlay", () => {
       expect.objectContaining({
         linkId: LINK_ID,
         mode: "countdown",
+        durationSeconds: 60,
         warningsCount: 0,
         obsStreaming: "unknown",
         obsRecording: "unknown",
       }),
     ]);
+  });
+
+  it("sends no length or ending message for a count up", async () => {
+    await renderOverlay("?v=1&mode=countup&duration=60&end=message&message=SECRET");
+
+    const [event] = captured("live_overlay_loaded");
+    expect(event).toMatchObject({ mode: "countup", durationSeconds: null });
+    expect(JSON.stringify(event)).not.toContain("SECRET");
   });
 
   it("keeps old links working and reports them without a number", async () => {

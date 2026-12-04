@@ -339,6 +339,14 @@ export function parseLiveTimerParams(params: URLSearchParams): LiveTimerParseRes
   };
 }
 
+/** A length in seconds only describes a countdown, not "until" or "count up". */
+export function liveDurationSeconds(
+  mode: LiveTimerMode,
+  durationSeconds: number,
+): number | undefined {
+  return mode === "countdown" ? durationSeconds : undefined;
+}
+
 export function buildLiveTimerUrl(
   origin: string,
   config: LiveTimerConfig,

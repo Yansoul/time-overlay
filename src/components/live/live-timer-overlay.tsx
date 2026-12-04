@@ -25,6 +25,7 @@ import {
 } from "@/lib/live/live-timer-clock";
 import {
   generatorSettingsFromLiveConfig,
+  liveDurationSeconds,
   parseLiveTimerParams,
 } from "@/lib/live/live-timer-config";
 import {
@@ -198,6 +199,7 @@ export function LiveTimerOverlay() {
       captureLiveEvent("live_overlay_loaded", {
         linkId: parsed.linkId,
         mode: config.mode,
+        durationSeconds: liveDurationSeconds(config.mode, config.durationSeconds) ?? null,
         templateId: settings.templateId,
         requestedTemplateId,
         endBehavior: config.endBehavior,

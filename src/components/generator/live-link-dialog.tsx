@@ -13,6 +13,7 @@ import {
   buildLiveTimerUrl,
   LIVE_TIMER_MAX_SECONDS,
   liveConfigFromGeneratorSettings,
+  liveDurationSeconds,
   type LiveTimerEndBehavior,
   type LiveTimerMode,
 } from "@/lib/live/live-timer-config";
@@ -142,6 +143,7 @@ function LiveLinkDialogContent({
 
   const copiedPayload = () => ({
     mode,
+    durationSeconds: liveDurationSeconds(mode, durationSeconds),
     templateId: settings.templateId,
     endBehavior,
     resolution: settings.canvas.resolutionPresetId,

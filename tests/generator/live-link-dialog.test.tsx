@@ -212,17 +212,22 @@ describe("LiveLinkDialog", () => {
     expect(ids[0]).toMatch(/^[0-9a-f]{32}$/);
     expect(new Set(ids).size).toBe(1);
     expect(copiedEvents().map((event) => event?.linkId)).toEqual(ids);
+    // The second copy is a count up, which has no length.
+    expect(copiedEvents()[1]).toMatchObject({ mode: "countup", durationSeconds: undefined });
   });
 
   it("sends the number to PostHog only, and never the link itself", async () => {
     const gtag = vi.fn();
     window.gtag = gtag;
-    await renderDialog();
+    await renderDialog({
+      settings: createGeneratorSettings({ timer: { durationSeconds: 45 } }),
+    });
     await act(async () => button("Copy").click());
 
     const [event] = copiedEvents();
     expect(event).toEqual({
       mode: "countdown",
+      durationSeconds: 45,
       templateId: expect.any(String),
       endBehavior: "hold",
       resolution: expect.any(String),

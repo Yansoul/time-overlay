@@ -38,6 +38,7 @@ export type AnalyticsEventName =
   | "pro_restore_failed"
   | "live_link_dialog_opened"
   | "live_link_copied"
+  | "live_link_use_case_answered"
   | "live_link_preview_opened"
   | "live_link_pro_locked"
   | "duration_limit_hit"

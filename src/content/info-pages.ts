@@ -193,6 +193,17 @@ function buildEnglishPages(): Record<InfoPageKey, InfoPageContent> {
           ],
         },
         {
+          heading: "Live link feedback",
+          paragraphs: [
+            "After you copy a live link, Time Overlay may ask what you use the timer for, what is not working well, and how to reach you. Every question is optional. The answers are used to understand how the timer is used and to improve it. Contact details are used only to talk with you about your feedback, not for marketing.",
+            "Answers go through Time Overlay's server to a survey service run by the same operator, and a copy is posted to the team's private chat group in Feishu. They are stored with the timer mode, length, end behavior, template, page language, link number, and an approximate country derived from your network. The full live link is not included. A random identifier in a cookie, used only for this feature, connects your answers to each other.",
+            "PostHog, Google Analytics, and PVUV receive only the use you selected, and PostHog also receives the link number. Your written feedback and contact details are not sent to them.",
+            "To have your feedback and contact details deleted, email " +
+              email +
+              " and include the contact you left or your link number, which is the value after lid= in the live link. Both the stored answers and the copy in the team chat will be deleted.",
+          ],
+        },
+        {
           heading: "Cookies and browser controls",
           paragraphs: [
             "Essential browser storage may retain interface or export preferences needed for the tool to behave consistently. Analytics providers may set additional identifiers. You can clear site data, block cookies, use browser privacy controls, or use provider opt-out tools; blocking storage can reduce measurement and may reset preferences.",
@@ -498,6 +509,15 @@ function buildChinesePages(): Record<InfoPageKey, InfoPageContent> {
             "打开直播链接弹窗时，浏览器会生成一个随机的链接编号，并保存在本地存储中。编号不是由你的姓名、邮箱、许可证或设备信息推导出来的。你复制的直播链接会带上这个编号，之后在同一浏览器中复制的链接会沿用它。此功能上线前复制的链接没有编号，仍可照常使用。",
             "你复制直播链接时，以及链接被打开时（例如作为 OBS 浏览器源），Time Overlay 会把编号发送给 PostHog，用于了解复制的链接之后是否被使用，以及哪类计时器更常用。清理本网站的数据后，新复制的链接会使用新编号；已经复制的链接仍保留原编号。",
             "在 OBS 中，直播页面会在加载时读取 OBS 是否正在推流或录制，并记录此后第一次开始推流和第一次开始录制。这些状态会连同链接编号（如果链接带有编号）发送给 PostHog，用于了解计时器是否用在真实的直播和录制中。页面不会读取你的推流密钥、直播平台、场景、音频或视频。读不到状态时，会记为“未知”。",
+          ],
+        },
+        {
+          heading: "直播链接反馈",
+          paragraphs: [
+            "复制直播链接后，Time Overlay 可能会询问你用计时器做什么、哪里不顺手，以及怎么联系你。所有问题都可以不答。回答用于了解计时器的使用情况并改进产品；联系方式只用于和你沟通这些反馈，不用于营销。",
+            "回答会经过 Time Overlay 的服务器，保存到同一运营者的问卷服务，并在团队的飞书内部群里发送一份。随回答保存的还有计时模式、时长、结束方式、模板、页面语言、链接编号，以及根据网络推断的大致国家，不包含完整的直播链接。一个仅用于此功能的 Cookie 会保存随机编号，用来把你的几次回答对应起来。",
+            "PostHog、Google Analytics 和 PVUV 只会收到你选择的用途，其中 PostHog 还会收到链接编号。你填写的文字和联系方式不会发送给它们。",
+            `如需删除反馈内容和联系方式，请发邮件至 ${email}，并附上你留下的联系方式或链接编号（直播链接中 lid= 后面的内容）。已保存的回答和团队群里的消息都会删除。`,
           ],
         },
         {

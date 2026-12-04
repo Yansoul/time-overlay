@@ -138,9 +138,6 @@ export function AppDocument({
   nonce,
 }: AppDocumentProps) {
   const dir = isEnabledLocale(lang) ? getLocaleDirection(lang) : "ltr";
-  const adsenseScriptUrl = publicationConfig.adsenseAccount
-    ? `https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${publicationConfig.adsenseAccount}`
-    : null;
 
   return (
     <html
@@ -178,18 +175,6 @@ export function AppDocument({
             buildWebSiteJsonLd(),
           ]}
         />
-        {/* AdSense rewrites its own loader tag and appends the managed script
-            to the end of <head>. Keeping it last plus suppressing hydration
-            warnings avoids false hydration mismatches. */}
-        {adsenseScriptUrl ? (
-          <script
-            nonce={nonce}
-            async
-            src={adsenseScriptUrl}
-            crossOrigin="anonymous"
-            suppressHydrationWarning
-          />
-        ) : null}
         {isProduction ? (
           <script
             nonce={nonce}

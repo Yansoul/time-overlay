@@ -70,28 +70,20 @@ Setup, first cutover, environment handling and rollback:
 
 ## Public publication configuration
 
-Trust pages and AdSense ownership signals read public, non-secret values from
-the build environment:
+Trust pages read public, non-secret values from the build environment:
 
 ```bash
 NEXT_PUBLIC_SITE_OPERATOR_NAME="Public operator or studio name"
 NEXT_PUBLIC_SITE_AUTHOR_NAME="Public author or editorial team name"
 NEXT_PUBLIC_SITE_CONTACT_EMAIL="public@example.com"
 NEXT_PUBLIC_SITE_JURISDICTION="Country, state, or other governing jurisdiction"
-NEXT_PUBLIC_GOOGLE_ADSENSE_ACCOUNT="ca-pub-1234567890123456"
 ```
 
-The AdSense account value is validated before use. When configured, the site
-adds the `google-adsense-account` meta tag and serves the corresponding Google
-authorized-seller record from `/ads.txt`. When absent or malformed, `/ads.txt`
-returns `404` instead of publishing a placeholder account.
-
-The approved production site loads the AdSense ad-serving script on every HTML
-route. `src/proxy.ts` generates a per-request nonce and a strict CSP compatible
-with Google's changing ad-resource origins; every first-party and third-party
-script in the shared app shell receives that nonce. Consent messages are managed
-through AdSense **Privacy & messaging** and must be kept published for all
-applicable visitor regions.
+The site does not serve advertising and publishes no `/ads.txt`. `src/proxy.ts`
+generates a per-request nonce and a strict CSP; every first-party and third-party
+script in the shared app shell receives that nonce. Adding a third-party frame,
+style, font or form target requires an explicit change in
+`src/lib/content-security-policy.ts`.
 
 ## Project Structure
 

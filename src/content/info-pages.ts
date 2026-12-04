@@ -93,7 +93,7 @@ function buildEnglishPages(): Record<InfoPageKey, InfoPageContent> {
         {
           heading: "Business and editorial transparency",
           paragraphs: [
-            "The core generator is available without an account. Time Overlay displays clearly labelled advertising and may test paid export conveniences in the future, but commercial placement does not change compatibility verdicts or guide recommendations.",
+            "The core generator is available without an account. Time Overlay does not display advertising. It may test paid export conveniences in the future, but commercial placement does not change compatibility verdicts or guide recommendations.",
             "Questions, corrections, and accessibility reports can be sent to " +
               email +
               ". Please do not send private footage, account credentials, or files that contain personal information unless support explicitly asks for a safe diagnostic sample.",
@@ -105,7 +105,7 @@ function buildEnglishPages(): Record<InfoPageKey, InfoPageContent> {
       metadata: {
         title: "Privacy Policy",
         description:
-          "Read how Time Overlay handles local timer exports, analytics data, cookies, advertising technologies, retention, and privacy requests.",
+          "Read how Time Overlay handles local timer exports, analytics data, cookies, retention, and privacy requests.",
       },
       eyebrow: "Trust record",
       heading: "Privacy policy",
@@ -152,22 +152,11 @@ function buildEnglishPages(): Record<InfoPageKey, InfoPageContent> {
           ],
           links: [
             { label: "Google Privacy Policy", href: "https://policies.google.com/privacy" },
+            { label: "How Google uses data on partner sites", href: "https://policies.google.com/technologies/partner-sites" },
             { label: "PostHog Privacy", href: "https://posthog.com/privacy" },
             { label: "Microsoft Privacy Statement", href: "https://privacy.microsoft.com/privacystatement" },
             { label: "Ahrefs Privacy Policy", href: "https://ahrefs.com/privacy-policy" },
             { label: "PVUV Privacy Policy", href: "https://www.pvuv.ai/privacy" },
-          ],
-        },
-        {
-          heading: "Advertising and Google cookies",
-          paragraphs: [
-            "Time Overlay uses Google AdSense. Third-party vendors including Google may use cookies to serve ads based on a visitor's prior visits to this or other websites. Google's advertising cookies allow Google and its partners to personalize advertising where consent and applicable law permit.",
-            "Visitors can manage personalized advertising through Google's Ads Settings. Other advertising vendors may provide their own opt-out controls. Where Google requires a certified consent management platform, Time Overlay will present that choice before requesting personalized ads. Advertising is not currently necessary to use the generator.",
-          ],
-          links: [
-            { label: "Google Ads Settings", href: "https://adssettings.google.com/" },
-            { label: "How Google uses data on partner sites", href: "https://policies.google.com/technologies/partner-sites" },
-            { label: "Industry opt-out choices", href: "https://www.aboutads.info/choices/" },
           ],
         },
         {
@@ -430,7 +419,7 @@ function buildChinesePages(): Record<InfoPageKey, InfoPageContent> {
         {
           heading: "联系与商业透明",
           paragraphs: [
-            `核心生成器无需账号。Time Overlay 会展示清晰标注的广告，并可能在未来测试付费导出便利功能，但商业合作不会改变兼容性结论。问题、纠错和无障碍反馈可以发送到 ${email}。请不要发送密码、验证码或包含私人信息的完整项目素材。`,
+            `核心生成器无需账号。Time Overlay 不展示广告，可能在未来测试付费导出便利功能，但商业合作不会改变兼容性结论。问题、纠错和无障碍反馈可以发送到 ${email}。请不要发送密码、验证码或包含私人信息的完整项目素材。`,
           ],
         },
       ],
@@ -438,7 +427,7 @@ function buildChinesePages(): Record<InfoPageKey, InfoPageContent> {
     privacy: {
       metadata: {
         title: "隐私政策",
-        description: "了解 Time Overlay 如何处理本地导出、分析数据、Cookie、广告技术和隐私请求。",
+        description: "了解 Time Overlay 如何处理本地导出、分析数据、Cookie 和隐私请求。",
       },
       eyebrow: "信任信息",
       heading: "隐私政策",
@@ -478,22 +467,11 @@ function buildChinesePages(): Record<InfoPageKey, InfoPageContent> {
           ],
           links: [
             { label: "Google 隐私政策", href: "https://policies.google.com/privacy" },
+            { label: "Google 如何使用合作伙伴网站数据", href: "https://policies.google.com/technologies/partner-sites" },
             { label: "PostHog 隐私政策", href: "https://posthog.com/privacy" },
             { label: "Microsoft 隐私声明", href: "https://privacy.microsoft.com/privacystatement" },
             { label: "Ahrefs 隐私政策", href: "https://ahrefs.com/privacy-policy" },
             { label: "PVUV 隐私政策", href: "https://www.pvuv.ai/privacy" },
-          ],
-        },
-        {
-          heading: "广告与 Google Cookie",
-          paragraphs: [
-            "Time Overlay 使用 Google AdSense。包括 Google 在内的第三方供应商可能根据访客此前访问本网站或其他网站的情况使用 Cookie 投放广告。只有在用户同意且适用法律允许时，Google 及其合作伙伴才会用于个性化广告。",
-            "访客可以通过 Google 广告设置管理个性化广告。在 Google 要求认证同意管理平台的地区，Time Overlay 会在请求个性化广告前提供相应选择。使用生成器本身不以接受广告个性化为条件。",
-          ],
-          links: [
-            { label: "Google 广告设置", href: "https://adssettings.google.com/" },
-            { label: "Google 如何使用合作伙伴网站数据", href: "https://policies.google.com/technologies/partner-sites" },
-            { label: "行业退出选项", href: "https://www.aboutads.info/choices/" },
           ],
         },
         {

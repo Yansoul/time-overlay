@@ -3,10 +3,15 @@ export const CSP_NONCE_HEADER = "x-nonce";
 const validNoncePattern = /^[A-Za-z0-9+/_-]+={0,2}$/;
 
 /**
- * Build the nonce-based strict CSP required by Google AdSense. AdSense loads
- * resources from a changing set of origins, so resource directives permit
- * HTTPS while executable scripts still require the per-request nonce and
- * inherit trust through `strict-dynamic`.
+ * Build the nonce-based strict CSP. Executable scripts require the per-request
+ * nonce and pass trust on through `strict-dynamic`; `'unsafe-inline'` and
+ * `https:` are only fallbacks for browsers without `strict-dynamic`.
+ *
+ * `img-src` and `connect-src` stay open to HTTPS because the analytics
+ * providers (GA4, PostHog, PVUV, Clarity, Ahrefs) send to regional hosts that
+ * change. Everything else is first-party: nothing on the site embeds frames or
+ * loads third-party styles, fonts, media or workers, and Stripe Checkout is a
+ * top-level navigation rather than a frame or form post.
  */
 export function buildContentSecurityPolicy(nonce: string): string {
   const normalizedNonce = nonce.trim();
@@ -15,29 +20,31 @@ export function buildContentSecurityPolicy(nonce: string): string {
     throw new Error("A valid CSP nonce is required");
   }
 
+  // React's development runtime needs eval; production code does not.
+  const isDevelopment = process.env.NODE_ENV === "development";
+
   return [
-    "default-src 'self' https: data: blob:",
+    "default-src 'self'",
     [
       "script-src",
       `'nonce-${normalizedNonce}'`,
       "'unsafe-inline'",
-      "'unsafe-eval'",
+      ...(isDevelopment ? ["'unsafe-eval'"] : []),
       "'strict-dynamic'",
       "https:",
-      "http:",
     ].join(" "),
     "script-src-attr 'none'",
-    "style-src 'self' 'unsafe-inline' https:",
+    "style-src 'self' 'unsafe-inline'",
     "img-src 'self' https: data: blob:",
-    "font-src 'self' https: data:",
+    "font-src 'self' data:",
     "connect-src 'self' https: wss:",
-    "media-src 'self' https: data: blob:",
-    "worker-src 'self' https: blob:",
-    "child-src 'self' https: blob:",
-    "frame-src https: data: blob:",
+    "media-src 'self' data: blob:",
+    "worker-src 'self' blob:",
+    "child-src 'self' blob:",
+    "frame-src 'none'",
     "object-src 'none'",
     "base-uri 'none'",
-    "form-action 'self' https:",
+    "form-action 'self'",
     "frame-ancestors 'none'",
     "manifest-src 'self'",
     "upgrade-insecure-requests",

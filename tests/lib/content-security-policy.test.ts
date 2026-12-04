@@ -1,19 +1,49 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { buildContentSecurityPolicy } from "@/lib/content-security-policy";
 
-describe("AdSense content security policy", () => {
-  it("uses a strict per-request nonce while allowing dynamic HTTPS ad resources", () => {
-    const csp = buildContentSecurityPolicy("test-nonce");
+function parse(csp: string): Map<string, string> {
+  return new Map(
+    csp.split("; ").map((directive) => {
+      const [name, ...sources] = directive.split(" ");
+      return [name, sources.join(" ")];
+    }),
+  );
+}
 
-    expect(csp).not.toContain("\n");
-    expect(csp).toContain("script-src 'nonce-test-nonce'");
-    expect(csp).toContain("'strict-dynamic'");
-    expect(csp).toContain("'unsafe-eval'");
-    expect(csp).toContain("frame-src https: data: blob:");
-    expect(csp).toContain("object-src 'none'");
-    expect(csp).toContain("base-uri 'none'");
-    expect(csp).toContain("frame-ancestors 'none'");
+describe("content security policy", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("keeps everything first-party except nonce-trusted scripts and analytics traffic", () => {
+    vi.stubEnv("NODE_ENV", "production");
+
+    expect(Object.fromEntries(parse(buildContentSecurityPolicy("test-nonce")))).toEqual({
+      "default-src": "'self'",
+      "script-src": "'nonce-test-nonce' 'unsafe-inline' 'strict-dynamic' https:",
+      "script-src-attr": "'none'",
+      "style-src": "'self' 'unsafe-inline'",
+      "img-src": "'self' https: data: blob:",
+      "font-src": "'self' data:",
+      "connect-src": "'self' https: wss:",
+      "media-src": "'self' data: blob:",
+      "worker-src": "'self' blob:",
+      "child-src": "'self' blob:",
+      "frame-src": "'none'",
+      "object-src": "'none'",
+      "base-uri": "'none'",
+      "form-action": "'self'",
+      "frame-ancestors": "'none'",
+      "manifest-src": "'self'",
+      "upgrade-insecure-requests": "",
+    });
+  });
+
+  it("allows eval only for the React development runtime", () => {
+    vi.stubEnv("NODE_ENV", "development");
+
+    expect(parse(buildContentSecurityPolicy("test-nonce")).get("script-src")).toContain(
+      "'unsafe-eval'",
+    );
   });
 
   it("rejects an empty or unsafe nonce", () => {

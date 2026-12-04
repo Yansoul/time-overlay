@@ -53,8 +53,8 @@ export function buildSecurityHeaders(
   ];
 
   // CSP is generated per request in `src/proxy.ts`, where a fresh nonce can be
-  // passed into Next.js rendering and the AdSense loader. HSTS remains a static
-  // production response header.
+  // passed into Next.js rendering and the analytics scripts. HSTS remains a
+  // static production response header.
   if (environment === "production") {
     headers.push(
       {

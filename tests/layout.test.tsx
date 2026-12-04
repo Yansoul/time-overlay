@@ -111,21 +111,18 @@ test("app document mounts the Google Analytics gtag snippet", async () => {
   );
 });
 
-test("app document loads the approved AdSense account with the request nonce", async () => {
+test("app document passes the request nonce to every script", async () => {
   const document = AppDocument({
     children: React.createElement("main", null, "content"),
     lang: "en",
     nonce: "test-nonce",
   });
-  const adsenseScript = collectScriptLikeProps(document).find(({ src }) =>
-    src?.startsWith(
-      "https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=",
-    ),
-  );
+  const scripts = collectScriptLikeProps(document);
 
-  assert.ok(adsenseScript);
-  assert.equal(adsenseScript.nonce, "test-nonce");
-  assert.match(adsenseScript.src ?? "", /ca-pub-1565960034992068$/);
+  assert.ok(scripts.length > 0);
+  for (const script of scripts) {
+    assert.equal(script.nonce, "test-nonce", script.src ?? script.id);
+  }
 });
 
 test("localized layout defines an html lang that matches the active locale", async () => {

@@ -3,20 +3,6 @@ function readPublicValue(value: string | undefined, fallback = ""): string {
   return normalized || fallback;
 }
 
-export function normalizeAdsenseAccount(value: string | undefined): string {
-  const normalized = value?.trim() ?? "";
-  return /^ca-pub-\d{10,20}$/.test(normalized) ? normalized : "";
-}
-
-export function buildAdsTxtRecord(account: string): string {
-  const normalized = normalizeAdsenseAccount(account);
-  if (!normalized) {
-    return "";
-  }
-
-  return `google.com, ${normalized.replace(/^ca-/, "")}, DIRECT, f08c47fec0942fa0`;
-}
-
 /**
  * Public, non-secret publication details. Environment variables make preview
  * builds configurable while the checked-in fallbacks keep static generation
@@ -38,11 +24,5 @@ export const publicationConfig = {
   jurisdiction: readPublicValue(
     process.env.NEXT_PUBLIC_SITE_JURISDICTION,
     "Hong Kong",
-  ),
-  adsenseAccount: normalizeAdsenseAccount(
-    readPublicValue(
-      process.env.NEXT_PUBLIC_GOOGLE_ADSENSE_ACCOUNT,
-      "ca-pub-1565960034992068",
-    ),
   ),
 } as const;

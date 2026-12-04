@@ -9,7 +9,6 @@ import {
   type EnabledLocale,
   type AppLocale,
 } from "./i18n.ts";
-import { publicationConfig } from "./publication.ts";
 import {
   PRESENTER_TOPIC_SLUGS,
   PRESENTER_TOPICS_REVIEWED_AT,
@@ -301,13 +300,6 @@ export function createPageMetadata({
     description,
     applicationName: siteConfig.name,
     category: "video",
-    ...(publicationConfig.adsenseAccount
-      ? {
-          other: {
-            "google-adsense-account": publicationConfig.adsenseAccount,
-          },
-        }
-      : {}),
     icons: buildSiteIconMetadata(),
     alternates: {
       canonical: canonicalPath,

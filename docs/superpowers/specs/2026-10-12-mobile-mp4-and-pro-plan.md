@@ -114,8 +114,8 @@ iPhone Safari 和 Android Chrome 各导出一次 300s / 720p / mp4，导入 CapC
 | 接口 | 入参 | 返回 |
 |---|---|---|
 | `POST /api/pro/checkout` | `{ trigger: ProTrigger, locale: string, returnPath: string }` | `200 {url}`；参数不对返回 400 |
-| `GET /api/pro/verify?session_id=` | | 已付款：`200 {token, email}`；未付款：`402 {error:"unpaid"}`；session 不存在或商品不对：`404` |
-| `POST /api/pro/restore` | `{ email }` | `200 {token}` 或 `404 {error:"not_found"}` |
+| `GET /api/pro/verify?session_id=` | | 已付款：`200 {token, trigger, pricing}`，不返回买家邮箱；未付款：`402 {error:"unpaid"}`；session 不存在或商品不对：`404`；超过次数限制：`429 {error:"rate_limited"}` |
+| `POST /api/pro/restore` | `{ email }` | `200 {token}` 或 `404 {error:"not_found"}`；超过次数限制：`429 {error:"rate_limited"}` |
 | `POST /api/pro/validate` | `{ token }` | `200 {valid: boolean}` |
 
 - 创建 checkout：`mode: "payment"`，`line_items` 用 `STRIPE_PRO_PRICE_ID`，`customer_creation: "always"`，`allow_promotion_codes: true`，`metadata: { product: "time-overlay-pro", trigger, locale }`。`success_url` = `${origin}/pro/success?session_id={CHECKOUT_SESSION_ID}&return=<编码后的 returnPath>`，`cancel_url` = `${origin}${returnPath}`。
@@ -139,7 +139,7 @@ export type ProTrigger = "duration" | "fps" | "template" | "direct";
 export type ProStatus = "unknown" | "free" | "pro";
 export function usePro(): { status: ProStatus };          // useSyncExternalStore + localStorage key "timeoverlay.pro.v1"
 export function startProCheckout(trigger: ProTrigger, locale: string, returnPath: string): Promise<"redirected" | "unavailable" | "error">;
-export function restorePro(email: string): Promise<"restored" | "not_found" | "unavailable" | "error">;
+export function restorePro(email: string): Promise<"restored" | "not_found" | "rate_limited" | "unavailable" | "error">;
 ```
 - `usePro`：本地有 token 时显示 `pro`；每 7 天调用一次 `/api/pro/validate`，返回无效就清掉 token。服务端渲染和首屏阶段返回 `unknown`。
 

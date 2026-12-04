@@ -374,6 +374,8 @@ const enRootPageContent = {
         restoreSuccessMessage: "Pro unlocked on this device.",
         restoreNotFoundMessage:
           "No Pro purchase found for that email address.",
+        restoreRateLimitedMessage:
+          "Too many attempts. Please wait 10 minutes and try again.",
         closeLabel: "Close",
       },
     },

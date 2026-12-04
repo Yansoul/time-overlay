@@ -21,6 +21,7 @@ vi.mock("stripe", () => {
 });
 
 import { GET } from "@/app/api/pro/verify/route";
+import { verifySourceLimit } from "@/lib/pro/request-limits";
 import { verifyProToken } from "@/lib/pro/token";
 
 function makeRequest(sessionId?: string): Request {
@@ -54,6 +55,8 @@ describe("GET /api/pro/verify", () => {
   });
 
   afterEach(() => {
+    vi.useRealTimers();
+    verifySourceLimit.reset();
     vi.unstubAllEnvs();
     vi.clearAllMocks();
   });
@@ -71,18 +74,18 @@ describe("GET /api/pro/verify", () => {
     assert.equal(stripeMocks.retrieve.mock.calls[0][0], "cs_unit_paid");
   });
 
-  it("issues a signed token with the buyer email for a paid Pro session", async () => {
+  it("issues a signed token without buyer details for a paid Pro session", async () => {
     stripeMocks.retrieve.mockResolvedValue(paidSessionFixture());
 
     const response = await GET(makeRequest("cs_unit_paid"));
 
     assert.equal(response.status, 200);
-    const payload = (await response.json()) as {
+    const body = await response.text();
+    assert.doesNotMatch(body, /unit-buyer|@|email/i);
+    const payload = JSON.parse(body) as {
       token: string;
-      email: string;
       trigger: string;
     };
-    assert.equal(payload.email, "unit-buyer@example.com");
     assert.equal(payload.trigger, "template");
     const verified = verifyProToken(payload.token, "unit-test-license-secret");
     assert.equal(verified?.sid, "cs_unit_paid");
@@ -151,6 +154,36 @@ describe("GET /api/pro/verify", () => {
   it("returns 400 without session_id", async () => {
     const response = await GET(makeRequest());
     assert.equal(response.status, 400);
+  });
+
+  it("does not reveal the buyer to someone holding only a license", async () => {
+    stripeMocks.retrieve.mockResolvedValue(paidSessionFixture());
+    const first = await (await GET(makeRequest("cs_unit_paid"))).json();
+    const { sid } = JSON.parse(
+      Buffer.from(first.token.split(".")[1], "base64url").toString("utf8"),
+    );
+
+    const response = await GET(makeRequest(sid));
+
+    assert.equal(response.status, 200);
+    assert.doesNotMatch(await response.text(), /unit-buyer|@|email/i);
+  });
+
+  it("allows many refreshes, then answers 429 until the window passes", async () => {
+    vi.useFakeTimers({ now: 1_800_000_000_000 });
+    stripeMocks.retrieve.mockResolvedValue(paidSessionFixture());
+    for (let i = 0; i < 60; i += 1) {
+      assert.equal((await GET(makeRequest("cs_unit_paid"))).status, 200);
+    }
+
+    const blocked = await GET(makeRequest("cs_unit_paid"));
+    assert.equal(blocked.status, 429);
+    assert.deepEqual(await blocked.json(), { error: "rate_limited" });
+    assert.equal(blocked.headers.get("retry-after"), "600");
+    assert.equal(stripeMocks.retrieve.mock.calls.length, 60);
+
+    vi.advanceTimersByTime(10 * 60_000);
+    assert.equal((await GET(makeRequest("cs_unit_paid"))).status, 200);
   });
 
   it("returns 503 not_configured when a required env var is missing", async () => {

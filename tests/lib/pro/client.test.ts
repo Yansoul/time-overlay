@@ -238,7 +238,7 @@ describe("pro client", () => {
     });
   });
 
-  it("restorePro maps 404 to not_found, 503 to unavailable, and failures to error", async () => {
+  it("restorePro maps 404 to not_found, 429 to rate_limited, 503 to unavailable, and failures to error", async () => {
     const client = await loadClient();
 
     fetchMock.mockResolvedValue(
@@ -253,6 +253,11 @@ describe("pro client", () => {
       new Response(JSON.stringify({ error: "not_configured" }), { status: 503 }),
     );
     assert.equal(await client.restorePro("nobody@example.com"), "unavailable");
+
+    fetchMock.mockResolvedValue(
+      new Response(JSON.stringify({ error: "rate_limited" }), { status: 429 }),
+    );
+    assert.equal(await client.restorePro("nobody@example.com"), "rate_limited");
 
     fetchMock.mockRejectedValue(new Error("offline"));
     assert.equal(await client.restorePro("nobody@example.com"), "error");

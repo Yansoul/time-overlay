@@ -2,7 +2,10 @@ import posthog from "posthog-js";
 
 import { posthogConfig } from "@/lib/analytics/posthog";
 import { detectAiReferrerSource } from "@/lib/analytics/ai-referrer";
-import { stripLiveLinkFromOutputEvents } from "@/lib/live/live-analytics";
+import {
+  createRedactingBeforeSend,
+  redactStoredPersonInfo,
+} from "@/lib/analytics/redact-secrets";
 
 // `instrumentation-client` runs after the HTML document loads but before React
 // hydration (Next.js 15.3+ convention). That is the point PostHog recommends
@@ -19,13 +22,16 @@ try {
     // pageview + pageleave tracking via the History API, which covers App Router
     // client-side navigations without any manual route listeners.
     defaults: "2025-05-24",
+    // On every page, not just /live: PostHog remembers session and first-visit
+    // URLs, so a live link opened earlier would resurface on later pages.
+    before_send: createRedactingBeforeSend(posthog),
+    loaded: redactStoredPersonInfo,
     ...(isLiveOverlay
       ? {
           autocapture: false,
           capture_pageview: false,
           capture_pageleave: false,
           disable_session_recording: true,
-          before_send: stripLiveLinkFromOutputEvents,
         }
       : {}),
   });

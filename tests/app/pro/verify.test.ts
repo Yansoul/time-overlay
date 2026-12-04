@@ -58,6 +58,19 @@ describe("GET /api/pro/verify", () => {
     vi.clearAllMocks();
   });
 
+  it("reads the checkout session from the cookie set by the proxy", async () => {
+    stripeMocks.retrieve.mockResolvedValue(paidSessionFixture());
+
+    const response = await GET(
+      new Request("https://timeoverlay.co/api/pro/verify", {
+        headers: { cookie: "a=1; to_checkout_session=cs_unit_paid; b=2" },
+      }),
+    );
+
+    assert.equal(response.status, 200);
+    assert.equal(stripeMocks.retrieve.mock.calls[0][0], "cs_unit_paid");
+  });
+
   it("issues a signed token with the buyer email for a paid Pro session", async () => {
     stripeMocks.retrieve.mockResolvedValue(paidSessionFixture());
 

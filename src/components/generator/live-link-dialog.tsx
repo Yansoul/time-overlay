@@ -437,6 +437,7 @@ function LiveLinkDialogContent({
               <input
                 className={`${fieldClassName} font-mono text-xs`}
                 onFocus={(event) => event.currentTarget.select()}
+                data-clarity-mask="true"
                 readOnly
                 ref={linkInputRef}
                 type="text"

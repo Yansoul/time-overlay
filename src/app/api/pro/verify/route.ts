@@ -2,6 +2,7 @@ import {
   createProStripeConfig,
   PRO_PRODUCT,
 } from "@/lib/pro/config";
+import { readCheckoutSessionCookie } from "@/lib/pro/checkout-session-cookie";
 import { signProToken } from "@/lib/pro/token";
 import { verifiedPricing } from "@/lib/pro/regional-pricing";
 import { reportProPurchase } from "@/lib/analytics/pvuv-server";
@@ -16,7 +17,9 @@ export async function GET(request: Request): Promise<Response> {
     return notConfigured();
   }
 
-  const sessionId = new URL(request.url).searchParams.get("session_id");
+  const sessionId =
+    new URL(request.url).searchParams.get("session_id") ??
+    readCheckoutSessionCookie(request);
   if (!sessionId) {
     return Response.json({ error: "invalid_request" }, { status: 400 });
   }

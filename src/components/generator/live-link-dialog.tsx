@@ -1,9 +1,21 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from "react";
 import { Check, ExternalLink, Lock, X } from "lucide-react";
 
-import { LiveLinkFeedback } from "@/components/generator/live-link-feedback";
+import {
+  LiveLinkFeedbackCard,
+  newFeedbackCard,
+  type FeedbackCardState,
+} from "@/components/generator/live-link-feedback";
 import { Button } from "@/components/ui/button";
 import { getLiveLinkCopy } from "@/content/live-link";
 import { trackEvent } from "@/lib/analytics/events";
@@ -11,10 +23,7 @@ import { getGeneratorTemplateById, isProTemplateId } from "@/lib/generator/templ
 import type { GeneratorSettings } from "@/lib/generator/types";
 import { buildLocalizedPath, defaultLocale, isEnabledLocale } from "@/lib/i18n";
 import type { LiveFeedbackContext } from "@/lib/live/live-feedback";
-import {
-  markLiveFeedbackShown,
-  shouldAskLiveFeedback,
-} from "@/lib/live/live-feedback-client";
+import { shouldAskLiveFeedback } from "@/lib/live/live-feedback-client";
 import { getLiveLinkId } from "@/lib/live/live-link-id";
 import {
   buildLiveTimerUrl,
@@ -44,6 +53,22 @@ const fieldClassName =
 /** Lets "Copied" register before the question appears. */
 const QUESTION_DELAY_MS = 400;
 
+/**
+ * The card sits beside the 512px dialog from this width. Narrower windows would
+ * cover the dialog, so there the card waits until the dialog closes.
+ */
+const SIDE_BY_SIDE_QUERY = "(min-width: 1256px)";
+
+function subscribeSideBySide(onChange: () => void): () => void {
+  const query = window.matchMedia?.(SIDE_BY_SIDE_QUERY);
+  query?.addEventListener?.("change", onChange);
+  return () => query?.removeEventListener?.("change", onChange);
+}
+
+function getSideBySide(): boolean {
+  return window.matchMedia?.(SIDE_BY_SIDE_QUERY).matches ?? true;
+}
+
 function pad(value: number): string {
   return String(value).padStart(2, "0");
 }
@@ -64,11 +89,81 @@ function parseInputNumber(value: string): number {
   return Number.isFinite(parsed) ? parsed : 0;
 }
 
+/**
+ * The dialog, plus the optional question card that appears after a copy. The
+ * card outlives the dialog: it stays in the page corner until answered or
+ * closed, so it is owned here rather than by the dialog content.
+ */
 export function LiveLinkDialog(props: LiveLinkDialogProps) {
+  const copy = getLiveLinkCopy(props.locale);
+  const sideBySide = useSyncExternalStore(subscribeSideBySide, getSideBySide, () => true);
+  const [card, setCard] = useState<FeedbackCardState | null>(null);
+  // True from the copy that schedules the card until it is closed.
+  const cardActiveRef = useRef(false);
+  const cardTimerRef = useRef<number | null>(null);
+
+  useEffect(
+    () => () => {
+      if (cardTimerRef.current !== null) {
+        window.clearTimeout(cardTimerRef.current);
+      }
+    },
+    [],
+  );
+
+  const updateCard = useCallback((patch: Partial<FeedbackCardState>) => {
+    setCard((current) => (current ? { ...current, ...patch } : current));
+  }, []);
+
+  /** Returns whether the card will show beside the dialog right away. */
+  const handleCopied = useCallback(
+    (context: LiveFeedbackContext): boolean => {
+      if (cardActiveRef.current || !shouldAskLiveFeedback()) {
+        return false;
+      }
+      cardActiveRef.current = true;
+      const announced = getSideBySide();
+      cardTimerRef.current = window.setTimeout(() => {
+        cardTimerRef.current = null;
+        setCard(newFeedbackCard(context, announced));
+      }, QUESTION_DELAY_MS);
+      return announced;
+    },
+    [],
+  );
+
+  const handleCardDone = useCallback((hadFocus: boolean) => {
+    cardActiveRef.current = false;
+    setCard(null);
+    if (!hadFocus) {
+      return;
+    }
+    const target =
+      document.querySelector<HTMLElement>("[data-live-copy-button]") ??
+      document.querySelector<HTMLElement>("[data-live-link-opener]");
+    target?.focus({ preventScroll: true });
+  }, []);
+
+  const cardNode =
+    card !== null && (sideBySide || !props.open) ? (
+      <LiveLinkFeedbackCard
+        copy={copy}
+        onChange={updateCard}
+        onDone={handleCardDone}
+        privacyHref={buildLocalizedPath(
+          "/privacy",
+          isEnabledLocale(props.locale) ? props.locale : defaultLocale,
+        )}
+        state={card}
+      />
+    ) : null;
+
   if (!props.open) {
-    return null;
+    return cardNode;
   }
-  return <LiveLinkDialogContent {...props} />;
+  // While the dialog is open the card renders inside it, so the dialog's focus
+  // loop and aria-modal both include it.
+  return <LiveLinkDialogContent {...props} card={cardNode} onCopied={handleCopied} />;
 }
 
 function LiveLinkDialogContent({
@@ -77,14 +172,16 @@ function LiveLinkDialogContent({
   locale,
   onClose,
   onUnlockPro,
-}: Omit<LiveLinkDialogProps, "open">) {
+  card,
+  onCopied,
+}: Omit<LiveLinkDialogProps, "open"> & {
+  card: ReactNode;
+  onCopied: (context: LiveFeedbackContext) => boolean;
+}) {
   const copy = getLiveLinkCopy(locale);
+  const rootRef = useRef<HTMLDivElement | null>(null);
   const panelRef = useRef<HTMLDivElement | null>(null);
-  const scrollRef = useRef<HTMLDivElement | null>(null);
-  const spacerRef = useRef<HTMLDivElement | null>(null);
   const linkInputRef = useRef<HTMLInputElement | null>(null);
-  const copyButtonRef = useRef<HTMLButtonElement | null>(null);
-  const questionTimerRef = useRef<number | null>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
   const copyResetRef = useRef<number | null>(null);
   const openedReportedRef = useRef(false);
@@ -104,8 +201,6 @@ function LiveLinkDialogContent({
   const [message, setMessage] = useState("LIVE NOW");
   const [copied, setCopied] = useState(false);
   const [copyFallback, setCopyFallback] = useState(false);
-  // Settings of the copied link while its question is on screen.
-  const [question, setQuestion] = useState<LiveFeedbackContext | null>(null);
   const [announcement, setAnnouncement] = useState("");
   const [licenseToken] = useState(() => getStoredProToken());
   // Ready before the link is shown, so a manual copy carries the same number.
@@ -168,19 +263,7 @@ function LiveLinkDialogContent({
     proTemplate,
   });
 
-  const cancelQuestion = () => {
-    if (questionTimerRef.current !== null) {
-      window.clearTimeout(questionTimerRef.current);
-      questionTimerRef.current = null;
-    }
-  };
-
-  const scheduleQuestion = () => {
-    cancelQuestion();
-    // The dialog can be closed while the browser is still writing the clipboard.
-    if (!panelRef.current || question !== null || !shouldAskLiveFeedback()) {
-      return;
-    }
+  const askAfterCopy = () => {
     const context: LiveFeedbackContext = {
       timerMode: mode,
       durationSeconds: liveDurationSeconds(mode, durationSeconds),
@@ -189,12 +272,9 @@ function LiveLinkDialogContent({
       uiLocale: locale,
       linkId,
     };
-    setAnnouncement(copy.feedbackAnnouncement);
-    questionTimerRef.current = window.setTimeout(() => {
-      questionTimerRef.current = null;
-      setQuestion(context);
-      markLiveFeedbackShown(linkId);
-    }, QUESTION_DELAY_MS);
+    if (onCopied(context)) {
+      setAnnouncement(copy.feedbackAnnouncement);
+    }
   };
 
   const handleCopy = async () => {
@@ -218,14 +298,13 @@ function LiveLinkDialogContent({
       }, 2000);
       succeeded = true;
     } catch {
-      cancelQuestion();
       linkInputRef.current?.select();
       setCopied(false);
       setCopyFallback(true);
     }
     trackEvent("live_link_copied", copiedPayload(), { linkId });
     if (succeeded) {
-      scheduleQuestion();
+      askAfterCopy();
     }
   };
 
@@ -274,15 +353,23 @@ function LiveLinkDialogContent({
         if (event.isComposing || event.keyCode === 229) {
           return;
         }
+        // The question card closes itself; Escape there leaves the dialog open.
+        if (
+          event.target instanceof Element &&
+          event.target.closest("[data-live-feedback-card]")
+        ) {
+          return;
+        }
         closeRef.current();
         return;
       }
-      if (event.key !== "Tab" || !panelRef.current) {
+      if (event.key !== "Tab" || !rootRef.current) {
         return;
       }
+      // The loop covers the panel and, when it is showing, the question card.
       const elements = [
-        ...panelRef.current.querySelectorAll<HTMLElement>(
-          'button:not(:disabled), input:not(:disabled):not([tabindex="-1"]), select:not(:disabled), textarea:not(:disabled)',
+        ...rootRef.current.querySelectorAll<HTMLElement>(
+          'button:not(:disabled), input:not(:disabled):not([tabindex="-1"]), select:not(:disabled), textarea:not(:disabled), a[href]',
         ),
       ];
       if (elements.length === 0) {
@@ -300,15 +387,17 @@ function LiveLinkDialogContent({
     };
 
     document.addEventListener("keydown", onKeyDown);
+    const root = rootRef.current;
     return () => {
       document.removeEventListener("keydown", onKeyDown);
       if (copyResetRef.current !== null) {
         window.clearTimeout(copyResetRef.current);
       }
-      if (questionTimerRef.current !== null) {
-        window.clearTimeout(questionTimerRef.current);
+      // Leave focus alone if it already moved somewhere else on the page.
+      const active = document.activeElement;
+      if (!active || active === document.body || root?.contains(active)) {
+        previousFocusRef.current?.focus();
       }
-      previousFocusRef.current?.focus();
     };
   }, []);
 
@@ -336,6 +425,7 @@ function LiveLinkDialogContent({
     <div
       aria-label={copy.title}
       aria-modal="true"
+      ref={rootRef}
       className="fixed inset-0 z-50 flex flex-col items-center bg-background/80 p-4"
       onClick={(event) => {
         if (event.target === event.currentTarget) {
@@ -344,10 +434,7 @@ function LiveLinkDialogContent({
       }}
       role="dialog"
     >
-      {/* The two spacers center the panel. While the question is open, the first
-          one starts at the question's height, which cancels the re-centering: the
-          top edge stays put and only moves up once the bottom runs out of room. */}
-      <div className="pointer-events-none grow" ref={spacerRef} />
+      <div className="pointer-events-none grow" />
       <div
         className="cyber-panel cyber-chamfer relative flex max-h-full w-full max-w-lg shrink-0 flex-col"
         ref={panelRef}
@@ -361,7 +448,7 @@ function LiveLinkDialogContent({
           <X className="size-4" />
         </button>
 
-        <div className="min-h-0 overflow-y-auto px-6 py-6" ref={scrollRef}>
+        <div className="min-h-0 overflow-y-auto px-6 py-6">
           <h2 className="text-lg font-semibold tracking-[-0.02em] text-foreground">
             {copy.title}
           </h2>
@@ -517,7 +604,7 @@ function LiveLinkDialogContent({
                   className="h-10 shrink-0 rounded-none px-4 font-mono text-[11px] uppercase tracking-[0.24em]"
                   disabled={disabled}
                   onClick={handleCopy}
-                  ref={copyButtonRef}
+                  data-live-copy-button="true"
                   type="button"
                 >
                   {copied ? (
@@ -592,22 +679,6 @@ function LiveLinkDialogContent({
                 </span>
               </Button>
 
-              {question ? (
-                <LiveLinkFeedback
-                  context={question}
-                  copy={copy}
-                  onSkip={() => {
-                    setQuestion(null);
-                    copyButtonRef.current?.focus({ preventScroll: true });
-                  }}
-                  privacyHref={buildLocalizedPath(
-                    "/privacy",
-                    isEnabledLocale(locale) ? locale : defaultLocale,
-                  )}
-                  scrollRef={scrollRef}
-                  spacerRef={spacerRef}
-                />
-              ) : null}
             </>
           )}
         </div>
@@ -616,6 +687,7 @@ function LiveLinkDialogContent({
         </p>
       </div>
       <div className="pointer-events-none grow" />
+      {card}
     </div>
   );
 }

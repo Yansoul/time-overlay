@@ -1,14 +1,15 @@
 "use client";
 
 import {
+  useEffect,
   useId,
   useLayoutEffect,
   useRef,
   useState,
   type FormEvent,
   type KeyboardEvent,
-  type RefObject,
 } from "react";
+import { X } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import type { LiveLinkCopy } from "@/content/live-link";
@@ -20,20 +21,18 @@ import {
   type LiveUseCase,
 } from "@/lib/live/live-feedback";
 import {
+  markLiveFeedbackShown,
   markLiveFeedbackSkipped,
   submitLiveFeedback,
   submitLiveUseCase,
 } from "@/lib/live/live-feedback-client";
 
-const REVEAL_MS = 200;
-const TEXTAREA_MAX_HEIGHT = 80; // Three lines of text-sm plus padding and border.
+/** The thanks closes itself after this long, unless the pointer rests on it. */
+export const FEEDBACK_THANKS_MS = 3000;
+const TEXTAREA_MAX_HEIGHT = 100; // Four lines of text-sm plus padding and border.
 
 const fieldClassName =
   "ph-no-capture w-full min-w-0 rounded-none border border-border/80 bg-background/65 px-3 text-sm text-foreground outline-none transition-colors placeholder:text-muted-foreground/70 focus:border-tertiary";
-
-// Skip sits top right but comes last in the DOM, so Tab reaches the answers first.
-const skipClassName =
-  "col-start-2 row-start-1 self-center text-xs text-muted-foreground transition-colors hover:text-foreground";
 
 const useCaseLabels: Record<LiveUseCase, keyof LiveLinkCopy> = {
   pre_stream: "useCasePreStream",
@@ -43,129 +42,183 @@ const useCaseLabels: Record<LiveUseCase, keyof LiveLinkCopy> = {
   other: "useCaseOther",
 };
 
-type LiveLinkFeedbackProps = {
-  copy: LiveLinkCopy;
-  /** The settings of the link that was copied, not later edits. */
+/**
+ * Everything the card needs to survive being moved. The card is drawn inside
+ * the live link dialog while that is open, and on the page after it closes,
+ * which remounts it, so its state lives with the caller.
+ */
+export type FeedbackCardState = {
   context: LiveFeedbackContext;
+  step: "use_case" | "feedback" | "thanks";
+  painPoint: string;
+  contact: string;
+  company: string;
+  /** Counted as asked once it has really been on screen. */
+  counted: boolean;
+  /** Plays the entrance only the first time. */
+  entered: boolean;
+  /** The dialog already said where the question is. */
+  announced: boolean;
+};
+
+export function newFeedbackCard(
+  context: LiveFeedbackContext,
+  announced: boolean,
+): FeedbackCardState {
+  return {
+    context,
+    step: "use_case",
+    painPoint: "",
+    contact: "",
+    company: "",
+    counted: false,
+    entered: false,
+    announced,
+  };
+}
+
+type LiveLinkFeedbackCardProps = {
+  copy: LiveLinkCopy;
+  state: FeedbackCardState;
   privacyHref: string;
-  /** The dialog's scrolling element. Short windows scroll to the question. */
-  scrollRef: RefObject<HTMLDivElement | null>;
-  /** Empty element above the panel. See the layout comment in the dialog. */
-  spacerRef: RefObject<HTMLDivElement | null>;
-  onSkip: () => void;
+  onChange: (patch: Partial<FeedbackCardState>) => void;
+  /** Removes the card. `true` when focus was inside it and needs a new home. */
+  onDone: (hadFocus: boolean) => void;
 };
 
 /**
- * Optional questions at the end of the live link dialog, after a copy. The
+ * Optional questions in the corner of the generator page, after a copy. The
  * interface never waits for the network and never reports a failed save.
  */
-export function LiveLinkFeedback({
+export function LiveLinkFeedbackCard({
   copy,
-  context,
+  state,
   privacyHref,
-  scrollRef,
-  spacerRef,
-  onSkip,
-}: LiveLinkFeedbackProps) {
+  onChange,
+  onDone,
+}: LiveLinkFeedbackCardProps) {
   const ids = useId();
-  const rootRef = useRef<HTMLDivElement | null>(null);
+  const rootRef = useRef<HTMLElement | null>(null);
   const painPointRef = useRef<HTMLTextAreaElement | null>(null);
-  const thanksRef = useRef<HTMLParagraphElement | null>(null);
-  const [step, setStep] = useState<"use_case" | "feedback" | "thanks">("use_case");
-  const [painPoint, setPainPoint] = useState("");
-  const [contact, setContact] = useState("");
-  const [company, setCompany] = useState("");
+  const focusFieldRef = useRef(false);
+  const focusCardRef = useRef(false);
+  const [holdThanks, setHoldThanks] = useState(false);
+  const [statusText, setStatusText] = useState("");
+  const { context, step, painPoint, contact, company } = state;
 
-  // Keep the dialog's top edge where it was before the question appeared.
-  useLayoutEffect(() => {
-    const root = rootRef.current;
-    const spacer = spacerRef.current;
-    if (!root || !spacer) {
-      return;
-    }
-    const update = () => {
-      spacer.style.flexBasis = `${root.getBoundingClientRect().height}px`;
-    };
-    update();
-    const observer =
-      typeof ResizeObserver === "undefined" ? null : new ResizeObserver(update);
-    observer?.observe(root);
-    return () => {
-      observer?.disconnect();
-      spacer.style.flexBasis = "";
-    };
-  }, [spacerRef]);
+  const hasFocus = () =>
+    rootRef.current?.contains(document.activeElement) ?? false;
 
-  // When the window is too short, bring the question into view as it opens.
-  useLayoutEffect(() => {
-    const scroller = scrollRef.current;
-    if (!scroller) {
+  // Count it as asked only once it is visible, and only in a tab someone sees.
+  useEffect(() => {
+    if (state.counted) {
       return;
     }
-    if (step === "feedback") {
-      painPointRef.current?.focus({ preventScroll: true });
-    } else if (step === "thanks") {
-      thanksRef.current?.focus({ preventScroll: true });
-    }
-    const toEnd = (progress: number, from: number) => {
-      const end = scroller.scrollHeight - scroller.clientHeight;
-      scroller.scrollTop = from + (end - from) * progress;
-    };
-    if (
-      step !== "use_case" ||
-      window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
-    ) {
-      toEnd(1, 0);
-      return;
-    }
-    const from = scroller.scrollTop;
-    const startedAt = performance.now();
-    let frame = requestAnimationFrame(function follow(now) {
-      const progress = Math.min(1, Math.max(0, (now - startedAt) / REVEAL_MS));
-      toEnd(progress, from);
-      // A little longer than the reveal, to include its last frame.
-      if (now - startedAt < REVEAL_MS + 50) {
-        frame = requestAnimationFrame(follow);
+    const count = () => {
+      if (document.visibilityState === "hidden") {
+        return false;
       }
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [step, scrollRef]);
+      markLiveFeedbackShown(context.linkId);
+      onChange({ counted: true });
+      return true;
+    };
+    if (count()) {
+      return;
+    }
+    const onVisible = () => {
+      if (count()) {
+        document.removeEventListener("visibilitychange", onVisible);
+      }
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
+  }, [state.counted, context.linkId, onChange]);
 
-  // One line at first, up to three, then the field scrolls by itself.
+  useEffect(() => {
+    if (!state.entered) {
+      onChange({ entered: true });
+    }
+    // When the dialog did not announce it (narrow windows), say it here. The
+    // delay lets screen readers notice the live region before it fills.
+    if (!state.announced) {
+      const timer = window.setTimeout(() => setStatusText(copy.useCaseQuestion), 100);
+      onChange({ announced: true });
+      return () => window.clearTimeout(timer);
+    }
+    // Only on mount.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // After a choice, go straight to the next field. A remount (the card moving
+  // out of the closed dialog) leaves focus alone.
+  useLayoutEffect(() => {
+    if (step === "feedback" && focusFieldRef.current) {
+      focusFieldRef.current = false;
+      painPointRef.current?.focus({ preventScroll: true });
+    }
+    if (step === "thanks" && focusCardRef.current) {
+      focusCardRef.current = false;
+      rootRef.current?.focus({ preventScroll: true });
+    }
+  }, [step]);
+
+  useEffect(() => {
+    if (step !== "thanks" || holdThanks) {
+      return;
+    }
+    const timer = window.setTimeout(() => onDone(hasFocus()), FEEDBACK_THANKS_MS);
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [step, holdThanks]);
+
+  // Up to four lines, then the field scrolls by itself.
   useLayoutEffect(() => {
     const field = painPointRef.current;
-    const scroller = scrollRef.current;
-    if (!field || !scroller || painPoint === "") {
-      field?.style.removeProperty("height");
+    if (!field) {
       return;
     }
-    field.style.height = "auto";
-    field.style.height = `${Math.min(field.scrollHeight + 2, TEXTAREA_MAX_HEIGHT)}px`;
-    scroller.scrollTop = scroller.scrollHeight;
-  }, [painPoint, scrollRef]);
+    field.style.removeProperty("height");
+    if (field.scrollHeight + 2 > field.offsetHeight) {
+      field.style.height = `${Math.min(field.scrollHeight + 2, TEXTAREA_MAX_HEIGHT)}px`;
+    }
+  }, [painPoint]);
 
-  const skip = () => {
-    markLiveFeedbackSkipped(step === "use_case" ? "use_case" : "feedback", context.linkId);
-    onSkip();
+  const dismiss = () => {
+    if (step !== "thanks") {
+      markLiveFeedbackSkipped(step, context.linkId);
+    }
+    onDone(hasFocus());
   };
 
   const chooseUseCase = (useCase: LiveUseCase) => {
     void submitLiveUseCase(useCase, context);
-    setStep("feedback");
+    focusFieldRef.current = true;
+    onChange({ step: "feedback" });
   };
 
   const send = () => {
     if (!painPoint.trim() && !contact.trim()) {
-      skip();
+      dismiss();
       return;
     }
     void submitLiveFeedback({ painPoint, contact, company }, context);
-    setStep("thanks");
+    // The form is about to disappear; keep focus on the card if it was there.
+    focusCardRef.current = hasFocus();
+    onChange({ step: "thanks" });
   };
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     send();
+  };
+
+  const handleKeyDown = (event: KeyboardEvent<HTMLElement>) => {
+    const composing = event.nativeEvent.isComposing || event.keyCode === 229;
+    if (event.key === "Escape" && !composing) {
+      // Escape closes only what has focus; the dialog ignores it here.
+      event.preventDefault();
+      dismiss();
+    }
   };
 
   const handlePainPointKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -179,134 +232,136 @@ export function LiveLinkFeedback({
     }
   };
 
+  const headingId = `${ids}-heading`;
+  const heading =
+    step === "use_case"
+      ? copy.useCaseQuestion
+      : step === "feedback"
+        ? copy.painPointQuestion
+        : copy.feedbackThanks;
+
   return (
-    // Clarity records the text of what is clicked; mask the answers there too.
-    <div className="flow-root" data-clarity-mask="true" ref={rootRef}>
-      {/* The negative margins leave room for focus rings inside the clipping. */}
-      <div className="-mx-1 -mb-1 grid grid-rows-[1fr] transition-[grid-template-rows,opacity] duration-200 ease-out motion-reduce:transition-none starting:grid-rows-[0fr] starting:opacity-0">
-        <div className="min-h-0 overflow-hidden px-1 pb-1">
-          {step === "use_case" ? (
-            <div
-              aria-labelledby={`${ids}-use-case`}
-              className="grid grid-cols-[1fr_auto] gap-x-3 gap-y-2 pt-6"
-              role="group"
-            >
-              <p className="text-sm font-medium text-foreground" id={`${ids}-use-case`}>
-                {copy.useCaseQuestion}
-              </p>
-              <div className="col-span-2 row-start-2 flex flex-wrap gap-1">
-                {LIVE_USE_CASES.map((useCase) => (
-                  <button
-                    className="min-h-9 flex-auto border border-border/80 px-2.5 text-xs text-muted-foreground transition-colors hover:text-foreground"
-                    key={useCase}
-                    onClick={() => chooseUseCase(useCase)}
-                    type="button"
-                  >
-                    {copy[useCaseLabels[useCase]]}
-                  </button>
-                ))}
-              </div>
-              <button className={skipClassName} onClick={skip} type="button">
-                {copy.feedbackSkip}
-              </button>
-            </div>
-          ) : null}
-
+    <section
+      aria-labelledby={headingId}
+      className={`fixed bottom-5 right-5 z-40 flex w-[344px] max-w-[calc(100vw-2.5rem)] flex-col gap-3 border border-tertiary/45 bg-[linear-gradient(180deg,rgb(28_28_46/0.97),rgb(18_18_26/0.98))] p-4 text-left shadow-[0_0_26px_rgb(0_212_255/0.18),0_12px_32px_rgb(0_0_0/0.5)] outline-none ${
+        state.entered
+          ? ""
+          : "transition-[opacity,translate] duration-[240ms] ease-out starting:translate-y-3 starting:opacity-0 motion-reduce:transition-none"
+      }`}
+      // Clarity records the text of what is clicked; mask the answers there too.
+      data-clarity-mask="true"
+      data-live-feedback-card="true"
+      onKeyDown={handleKeyDown}
+      onMouseEnter={() => setHoldThanks(true)}
+      onMouseLeave={() => setHoldThanks(false)}
+      ref={rootRef}
+      tabIndex={-1}
+    >
+      <div className="flex items-start gap-3">
+        <h2
+          className="min-w-0 flex-1 text-base font-medium leading-6 text-foreground"
+          id={headingId}
+        >
           {step === "feedback" ? (
-            <form
-              className="grid grid-cols-[1fr_auto] gap-x-3 pt-6"
-              noValidate
-              onSubmit={handleSubmit}
-            >
-              <label
-                className="text-sm font-medium text-foreground"
-                htmlFor={`${ids}-pain-point`}
-              >
-                {copy.painPointQuestion}
-              </label>
-              <div className="col-span-2 row-start-2">
-                <textarea
-                  className={`${fieldClassName} mt-2 block h-10 resize-none py-[9px] leading-5`}
-                  data-clarity-mask="true"
-                  id={`${ids}-pain-point`}
-                  maxLength={LIVE_PAIN_POINT_MAX_LENGTH}
-                  onChange={(event) => setPainPoint(event.target.value)}
-                  onKeyDown={handlePainPointKeyDown}
-                  ref={painPointRef}
-                  rows={1}
-                  value={painPoint}
-                />
-                <label
-                  className="mt-4 block text-sm text-muted-foreground"
-                  htmlFor={`${ids}-contact`}
-                >
-                  {copy.contactQuestion}
-                </label>
-                <div className="mt-2 flex gap-2">
-                  <input
-                    autoComplete="off"
-                    className={`${fieldClassName} h-10 flex-1`}
-                    data-clarity-mask="true"
-                    id={`${ids}-contact`}
-                    maxLength={LIVE_CONTACT_MAX_LENGTH}
-                    onChange={(event) => setContact(event.target.value)}
-                    placeholder={copy.contactPlaceholder}
-                    type="text"
-                    value={contact}
-                  />
-                  {/* Honeypot: hidden from people and assistive tech, attractive to bots. */}
-                  <div
-                    aria-hidden="true"
-                    className="absolute -left-[10000px] h-px w-px overflow-hidden"
-                  >
-                    <label htmlFor={`${ids}-company`}>Company</label>
-                    <input
-                      autoComplete="off"
-                      id={`${ids}-company`}
-                      name="company"
-                      onChange={(event) => setCompany(event.target.value)}
-                      tabIndex={-1}
-                      type="text"
-                      value={company}
-                    />
-                  </div>
-                  <Button
-                    className="h-10 rounded-none px-4 font-mono text-[11px] uppercase tracking-[0.24em]"
-                    type="submit"
-                    variant="outline"
-                  >
-                    {copy.feedbackSend}
-                  </Button>
-                </div>
-                <p className="mt-2 text-[11px] leading-5 text-muted-foreground">
-                  {/* A new tab keeps the dialog and whatever was typed. */}
-                  <a
-                    className="underline underline-offset-4 hover:text-foreground"
-                    href={privacyHref}
-                    rel="noopener"
-                    target="_blank"
-                  >
-                    {copy.feedbackPrivacy}
-                  </a>
-                </p>
-              </div>
-              <button className={skipClassName} onClick={skip} type="button">
-                {copy.feedbackSkip}
-              </button>
-            </form>
-          ) : null}
-
-          {step === "thanks" ? (
-            <p
-              className="pt-6 text-sm text-foreground outline-none"
-              ref={thanksRef}
-              tabIndex={-1}
-            >
-              {copy.feedbackThanks}
-            </p>
-          ) : null}
-        </div>
+            <label htmlFor={`${ids}-pain-point`}>{heading}</label>
+          ) : (
+            heading
+          )}
+        </h2>
+        {step === "thanks" ? null : (
+          <button
+            aria-label={copy.close}
+            className="mt-1 shrink-0 text-muted-foreground transition-colors hover:text-foreground"
+            data-live-feedback-close="true"
+            onClick={dismiss}
+            type="button"
+          >
+            <X className="size-4" />
+          </button>
+        )}
       </div>
-    </div>
+
+      {step === "use_case" ? (
+        <div aria-labelledby={headingId} className="flex flex-wrap gap-1" role="group">
+          {LIVE_USE_CASES.map((useCase) => (
+            <button
+              className="min-h-9 flex-auto border border-border/80 bg-background/65 px-2.5 text-xs text-foreground transition-colors hover:border-tertiary/60"
+              key={useCase}
+              onClick={() => chooseUseCase(useCase)}
+              type="button"
+            >
+              {copy[useCaseLabels[useCase]]}
+            </button>
+          ))}
+        </div>
+      ) : null}
+
+      {step === "feedback" ? (
+        <form className="flex flex-col gap-3" noValidate onSubmit={handleSubmit}>
+          <textarea
+            className={`${fieldClassName} block h-[60px] resize-none py-[9px] leading-5`}
+            data-clarity-mask="true"
+            id={`${ids}-pain-point`}
+            maxLength={LIVE_PAIN_POINT_MAX_LENGTH}
+            onChange={(event) => onChange({ painPoint: event.target.value })}
+            onKeyDown={handlePainPointKeyDown}
+            ref={painPointRef}
+            rows={2}
+            value={painPoint}
+          />
+          <div className="flex flex-col gap-2">
+            <label className="text-sm text-muted-foreground" htmlFor={`${ids}-contact`}>
+              {copy.contactQuestion}
+            </label>
+            <input
+              autoComplete="off"
+              className={`${fieldClassName} h-10`}
+              data-clarity-mask="true"
+              id={`${ids}-contact`}
+              maxLength={LIVE_CONTACT_MAX_LENGTH}
+              onChange={(event) => onChange({ contact: event.target.value })}
+              placeholder={copy.contactPlaceholder}
+              type="text"
+              value={contact}
+            />
+          </div>
+          {/* Honeypot: hidden from people and assistive tech, attractive to bots. */}
+          <div aria-hidden="true" className="absolute -left-[10000px] h-px w-px overflow-hidden">
+            <label htmlFor={`${ids}-company`}>Company</label>
+            <input
+              autoComplete="off"
+              id={`${ids}-company`}
+              name="company"
+              onChange={(event) => onChange({ company: event.target.value })}
+              tabIndex={-1}
+              type="text"
+              value={company}
+            />
+          </div>
+          <div className="flex items-center justify-between gap-3">
+            {/* A new tab keeps the card and whatever was typed. */}
+            <a
+              className="text-[11px] leading-5 text-muted-foreground underline underline-offset-4 hover:text-foreground"
+              href={privacyHref}
+              rel="noopener"
+              target="_blank"
+            >
+              {copy.feedbackPrivacy}
+            </a>
+            <Button
+              className="h-10 rounded-none px-4 font-mono text-[11px] uppercase tracking-[0.24em]"
+              type="submit"
+              variant="outline"
+            >
+              {copy.feedbackSend}
+            </Button>
+          </div>
+        </form>
+      ) : null}
+
+      <p className="sr-only" role="status">
+        {step === "thanks" ? copy.feedbackThanks : statusText}
+      </p>
+    </section>
   );
 }

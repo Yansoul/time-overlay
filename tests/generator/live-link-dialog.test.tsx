@@ -250,12 +250,15 @@ describe("LiveLinkDialog", () => {
     expect(container.textContent).toContain("Copied");
   });
 
-  describe("question after copying", () => {
+  describe("question card after copying", () => {
     const send = vi.fn<typeof fetch>();
     const names = () =>
       vi.mocked(posthog.capture).mock.calls.map(([name]) => name as string);
+    const shownCount = () =>
+      names().filter((name) => name === "live_link_question_shown").length;
     const sent = () => send.mock.calls.map(([, init]) => JSON.parse(String(init?.body)));
-    const has = (text: string) => container.textContent?.includes(text) ?? false;
+    const card = () => container.querySelector<HTMLElement>("[data-live-feedback-card]");
+    const dialog = () => container.querySelector('[role="dialog"]');
     const wait = (ms: number) =>
       act(async () => {
         await vi.advanceTimersByTimeAsync(ms);
@@ -275,13 +278,33 @@ describe("LiveLinkDialog", () => {
       });
       return field;
     };
+    const escape = (target: EventTarget, init: KeyboardEventInit = {}) =>
+      act(async () => {
+        target.dispatchEvent(
+          new KeyboardEvent("keydown", { key: "Escape", bubbles: true, ...init }),
+        );
+      });
+    const closeCard = () =>
+      act(async () => card()!.querySelector<HTMLButtonElement>("[data-live-feedback-close]")!.click());
     const contactSelector = 'input[placeholder^="Email"]';
+
+    function setWide(wide: boolean) {
+      vi.stubGlobal(
+        "matchMedia",
+        vi.fn(() => ({
+          matches: wide,
+          addEventListener: vi.fn(),
+          removeEventListener: vi.fn(),
+        })),
+      );
+    }
 
     beforeEach(() => {
       vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
       vi.resetModules();
       send.mockResolvedValue(new Response("{}"));
       vi.stubGlobal("fetch", send);
+      setWide(true);
     });
 
     afterEach(() => {
@@ -290,7 +313,7 @@ describe("LiveLinkDialog", () => {
       send.mockReset();
     });
 
-    // The "done" memory lives in the module, so each case mounts a fresh copy.
+    // The "done" memory lives in the module, so each page load is a fresh copy.
     async function open(locale = "en") {
       const fresh = await import("@/components/generator/live-link-dialog");
       const render = (isOpen: boolean) =>
@@ -310,31 +333,41 @@ describe("LiveLinkDialog", () => {
       return render;
     }
 
-    it("appears 0.4 seconds after a copy without taking focus", async () => {
+    async function reload() {
+      await act(async () => root.unmount());
+      root = createRoot(container);
+      vi.resetModules();
+    }
+
+    it("appears beside the dialog 0.4 seconds after a copy, without taking focus", async () => {
       await open();
       button("Copy").focus();
       await act(async () => button("Copy").click());
-      expect(container.querySelector('[role="status"]')?.textContent).toContain(
-        "one optional question",
+      expect(dialog()!.querySelector('[role="status"]')?.textContent).toBe(
+        "Copied. There's one optional question in the corner of the page.",
       );
       await wait(399);
-      expect(has("What's this timer for?")).toBe(false);
+      expect(card()).toBeNull();
       await wait(1);
 
-      const group = container.querySelector('[role="group"]')!;
-      expect(group.closest('[data-clarity-mask="true"]')).not.toBeNull();
-      const name = document.getElementById(group.getAttribute("aria-labelledby")!);
+      // Inside the dialog element, so aria-modal and the focus loop include it.
+      expect(dialog()!.contains(card())).toBe(true);
+      expect(card()!.dataset.clarityMask).toBe("true");
+      const name = document.getElementById(card()!.getAttribute("aria-labelledby")!);
       expect(name?.textContent).toBe("What's this timer for?");
+      const group = card()!.querySelector('[role="group"]')!;
       expect([...group.querySelectorAll("button")].map((item) => item.textContent)).toEqual([
         "Before going live",
         "Break",
         "Game or challenge",
         "Talk or event",
         "Other",
-        "Skip",
       ]);
+      expect(card()!.querySelector("[data-live-feedback-close]")?.getAttribute("aria-label")).toBe(
+        "Close",
+      );
       expect(document.activeElement).toBe(button("Copied"));
-      expect(names().filter((name) => name === "live_link_question_shown")).toHaveLength(1);
+      expect(shownCount()).toBe(1);
     });
 
     it("stays away when the copy has to be done by hand", async () => {
@@ -342,21 +375,35 @@ describe("LiveLinkDialog", () => {
       await open();
       await act(async () => button("Copy").click());
       await wait(1000);
-      expect(has("Press Ctrl+C")).toBe(true);
-      expect(has("What's this timer for?")).toBe(false);
+      expect(card()).toBeNull();
       expect(names()).not.toContain("live_link_question_shown");
     });
 
+    it("stays on the page after the dialog closes, even if it closed before the card appeared", async () => {
+      const render = await open();
+      await act(async () => button("Copy").click());
+      await render(false);
+      await wait(400);
+      expect(dialog()).toBeNull();
+      expect(card()?.textContent).toContain("What's this timer for?");
+      expect(shownCount()).toBe(1);
+    });
+
     it("saves the choice with the copied settings, then sends the optional answers", async () => {
-      await open();
+      const render = await open();
       await copyLink();
       await act(async () => button("Count up").click());
+      await render(false);
       await act(async () => button("Break").click());
 
       const painPoint = container.querySelector("textarea");
       expect(document.activeElement).toBe(painPoint);
       expect(painPoint?.dataset.clarityMask).toBe("true");
       expect(painPoint?.className).toContain("ph-no-capture");
+      expect(document.getElementById(painPoint!.id)).toBe(painPoint);
+      expect(container.querySelector(`label[for="${painPoint!.id}"]`)?.textContent).toBe(
+        "What should we add or change?",
+      );
       expect(sent()[0]).toMatchObject({
         kind: "use_case",
         useCase: "intermission",
@@ -379,10 +426,32 @@ describe("LiveLinkDialog", () => {
         contact: "me@example.test",
         company: "",
       });
-      expect(document.activeElement?.textContent).toBe("Thanks for telling us.");
+      expect(card()?.textContent).toContain("Thank you!");
+      expect(document.activeElement).toBe(card());
       expect(JSON.stringify(vi.mocked(posthog.capture).mock.calls)).not.toMatch(
         /Too small|example\.test/,
       );
+
+      await wait(3000);
+      expect(card()).toBeNull();
+    });
+
+    it("keeps the thanks while the pointer rests on it", async () => {
+      await open();
+      await copyLink();
+      await act(async () => button("Other").click());
+      await type("textarea", "x");
+      await act(async () => button("Send").click());
+      await act(async () => {
+        card()!.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
+      });
+      await wait(5000);
+      expect(card()).not.toBeNull();
+      await act(async () => {
+        card()!.dispatchEvent(new MouseEvent("mouseout", { bubbles: true }));
+      });
+      await wait(3000);
+      expect(card()).toBeNull();
     });
 
     it("moves on without an error when saving fails", async () => {
@@ -393,19 +462,18 @@ describe("LiveLinkDialog", () => {
       await type("textarea", "x");
       await act(async () => button("Send").click());
       await wait(0);
-      expect(has("Thanks for telling us.")).toBe(true);
+      expect(card()?.textContent).toContain("Thank you!");
       expect(container.querySelector('[role="alert"]')).toBeNull();
     });
 
-    it("treats an empty send as a skip and returns focus to Copy", async () => {
+    it("treats an empty send as closing, and returns focus to Copy", async () => {
       await open();
       await copyLink();
       await act(async () => button("Other").click());
       await act(async () => button("Send").click());
 
       expect(sent()).toHaveLength(1);
-      expect(has("most annoying")).toBe(false);
-      expect(has("Thanks")).toBe(false);
+      expect(card()).toBeNull();
       expect(document.activeElement).toBe(button("Copied"));
       expect(posthog.capture).toHaveBeenCalledWith("live_link_question_skipped", {
         step: "feedback",
@@ -413,52 +481,123 @@ describe("LiveLinkDialog", () => {
       });
     });
 
-    it("asks again once when ignored, and never after a skip", async () => {
+    it("never asks again after the card is closed", async () => {
       const render = await open();
       await copyLink();
-      await render(false);
-      await render(true);
-      await copyLink();
-      expect(has("What's this timer for?")).toBe(true);
-      await act(async () => button("Skip").click());
-      expect(document.activeElement).toBe(button("Copied"));
+      await closeCard();
+      expect(card()).toBeNull();
+      expect(posthog.capture).toHaveBeenCalledWith("live_link_question_skipped", {
+        step: "use_case",
+        linkId: expect.any(String),
+      });
 
       await render(false);
       await render(true);
       await copyLink();
-      expect(has("What's this timer for?")).toBe(false);
-      expect(names().filter((name) => name === "live_link_question_shown")).toHaveLength(2);
+      expect(card()).toBeNull();
+
+      await reload();
+      await open();
+      await copyLink();
+      expect(card()).toBeNull();
       expect(send).not.toHaveBeenCalled();
     });
 
-    it("does not count a question the dialog closed too early to show", async () => {
-      const render = await open();
-      await act(async () => button("Copy").click());
-      await render(false);
-      await wait(1000);
-      expect(names()).not.toContain("live_link_question_shown");
+    it("shows once per page, and at most on two page loads when ignored", async () => {
+      await open();
+      await copyLink();
+      await wait(2000);
+      await copyLink();
+      expect(container.querySelectorAll("[data-live-feedback-card]")).toHaveLength(1);
+      expect(shownCount()).toBe(1);
+
+      await reload();
+      await open();
+      await copyLink();
+      expect(card()).not.toBeNull();
+      expect(shownCount()).toBe(2);
+
+      await reload();
+      await open();
+      await copyLink();
+      expect(card()).toBeNull();
+      expect(shownCount()).toBe(2);
     });
 
-    it("closes on Escape, but not while an input method is open", async () => {
+    it("lets Escape close only what has focus", async () => {
       await open();
-      const press = (init: KeyboardEventInit) =>
-        act(async () => {
-          document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", ...init }));
-        });
-      await press({ isComposing: true });
-      await press({ keyCode: 229 } as KeyboardEventInit);
+      await copyLink();
+      const firstOption = card()!.querySelector<HTMLButtonElement>('[role="group"] button')!;
+      firstOption.focus();
+      await escape(firstOption, { isComposing: true });
+      await escape(firstOption, { keyCode: 229 } as KeyboardEventInit);
+      expect(card()).not.toBeNull();
+      await escape(firstOption);
+      expect(card()).toBeNull();
       expect(onClose).not.toHaveBeenCalled();
-      await press({});
+      expect(document.activeElement).toBe(button("Copied"));
+
+      await escape(document);
       expect(onClose).toHaveBeenCalledTimes(1);
+    });
+
+    it("loops Tab from the end of the card back to the dialog", async () => {
+      await open();
+      await copyLink();
+      const options = card()!.querySelectorAll<HTMLButtonElement>('[role="group"] button');
+      options[options.length - 1].focus();
+      await act(async () => {
+        document.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true }));
+      });
+      expect(document.activeElement).toBe(dialog()!.querySelector("button"));
+
+      await act(async () => {
+        document.dispatchEvent(
+          new KeyboardEvent("keydown", { key: "Tab", shiftKey: true, bubbles: true }),
+        );
+      });
+      expect(document.activeElement).toBe(options[options.length - 1]);
+    });
+
+    it("waits for the dialog to close in a narrow window", async () => {
+      setWide(false);
+      const render = await open();
+      await act(async () => button("Copy").click());
+      expect(dialog()!.querySelector('[role="status"]')?.textContent).toBe("");
+      await wait(400);
+      expect(card()).toBeNull();
+      expect(names()).not.toContain("live_link_question_shown");
+
+      await render(false);
+      expect(card()).not.toBeNull();
+      expect(shownCount()).toBe(1);
+      await wait(100);
+      expect(card()!.querySelector('[role="status"]')?.textContent).toBe(
+        "What's this timer for?",
+      );
+
+      // Reopening hides it again and keeps what was chosen.
+      await act(async () => button("Break").click());
+      await type("textarea", "Bigger digits");
+      await render(true);
+      expect(card()).toBeNull();
+      await render(false);
+      expect(container.querySelector("textarea")?.value).toBe("Bigger digits");
+      expect(shownCount()).toBe(1);
     });
 
     it("uses the Chinese copy and privacy page", async () => {
       await open("zh-hans");
       await act(async () => button("复制").click());
+      expect(dialog()!.querySelector('[role="status"]')?.textContent).toBe(
+        "已复制。页面角落有一个选填的问题。",
+      );
       await wait(400);
-      expect(has("这个计时器用来做什么？")).toBe(true);
+      expect(card()?.textContent).toContain("这个计时器用在什么场合？");
       await act(async () => button("开播前等待").click());
-      expect(has("现在最不顺手的是什么？")).toBe(true);
+      expect(card()?.textContent).toContain("还想要什么功能，或有什么建议？");
+      expect(card()?.textContent).toContain("愿意和我们聊聊吗？留个联系方式");
+      expect(container.querySelector('input[placeholder="邮箱、微信、Discord 都行"]')).not.toBeNull();
       expect(container.querySelector('a[href="/zh-hans/privacy"]')?.textContent).toBe(
         "隐私政策",
       );

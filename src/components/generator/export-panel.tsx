@@ -389,6 +389,7 @@ export function ExportPanel({
           <div className="mt-3">
             <button
               type="button"
+              data-live-link-opener="true"
               onClick={onOpenLiveLink}
               className="flex min-h-11 w-full items-center justify-between gap-3 border border-tertiary/45 bg-tertiary/5 px-4 font-mono text-[11px] uppercase tracking-[0.24em] text-tertiary transition-colors hover:bg-tertiary/12 focus-visible:outline-2 focus-visible:outline-tertiary"
             >

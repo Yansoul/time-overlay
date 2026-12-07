@@ -194,6 +194,10 @@ export function LiveTimerOverlay() {
     const client = detectLiveClient(navigator.userAgent);
     const linkId = parsed.linkId ?? undefined;
     const obsStatusAtLoad = readObsOutputStatus();
+    let obsStatusRead = false;
+    void obsStatusAtLoad.then(() => {
+      obsStatusRead = true;
+    });
     let reported = false;
     const reportLoaded = async () => {
       if (cancelled || reported) {
@@ -223,9 +227,12 @@ export function LiveTimerOverlay() {
 
     // People often open OBS well before going live, so the state at load is not
     // enough. An output that was already active is covered by the loaded event.
+    // A start heard before OBS answered happened after the page loaded, so it
+    // counts even though that answer then says "active".
     onObsOutputStarted(async (output) => {
+      const startedDuringRead = !obsStatusRead;
       const obsStatus = await obsStatusAtLoad;
-      if (cancelled || obsStatus[output] === "active") {
+      if (cancelled || (obsStatus[output] === "active" && !startedDuringRead)) {
         return;
       }
       trackLiveOverlayEvent(LIVE_OUTPUT_STARTED_EVENTS[output], {

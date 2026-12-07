@@ -350,6 +350,29 @@ describe("LiveTimerOverlay", () => {
       expect(sent("live_overlay_loaded")).toHaveLength(1);
     });
 
+    it("keeps a start that happens while OBS has not answered yet", async () => {
+      let answer: (status: unknown) => void = () => undefined;
+      installObs((callback) => {
+        answer = callback;
+      });
+      await renderOverlay(`?lid=${LINK_ID}`);
+      await dispatchObs("obsStreamingStarted");
+      expect(sent("live_overlay_streaming_started")).toEqual([]);
+
+      await act(async () => {
+        answer({ streaming: true, recording: false });
+      });
+      await dispatchObs("obsRecordingStarted");
+
+      expect(sent("live_overlay_loaded")).toEqual([
+        expect.objectContaining({ obsStreaming: "active", obsRecording: "inactive" }),
+      ]);
+      expect(sent("live_overlay_streaming_started")).toEqual([
+        expect.objectContaining({ linkId: LINK_ID }),
+      ]);
+      expect(sent("live_overlay_recording_started")).toHaveLength(1);
+    });
+
     it("does not repeat an output that was already active at load", async () => {
       installObs((callback) => callback({ streaming: true, recording: false }));
       await renderOverlay();

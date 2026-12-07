@@ -15,14 +15,25 @@ import {
 import { formatCountdownTime } from "@/lib/generator/time";
 import type { GeneratorSettings } from "@/lib/generator/types";
 import {
+  detectLiveClient,
+  LIVE_OUTPUT_STARTED_EVENTS,
+  startLiveAnalytics,
+  trackLiveOverlayEvent,
+} from "@/lib/live/live-analytics";
+import {
   computeLiveFrame,
   liveFrameKey,
   type LiveFrame,
 } from "@/lib/live/live-timer-clock";
 import {
   generatorSettingsFromLiveConfig,
+  liveDurationSeconds,
   parseLiveTimerParams,
 } from "@/lib/live/live-timer-config";
+import {
+  onObsOutputStarted,
+  readObsOutputStatus,
+} from "@/lib/live/obs-output-status";
 
 const SAFE_AREA_INSET = 32;
 
@@ -81,6 +92,7 @@ export function LiveTimerOverlay() {
       new URLSearchParams(window.location.search),
     );
     const config = parsed.config;
+    const requestedTemplateId = config.templateId;
 
     if (parsed.preview) {
       canvas.style.background = CHECKERBOARD_BACKGROUND;
@@ -175,6 +187,51 @@ export function LiveTimerOverlay() {
       });
 
     const controller = new AbortController();
+    startLiveAnalytics();
+    const client = detectLiveClient(navigator.userAgent);
+    const linkId = parsed.linkId ?? undefined;
+    const obsStatusAtLoad = readObsOutputStatus();
+    let reported = false;
+    const reportLoaded = async () => {
+      if (cancelled || reported) {
+        return;
+      }
+      reported = true;
+      const obsStatus = await obsStatusAtLoad;
+      if (cancelled) {
+        return;
+      }
+      trackLiveOverlayEvent("live_overlay_loaded", {
+        linkId,
+        client,
+        mode: config.mode,
+        durationSeconds: liveDurationSeconds(config.mode, config.durationSeconds),
+        templateId: settings.templateId,
+        requestedTemplateId,
+        endBehavior: config.endBehavior,
+        resolution: settings.canvas.resolutionPresetId,
+        hasLicense: config.licenseToken !== null,
+        warningsCount: parsed.warnings.length,
+        preview: parsed.preview,
+        obsStreaming: obsStatus.streaming,
+        obsRecording: obsStatus.recording,
+      });
+    };
+
+    // People often open OBS well before going live, so the state at load is not
+    // enough. An output that was already active is covered by the loaded event.
+    onObsOutputStarted(async (output) => {
+      const obsStatus = await obsStatusAtLoad;
+      if (cancelled || obsStatus[output] === "active") {
+        return;
+      }
+      trackLiveOverlayEvent(LIVE_OUTPUT_STARTED_EVENTS[output], {
+        linkId,
+        mode: config.mode,
+        templateId: settings.templateId,
+        preview: parsed.preview,
+      });
+    }, controller.signal);
 
     const fallBackToDefaultTemplate = () => {
       settings = generatorSettingsFromLiveConfig({
@@ -188,6 +245,7 @@ export function LiveTimerOverlay() {
     if (isProTemplateId(config.templateId)) {
       if (config.licenseToken === null) {
         fallBackToDefaultTemplate();
+        void reportLoaded();
       } else {
         void fetch("/api/pro/validate", {
           method: "POST",
@@ -206,8 +264,13 @@ export function LiveTimerOverlay() {
               fallBackToDefaultTemplate();
             }
           })
-          .catch(() => undefined);
+          .catch(() => undefined)
+          .finally(() => {
+            void reportLoaded();
+          });
       }
+    } else {
+      void reportLoaded();
     }
 
     return () => {

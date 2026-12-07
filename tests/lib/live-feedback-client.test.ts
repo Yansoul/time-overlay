@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+// @vitest-environment-options {"url":"https://timeoverlay.co/"}
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { LiveFeedbackContext } from "@/lib/live/live-feedback";
@@ -112,5 +113,56 @@ describe("live feedback client", () => {
     client.markLiveFeedbackSkipped("feedback", context.linkId);
 
     expect(window.gtag).not.toHaveBeenCalled();
+  });
+
+  describe("pvuv", () => {
+    const pvuvEvents = () =>
+      vi.mocked(window.pvuv!).mock.calls.map(([, name, props]) => [name, props]);
+
+    beforeEach(() => {
+      vi.stubEnv("NODE_ENV", "production");
+      window.pvuv = vi.fn<(...args: unknown[]) => void>();
+    });
+
+    afterEach(() => {
+      vi.unstubAllEnvs();
+      delete window.pvuv;
+    });
+
+    it("gets the prompt, the skip and the answer with the link number", async () => {
+      const client = await load();
+      client.markLiveFeedbackShown(context.linkId);
+      client.markLiveFeedbackSkipped("use_case", context.linkId);
+      client.markLiveFeedbackSkipped("feedback", context.linkId);
+      await client.submitLiveUseCase("pre_stream", context);
+
+      expect(pvuvEvents()).toEqual([
+        ["live_link_question_shown", { linkId: context.linkId }],
+        ["live_link_question_skipped", { step: "use_case", linkId: context.linkId }],
+        ["live_link_question_skipped", { step: "feedback", linkId: context.linkId }],
+        ["live_link_use_case_answered", { useCase: "pre_stream", linkId: context.linkId }],
+      ]);
+      expect(vi.mocked(window.gtag!).mock.calls).toEqual([
+        ["event", "live_link_use_case_answered", { useCase: "pre_stream" }],
+      ]);
+    });
+
+    it("leaves out the link number when there is none, and never sends the written answers", async () => {
+      const client = await load();
+      client.markLiveFeedbackShown(null);
+      await client.submitLiveUseCase("other", { ...context, linkId: null });
+      await client.submitLiveFeedback(
+        { painPoint: "secret words", contact: "me@example.test" },
+        context,
+      );
+
+      expect(pvuvEvents()).toEqual([
+        ["live_link_question_shown", {}],
+        ["live_link_use_case_answered", { useCase: "other" }],
+      ]);
+      expect(JSON.stringify(vi.mocked(window.pvuv!).mock.calls)).not.toMatch(
+        /secret words|example\.test/,
+      );
+    });
   });
 });

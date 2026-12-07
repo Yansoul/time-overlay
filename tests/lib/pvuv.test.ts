@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
+// @vitest-environment-options {"url":"https://timeoverlay.co/"}
 import { beforeEach, afterEach, expect, it, vi } from "vitest";
-import { trackEvent } from "@/lib/analytics/events";
+import { trackEvent, trackPvuvOnlyEvent } from "@/lib/analytics/events";
 import { trackPvuvEvent } from "@/lib/analytics/pvuv-client";
 
 beforeEach(() => { vi.stubEnv("NODE_ENV", "production"); window.pvuv = vi.fn<(...args: unknown[]) => void>(); window.gtag = vi.fn<(...args: unknown[]) => void>(); });
@@ -32,4 +33,19 @@ it("queues before the script loads and isolates analytics failures", () => {
   expect((window as Window).pvuv?.q?.length).toBe(1);
   window.pvuv = () => { throw new Error("analytics broken"); };
   expect(() => trackPvuvEvent("editor_viewed", {}, { hostname: "timeoverlay.co", pathname: "/" })).not.toThrow();
+});
+it("sends pvuv-only properties such as the link number to pvuv and not to Google Analytics", () => {
+  const linkId = "0123456789abcdef0123456789abcdef";
+  trackEvent("live_link_copied", { mode: "countdown" }, { linkId });
+  expect(window.pvuv).toHaveBeenCalledWith("event", "live_link_copied", { mode: "countdown", linkId });
+  expect(window.gtag).toHaveBeenCalledWith("event", "live_link_copied", { mode: "countdown" });
+
+  trackEvent("live_link_use_case_answered", { useCase: "other" }, { linkId: null });
+  expect(window.pvuv).toHaveBeenLastCalledWith("event", "live_link_use_case_answered", { useCase: "other" });
+});
+it("sends pvuv-only events to pvuv alone, without empty values", () => {
+  trackPvuvOnlyEvent("live_link_question_skipped", { step: "use_case", linkId: null });
+  expect(window.pvuv).toHaveBeenCalledWith("event", "live_link_question_skipped", { step: "use_case" });
+  expect(window.gtag).not.toHaveBeenCalled();
+  expect(window.dataLayer ?? []).toEqual([]);
 });

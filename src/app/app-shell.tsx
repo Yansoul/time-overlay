@@ -18,6 +18,11 @@ import {
 } from "@/lib/seo/jsonld";
 import { JsonLd } from "@/components/site/json-ld";
 import { publicationConfig } from "@/lib/publication";
+import {
+  PVUV_API_ORIGIN,
+  PVUV_SCRIPT_SRC,
+  PVUV_SITE_ID,
+} from "@/lib/analytics/pvuv-config";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -179,9 +184,11 @@ export function AppDocument({
           <script
             nonce={nonce}
             defer
-            src="https://www.pvuv.ai/f.js"
-            data-site="GeFEMJ3Y"
-            data-api="https://in.pvuv.ai"
+            src={PVUV_SCRIPT_SRC}
+            data-site={PVUV_SITE_ID}
+            data-api={PVUV_API_ORIGIN}
+            // The live page has its own layout, loads pvuv itself and cleans
+            // its address first (src/lib/live/live-analytics.ts).
             data-exclude="/live,/live/*"
             data-downloads="off"
           />

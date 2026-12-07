@@ -52,17 +52,48 @@ export type AnalyticsEventName =
   | "presenter_waitlist_failed"
   | "email_captured";
 
+/** Events Google Analytics has no use for. They go to pvuv only. */
+export type PvuvOnlyEventName =
+  | "live_link_question_shown"
+  | "live_link_question_skipped";
+
+/** Empty values are left out, so links without a number carry no `linkId`. */
+function withoutEmpty(
+  props: Record<string, string | null | undefined>,
+): AnalyticsEventPayload {
+  const kept: AnalyticsEventPayload = {};
+  for (const [key, value] of Object.entries(props)) {
+    if (value !== null && value !== undefined) {
+      kept[key] = value;
+    }
+  }
+  return kept;
+}
+
+export function trackPvuvOnlyEvent(
+  event: PvuvOnlyEventName,
+  payload: Record<string, string | null | undefined>,
+): void {
+  if (typeof window === "undefined") {
+    return;
+  }
+  trackPvuvEvent(event, withoutEmpty(payload));
+}
+
+/**
+ * `pvuvOnly` properties stay out of Google Analytics. Use it for identifiers
+ * such as the anonymous live link number.
+ */
 export function trackEvent(
   event: AnalyticsEventName,
   payload: AnalyticsEventPayload = {},
-  _privateProps: Record<string, string | null> = {},
+  pvuvOnly: Record<string, string | null | undefined> = {},
 ): void {
-  void _privateProps;
   if (typeof window === "undefined") {
     return;
   }
 
-  trackPvuvEvent(event, payload);
+  trackPvuvEvent(event, { ...payload, ...withoutEmpty(pvuvOnly) });
 
   const gtag: GtagFn | undefined =
     typeof window.gtag === "function" ? window.gtag : undefined;

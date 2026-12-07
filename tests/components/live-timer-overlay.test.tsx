@@ -298,6 +298,36 @@ describe("LiveTimerOverlay", () => {
       expect(sent("live_overlay_loaded")[0]?.templateId).not.toBe(proTemplate);
     });
 
+    it("still reports a Pro link after three seconds when its license check hangs", async () => {
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(() => new Promise<Response>(() => undefined)),
+      );
+      const proTemplate = PRO_SIGNATURE_TEMPLATE_IDS[0];
+      await renderOverlay(`?template=${proTemplate}&license=${LICENSE}&lid=${LINK_ID}`);
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(2999);
+      });
+      expect(sent("live_overlay_loaded")).toEqual([]);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1);
+      });
+      expect(sent("live_overlay_loaded")).toEqual([
+        expect.objectContaining({
+          linkId: LINK_ID,
+          templateId: proTemplate,
+          requestedTemplateId: proTemplate,
+          hasLicense: true,
+        }),
+      ]);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(10_000);
+      });
+      expect(sent("live_overlay_loaded")).toHaveLength(1);
+    });
+
     it("reports one start per output when the page loaded before going live", async () => {
       installObs((callback) => callback({ streaming: false, recording: false }));
       await renderOverlay(`?lid=${LINK_ID}`);

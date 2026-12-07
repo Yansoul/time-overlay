@@ -36,6 +36,8 @@ import {
 } from "@/lib/live/obs-output-status";
 
 const SAFE_AREA_INSET = 32;
+/** How long `live_overlay_loaded` waits for a Pro link's license check. */
+const LICENSE_CHECK_REPORT_WAIT_MS = 3000;
 
 const CHECKERBOARD_BACKGROUND =
   "repeating-conic-gradient(#2a2a35 0% 25%, #1a1a22 0% 50%) 50% / 32px 32px";
@@ -187,6 +189,7 @@ export function LiveTimerOverlay() {
       });
 
     const controller = new AbortController();
+    let licenseWaitTimer: number | undefined;
     startLiveAnalytics();
     const client = detectLiveClient(navigator.userAgent);
     const linkId = parsed.linkId ?? undefined;
@@ -247,6 +250,11 @@ export function LiveTimerOverlay() {
         fallBackToDefaultTemplate();
         void reportLoaded();
       } else {
+        // Usually the check answers first and the event has the template it
+        // settled on. A check that hangs must not lose the load.
+        licenseWaitTimer = window.setTimeout(() => {
+          void reportLoaded();
+        }, LICENSE_CHECK_REPORT_WAIT_MS);
         void fetch("/api/pro/validate", {
           method: "POST",
           headers: { "content-type": "application/json" },
@@ -266,6 +274,7 @@ export function LiveTimerOverlay() {
           })
           .catch(() => undefined)
           .finally(() => {
+            window.clearTimeout(licenseWaitTimer);
             void reportLoaded();
           });
       }
@@ -275,6 +284,7 @@ export function LiveTimerOverlay() {
 
     return () => {
       cancelled = true;
+      window.clearTimeout(licenseWaitTimer);
       controller.abort();
       cancelAnimationFrame(rafId);
       debugElement?.remove();

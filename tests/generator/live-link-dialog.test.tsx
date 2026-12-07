@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+// @vitest-environment-options {"url":"https://timeoverlay.co/"}
 import React, { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -84,8 +85,23 @@ describe("LiveLinkDialog", () => {
     await act(async () => root.unmount());
     container.remove();
     delete window.gtag;
+    delete window.pvuv;
+    vi.unstubAllEnvs();
     vi.clearAllMocks();
   });
+
+  /** Turns on pvuv as on the production site and records what it is sent. */
+  function recordPvuv() {
+    vi.stubEnv("NODE_ENV", "production");
+    window.pvuv = vi.fn<(...args: unknown[]) => void>();
+  }
+
+  function pvuvEvents(name: string) {
+    return vi
+      .mocked(window.pvuv!)
+      .mock.calls.filter(([kind, event]) => kind === "event" && event === name)
+      .map(([, , properties]) => properties);
+  }
 
   it("renders nothing while closed", async () => {
     await renderDialog({ open: false });
@@ -223,6 +239,37 @@ describe("LiveLinkDialog", () => {
     expect(JSON.stringify(gtag.mock.calls)).not.toContain(copiedLinkIds()[0]);
   });
 
+  it("sends the link number to pvuv with every copy, and never the link", async () => {
+    recordPvuv();
+    const gtag = vi.fn();
+    window.gtag = gtag;
+    await renderDialog({
+      settings: createGeneratorSettings({ timer: { durationSeconds: 45 } }),
+    });
+    await act(async () => button("Copy").click());
+    await act(async () => button("Count up").click());
+    await act(async () => button("Copied").click());
+
+    const [linkId] = copiedLinkIds();
+    expect(pvuvEvents("live_link_copied")).toEqual([
+      {
+        mode: "countdown",
+        durationSeconds: 45,
+        templateId: expect.any(String),
+        endBehavior: "hold",
+        resolution: expect.any(String),
+        isPro: false,
+        proTemplate: false,
+        linkId,
+      },
+      expect.objectContaining({ mode: "countup", durationSeconds: undefined, linkId }),
+    ]);
+    const everything = JSON.stringify(vi.mocked(window.pvuv!).mock.calls);
+    expect(everything).not.toContain("/live");
+    expect(everything).not.toContain("http");
+    expect(JSON.stringify(gtag.mock.calls)).not.toContain(linkId!);
+  });
+
   it("still copies when analytics throws", async () => {
     window.gtag = vi.fn(() => {
       throw new Error("analytics broken");
@@ -279,12 +326,15 @@ describe("LiveLinkDialog", () => {
       );
     }
 
+    const shownCount = () => pvuvEvents("live_link_question_shown").length;
+
     beforeEach(() => {
       vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
       vi.resetModules();
       send.mockResolvedValue(new Response("{}"));
       vi.stubGlobal("fetch", send);
       setWide(true);
+      recordPvuv();
     });
 
     afterEach(() => {
@@ -328,6 +378,7 @@ describe("LiveLinkDialog", () => {
       );
       await wait(399);
       expect(card()).toBeNull();
+      expect(shownCount()).toBe(0);
       await wait(1);
 
       // Inside the dialog element, so aria-modal and the focus loop include it.
@@ -347,6 +398,7 @@ describe("LiveLinkDialog", () => {
         "Close",
       );
       expect(document.activeElement).toBe(button("Copied"));
+      expect(pvuvEvents("live_link_question_shown")).toEqual([{ linkId: copiedLinkIds()[0] }]);
     });
 
     it("stays away when the copy has to be done by hand", async () => {
@@ -355,6 +407,7 @@ describe("LiveLinkDialog", () => {
       await act(async () => button("Copy").click());
       await wait(1000);
       expect(card()).toBeNull();
+      expect(shownCount()).toBe(0);
     });
 
     it("stays on the page after the dialog closes, even if it closed before the card appeared", async () => {
@@ -364,6 +417,29 @@ describe("LiveLinkDialog", () => {
       await wait(400);
       expect(dialog()).toBeNull();
       expect(card()?.textContent).toContain("What's this timer for?");
+      expect(shownCount()).toBe(1);
+    });
+
+    it("counts the card as shown only once the tab is visible", async () => {
+      let visibility: DocumentVisibilityState = "hidden";
+      Object.defineProperty(document, "visibilityState", {
+        configurable: true,
+        get: () => visibility,
+      });
+      try {
+        await open();
+        await copyLink();
+        expect(card()).not.toBeNull();
+        expect(shownCount()).toBe(0);
+
+        visibility = "visible";
+        await act(async () => {
+          document.dispatchEvent(new Event("visibilitychange"));
+        });
+        expect(shownCount()).toBe(1);
+      } finally {
+        delete (document as { visibilityState?: unknown }).visibilityState;
+      }
     });
 
     it("saves the choice with the copied settings, then sends the optional answers", async () => {
@@ -374,6 +450,12 @@ describe("LiveLinkDialog", () => {
       await act(async () => button("Count up").click());
       await render(false);
       await act(async () => button("Break").click());
+      expect(pvuvEvents("live_link_use_case_answered")).toEqual([
+        { useCase: "intermission", linkId: copiedLinkIds()[0] },
+      ]);
+      expect(gtag).toHaveBeenCalledWith("event", "live_link_use_case_answered", {
+        useCase: "intermission",
+      });
 
       const painPoint = container.querySelector("textarea");
       expect(document.activeElement).toBe(painPoint);
@@ -408,6 +490,10 @@ describe("LiveLinkDialog", () => {
       expect(card()?.textContent).toContain("Thank you!");
       expect(document.activeElement).toBe(card());
       expect(JSON.stringify(gtag.mock.calls)).not.toMatch(/Too small|example\.test/);
+      expect(JSON.stringify(vi.mocked(window.pvuv!).mock.calls)).not.toMatch(
+        /Too small|example\.test/,
+      );
+      expect(pvuvEvents("live_link_question_skipped")).toEqual([]);
 
       await wait(3000);
       expect(card()).toBeNull();
@@ -452,6 +538,9 @@ describe("LiveLinkDialog", () => {
       expect(sent()).toHaveLength(1);
       expect(card()).toBeNull();
       expect(document.activeElement).toBe(button("Copied"));
+      expect(pvuvEvents("live_link_question_skipped")).toEqual([
+        { step: "feedback", linkId: copiedLinkIds()[0] },
+      ]);
     });
 
     it("never asks again after the card is closed", async () => {
@@ -459,6 +548,9 @@ describe("LiveLinkDialog", () => {
       await copyLink();
       await closeCard();
       expect(card()).toBeNull();
+      expect(pvuvEvents("live_link_question_skipped")).toEqual([
+        { step: "use_case", linkId: copiedLinkIds()[0] },
+      ]);
 
       await render(false);
       await render(true);
@@ -478,16 +570,19 @@ describe("LiveLinkDialog", () => {
       await wait(2000);
       await copyLink();
       expect(container.querySelectorAll("[data-live-feedback-card]")).toHaveLength(1);
+      expect(shownCount()).toBe(1);
 
       await reload();
       await open();
       await copyLink();
       expect(card()).not.toBeNull();
+      expect(shownCount()).toBe(2);
 
       await reload();
       await open();
       await copyLink();
       expect(card()).toBeNull();
+      expect(shownCount()).toBe(2);
     });
 
     it("lets Escape close only what has focus", async () => {
@@ -532,9 +627,11 @@ describe("LiveLinkDialog", () => {
       expect(dialog()!.querySelector('[role="status"]')?.textContent).toBe("");
       await wait(400);
       expect(card()).toBeNull();
+      expect(shownCount()).toBe(0);
 
       await render(false);
       expect(card()).not.toBeNull();
+      expect(shownCount()).toBe(1);
       await wait(100);
       expect(card()!.querySelector('[role="status"]')?.textContent).toBe(
         "What's this timer for?",
@@ -547,6 +644,7 @@ describe("LiveLinkDialog", () => {
       expect(card()).toBeNull();
       await render(false);
       expect(container.querySelector("textarea")?.value).toBe("Bigger digits");
+      expect(shownCount()).toBe(1);
     });
 
     it("uses the Chinese copy and privacy page", async () => {

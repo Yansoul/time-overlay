@@ -15,16 +15,29 @@ import {
 import { formatCountdownTime } from "@/lib/generator/time";
 import type { GeneratorSettings } from "@/lib/generator/types";
 import {
+  detectLiveClient,
+  LIVE_OUTPUT_STARTED_EVENTS,
+  startLiveAnalytics,
+  trackLiveOverlayEvent,
+} from "@/lib/live/live-analytics";
+import {
   computeLiveFrame,
   liveFrameKey,
   type LiveFrame,
 } from "@/lib/live/live-timer-clock";
 import {
   generatorSettingsFromLiveConfig,
+  liveDurationSeconds,
   parseLiveTimerParams,
 } from "@/lib/live/live-timer-config";
+import {
+  onObsOutputStarted,
+  readObsOutputStatus,
+} from "@/lib/live/obs-output-status";
 
 const SAFE_AREA_INSET = 32;
+/** How long `live_overlay_loaded` waits for a Pro link's license check. */
+const LICENSE_CHECK_REPORT_WAIT_MS = 3000;
 
 const CHECKERBOARD_BACKGROUND =
   "repeating-conic-gradient(#2a2a35 0% 25%, #1a1a22 0% 50%) 50% / 32px 32px";
@@ -81,6 +94,7 @@ export function LiveTimerOverlay() {
       new URLSearchParams(window.location.search),
     );
     const config = parsed.config;
+    const requestedTemplateId = config.templateId;
 
     if (parsed.preview) {
       canvas.style.background = CHECKERBOARD_BACKGROUND;
@@ -175,6 +189,59 @@ export function LiveTimerOverlay() {
       });
 
     const controller = new AbortController();
+    let licenseWaitTimer: number | undefined;
+    startLiveAnalytics();
+    const client = detectLiveClient(navigator.userAgent);
+    const linkId = parsed.linkId ?? undefined;
+    const obsStatusAtLoad = readObsOutputStatus();
+    let obsStatusRead = false;
+    void obsStatusAtLoad.then(() => {
+      obsStatusRead = true;
+    });
+    let reported = false;
+    const reportLoaded = async () => {
+      if (cancelled || reported) {
+        return;
+      }
+      reported = true;
+      const obsStatus = await obsStatusAtLoad;
+      if (cancelled) {
+        return;
+      }
+      trackLiveOverlayEvent("live_overlay_loaded", {
+        linkId,
+        client,
+        mode: config.mode,
+        durationSeconds: liveDurationSeconds(config.mode, config.durationSeconds),
+        templateId: settings.templateId,
+        requestedTemplateId,
+        endBehavior: config.endBehavior,
+        resolution: settings.canvas.resolutionPresetId,
+        hasLicense: config.licenseToken !== null,
+        warningsCount: parsed.warnings.length,
+        preview: parsed.preview,
+        obsStreaming: obsStatus.streaming,
+        obsRecording: obsStatus.recording,
+      });
+    };
+
+    // People often open OBS well before going live, so the state at load is not
+    // enough. An output that was already active is covered by the loaded event.
+    // A start heard before OBS answered happened after the page loaded, so it
+    // counts even though that answer then says "active".
+    onObsOutputStarted(async (output) => {
+      const startedDuringRead = !obsStatusRead;
+      const obsStatus = await obsStatusAtLoad;
+      if (cancelled || (obsStatus[output] === "active" && !startedDuringRead)) {
+        return;
+      }
+      trackLiveOverlayEvent(LIVE_OUTPUT_STARTED_EVENTS[output], {
+        linkId,
+        mode: config.mode,
+        templateId: settings.templateId,
+        preview: parsed.preview,
+      });
+    }, controller.signal);
 
     const fallBackToDefaultTemplate = () => {
       settings = generatorSettingsFromLiveConfig({
@@ -188,7 +255,13 @@ export function LiveTimerOverlay() {
     if (isProTemplateId(config.templateId)) {
       if (config.licenseToken === null) {
         fallBackToDefaultTemplate();
+        void reportLoaded();
       } else {
+        // Usually the check answers first and the event has the template it
+        // settled on. A check that hangs must not lose the load.
+        licenseWaitTimer = window.setTimeout(() => {
+          void reportLoaded();
+        }, LICENSE_CHECK_REPORT_WAIT_MS);
         void fetch("/api/pro/validate", {
           method: "POST",
           headers: { "content-type": "application/json" },
@@ -206,12 +279,19 @@ export function LiveTimerOverlay() {
               fallBackToDefaultTemplate();
             }
           })
-          .catch(() => undefined);
+          .catch(() => undefined)
+          .finally(() => {
+            window.clearTimeout(licenseWaitTimer);
+            void reportLoaded();
+          });
       }
+    } else {
+      void reportLoaded();
     }
 
     return () => {
       cancelled = true;
+      window.clearTimeout(licenseWaitTimer);
       controller.abort();
       cancelAnimationFrame(rafId);
       debugElement?.remove();

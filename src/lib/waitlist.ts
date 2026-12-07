@@ -1,10 +1,9 @@
 /**
  * Presenter-timer waitlist and the newsletter list: request validation and the
- * PostHog capture payload.
+ * Feishu Bitable record payload.
  *
- * Signups are forwarded server-side to PostHog (not via the browser SDK) so that
- * ad blockers — which already drop a share of GA/PostHog client events — cannot
- * silently lose a waitlist entry.
+ * Signups are written server-side to Feishu Bitable so ad blockers cannot
+ * silently drop a waitlist entry.
  */
 
 import { PRESENTER_TOPIC_SLUGS } from "@/lib/presenter-topic-slugs";
@@ -41,14 +40,12 @@ export type PresenterWaitlistSubmission = {
   useCase: WaitlistUseCase;
   price: WaitlistPrice;
   source: WaitlistSource;
-  browserDistinctId?: string;
 };
 
 export type UpdatesWaitlistSubmission = {
   list: "time-overlay-updates";
   email: string;
   placement: UpdatesPlacement;
-  browserDistinctId?: string;
 };
 
 export type WaitlistSubmission =
@@ -60,8 +57,6 @@ export type WaitlistParseResult =
   | { kind: "spam" }
   | { kind: "invalid"; field: "email" | "platform" | "useCase" | "price" | "body" };
 
-export const WAITLIST_EVENT = "presenter_timer_waitlist_joined";
-export const UPDATES_EVENT = "time_overlay_updates_joined";
 export const WAITLIST_MAX_BODY_BYTES = 2_048;
 
 // Deliberately loose: one "@", a dot in the domain, no whitespace. Deliverability
@@ -86,11 +81,6 @@ export function parseWaitlistSubmission(body: unknown): WaitlistParseResult {
     return { kind: "invalid", field: "email" };
   }
 
-  const browserDistinctId =
-    typeof input.browserDistinctId === "string" && input.browserDistinctId.length <= 200
-      ? input.browserDistinctId
-      : undefined;
-
   // A missing `list` must behave exactly like the original presenter form.
   if (input.list === "time-overlay-updates") {
     const placement = isOneOf(UPDATES_PLACEMENTS, input.placement)
@@ -98,7 +88,7 @@ export function parseWaitlistSubmission(body: unknown): WaitlistParseResult {
       : "export_complete";
     return {
       kind: "valid",
-      value: { list: "time-overlay-updates", email, placement, browserDistinctId },
+      value: { list: "time-overlay-updates", email, placement },
     };
   }
 
@@ -117,64 +107,36 @@ export function parseWaitlistSubmission(body: unknown): WaitlistParseResult {
       useCase: input.useCase,
       price: input.price,
       source,
-      browserDistinctId,
     },
   };
 }
 
-export function buildWaitlistCapture(
+export function buildWaitlistFeishuFields(
   submission: WaitlistSubmission,
   {
-    apiKey,
     country,
-    joinedAt,
-  }: { apiKey: string; country: string | null; joinedAt: string },
-) {
+    joinedAtMs,
+  }: { country: string | null; joinedAtMs: number },
+): Record<string, string | number> {
+  const normalizedCountry = country?.trim().toUpperCase() || "";
   if (submission.list === "time-overlay-updates") {
     return {
-      api_key: apiKey,
-      event: UPDATES_EVENT,
-      distinct_id: submission.email,
-      timestamp: joinedAt,
-      properties: {
-        placement: submission.placement,
-        country: country ?? undefined,
-        browser_distinct_id: submission.browserDistinctId,
-        $set: {
-          email: submission.email,
-          time_overlay_updates: true,
-        },
-        $set_once: {
-          time_overlay_updates_joined_at: joinedAt,
-          time_overlay_updates_placement: submission.placement,
-        },
-      },
+      Email: submission.email,
+      List: submission.list,
+      Source: submission.placement,
+      ...(normalizedCountry ? { Country: normalizedCountry } : {}),
+      "Joined At": joinedAtMs,
     };
   }
 
   return {
-    api_key: apiKey,
-    event: WAITLIST_EVENT,
-    distinct_id: submission.email,
-    timestamp: joinedAt,
-    properties: {
-      platform: submission.platform,
-      use_case: submission.useCase,
-      price_willing_usd: submission.price,
-      source: submission.source,
-      country: country ?? undefined,
-      browser_distinct_id: submission.browserDistinctId,
-      $set: {
-        email: submission.email,
-        presenter_timer_waitlist: true,
-        presenter_timer_platform: submission.platform,
-        presenter_timer_use_case: submission.useCase,
-        presenter_timer_price_willing_usd: submission.price,
-      },
-      $set_once: {
-        presenter_timer_waitlist_joined_at: joinedAt,
-        presenter_timer_waitlist_source: submission.source,
-      },
-    },
+    Email: submission.email,
+    List: submission.list,
+    Platform: submission.platform,
+    "Use Case": submission.useCase,
+    Price: submission.price,
+    Source: submission.source,
+    ...(normalizedCountry ? { Country: normalizedCountry } : {}),
+    "Joined At": joinedAtMs,
   };
 }

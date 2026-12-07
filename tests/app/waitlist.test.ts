@@ -1,7 +1,7 @@
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import assert from "node:assert/strict";
-import { afterEach, describe, it, vi } from "vitest";
+import { beforeEach, afterEach, describe, it, vi } from "vitest";
 
 import { POST } from "@/app/api/waitlist/route";
 import {
@@ -13,8 +13,12 @@ import enRootPageContent from "@/content/root/en";
 import { PresenterTimerPage } from "@/components/site/presenter-timer-page";
 import { PresenterTopicPage } from "@/components/site/presenter-topic-page";
 import { presenterTimerContent } from "@/content/presenter-timer";
+import {
+  FEISHU_WAITLIST_DEFAULTS,
+  resetFeishuTokenCache,
+} from "@/lib/feishu-bitable";
 import { buildSitemapEntries } from "@/lib/site";
-import { parseWaitlistSubmission, UPDATES_EVENT, WAITLIST_EVENT, WAITLIST_SOURCES } from "@/lib/waitlist";
+import { parseWaitlistSubmission, WAITLIST_SOURCES } from "@/lib/waitlist";
 
 const validBody = {
   email: "  Speaker@Example.com ",
@@ -22,7 +26,6 @@ const validBody = {
   useCase: "webinar-speaker",
   price: "19",
   company: "",
-  browserDistinctId: "anon-123",
 };
 
 function makeRequest(body: unknown, headers: Record<string, string> = {}): Request {
@@ -115,60 +118,111 @@ describe("parseWaitlistSubmission", () => {
 });
 
 describe("POST /api/waitlist", () => {
+  beforeEach(() => {
+    resetFeishuTokenCache();
+    vi.stubEnv("FEISHU_APP_ID", "cli_test_app");
+    vi.stubEnv("FEISHU_APP_SECRET", "test_secret");
+  });
+
   afterEach(() => {
+    resetFeishuTokenCache();
+    vi.unstubAllEnvs();
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
   });
 
-  it("forwards a valid signup to PostHog keyed by email", async () => {
-    const fetchMock = vi.fn().mockResolvedValue(new Response("{}", { status: 200 }));
+  function mockFeishuSuccess() {
+    return vi.fn().mockImplementation((url: string) => {
+      if (url.endsWith("/tenant_access_token/internal")) {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({ code: 0, tenant_access_token: "t-token-1", expire: 7200 }),
+            { status: 200 },
+          ),
+        );
+      }
+      return Promise.resolve(
+        new Response(JSON.stringify({ code: 0, data: { record: { record_id: "rec_1" } } }), {
+          status: 200,
+        }),
+      );
+    });
+  }
+
+  it("writes a valid presenter signup to Feishu Bitable", async () => {
+    const fetchMock = mockFeishuSuccess();
     vi.stubGlobal("fetch", fetchMock);
 
-    const response = await POST(makeRequest(validBody, { "x-vercel-ip-country": "DE" }));
+    const response = await POST(makeRequest(validBody, { "x-vercel-ip-country": "de" }));
     assert.equal(response.status, 200);
     assert.deepEqual(await response.json(), { ok: true });
 
-    assert.equal(fetchMock.mock.calls.length, 1);
-    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
-    assert.equal(url, "https://us.i.posthog.com/i/v0/e/");
-    const capture = JSON.parse(String(init.body));
-    assert.equal(capture.event, WAITLIST_EVENT);
-    assert.equal(capture.distinct_id, "speaker@example.com");
-    assert.equal(capture.properties.country, "DE");
-    assert.equal(capture.properties.price_willing_usd, "19");
-    assert.equal(capture.properties.$set.email, "speaker@example.com");
-    assert.equal(capture.properties.$set.presenter_timer_waitlist, true);
-    assert.equal(capture.properties.$set.time_overlay_updates, undefined);
-    assert.equal(capture.properties.source, "presenter-timer");
+    assert.equal(fetchMock.mock.calls.length, 2);
+    const [tokenUrl, tokenInit] = fetchMock.mock.calls[0] as [string, RequestInit];
+    assert.equal(
+      tokenUrl,
+      `${FEISHU_WAITLIST_DEFAULTS.apiBase}/open-apis/auth/v3/tenant_access_token/internal`,
+    );
+    assert.deepEqual(JSON.parse(String(tokenInit.body)), {
+      app_id: "cli_test_app",
+      app_secret: "test_secret",
+    });
+
+    const [recordUrl, recordInit] = fetchMock.mock.calls[1] as [string, RequestInit];
+    assert.equal(
+      recordUrl,
+      `${FEISHU_WAITLIST_DEFAULTS.apiBase}/open-apis/bitable/v1/apps/${FEISHU_WAITLIST_DEFAULTS.appToken}/tables/${FEISHU_WAITLIST_DEFAULTS.tableId}/records`,
+    );
+    const headers = recordInit.headers as Record<string, string>;
+    assert.equal(headers.authorization, "Bearer t-token-1");
+    const body = JSON.parse(String(recordInit.body));
+    assert.equal(body.fields.Email, "speaker@example.com");
+    assert.equal(body.fields.List, "presenter-timer");
+    assert.equal(body.fields.Platform, "mac");
+    assert.equal(body.fields["Use Case"], "webinar-speaker");
+    assert.equal(body.fields.Price, "19");
+    assert.equal(body.fields.Source, "presenter-timer");
+    assert.equal(body.fields.Country, "DE");
+    assert.equal(typeof body.fields["Joined At"], "number");
   });
 
-  it("forwards an updates signup as its own event, without the survey fields", async () => {
-    const fetchMock = vi.fn().mockResolvedValue(new Response("{}", { status: 200 }));
+  it("writes an updates signup without presenter survey fields and reuses cached token", async () => {
+    const fetchMock = mockFeishuSuccess();
     vi.stubGlobal("fetch", fetchMock);
 
-    const response = await POST(
+    const first = await POST(
       makeRequest({
         list: "time-overlay-updates",
         placement: "export_complete",
         email: "reader@example.com",
       }),
     );
-    assert.equal(response.status, 200);
-    assert.deepEqual(await response.json(), { ok: true });
+    assert.equal(first.status, 200);
+    assert.deepEqual(await first.json(), { ok: true });
 
-    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
-    const capture = JSON.parse(String(init.body));
-    assert.equal(capture.event, UPDATES_EVENT);
-    assert.equal(capture.distinct_id, "reader@example.com");
-    assert.equal(capture.properties.placement, "export_complete");
-    assert.equal(capture.properties.$set.email, "reader@example.com");
-    assert.equal(capture.properties.$set.time_overlay_updates, true);
-    assert.equal(capture.properties.$set.presenter_timer_waitlist, undefined);
-    assert.equal(capture.properties.platform, undefined);
-    assert.equal(capture.properties.$set_once.time_overlay_updates_joined_at.length > 0, true);
+    const [, recordInit] = fetchMock.mock.calls[1] as [string, RequestInit];
+    const body = JSON.parse(String(recordInit.body));
+    assert.equal(body.fields.Email, "reader@example.com");
+    assert.equal(body.fields.List, "time-overlay-updates");
+    assert.equal(body.fields.Source, "export_complete");
+    assert.equal(body.fields.Platform, undefined);
+    assert.equal(body.fields["Use Case"], undefined);
+    assert.equal(body.fields.Price, undefined);
+    assert.equal(body.fields.Country, undefined);
+    assert.equal(typeof body.fields["Joined At"], "number");
+
+    // Second submission reuses cached tenant_access_token (only 1 extra fetch).
+    const second = await POST(
+      makeRequest({
+        list: "time-overlay-updates",
+        email: "second@example.com",
+      }),
+    );
+    assert.equal(second.status, 200);
+    assert.equal(fetchMock.mock.calls.length, 3);
   });
 
-  it("returns 400 with the failing field and does not call PostHog", async () => {
+  it("returns 400 with the failing field and does not call Feishu", async () => {
     const fetchMock = vi.fn();
     vi.stubGlobal("fetch", fetchMock);
 
@@ -199,12 +253,16 @@ describe("POST /api/waitlist", () => {
     assert.equal(malformed.status, 400);
   });
 
-  it("reports 502 when PostHog is unavailable", async () => {
+  it("reports 502 when Feishu credentials are missing or Feishu fails", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("", { status: 503 })));
+    vi.stubEnv("FEISHU_APP_SECRET", "");
+    const missingConfig = await POST(makeRequest(validBody));
+    assert.equal(missingConfig.status, 502);
 
-    const response = await POST(makeRequest(validBody));
-    assert.equal(response.status, 502);
+    vi.stubEnv("FEISHU_APP_SECRET", "test_secret");
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("", { status: 503 })));
+    const upstreamError = await POST(makeRequest(validBody));
+    assert.equal(upstreamError.status, 502);
   });
 });
 

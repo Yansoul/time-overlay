@@ -4,7 +4,6 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const proStatus = vi.hoisted(() => ({ value: "unknown" as "unknown" | "free" | "pro" }));
 
-vi.mock("posthog-js", () => ({ default: { capture: vi.fn() } }));
 
 vi.mock("@/lib/pro/client", () => ({
   subscribeProStatus: () => () => undefined,

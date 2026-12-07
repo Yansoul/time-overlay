@@ -1,7 +1,10 @@
-import { posthogConfig } from "@/lib/analytics/posthog";
+import {
+  appendFeishuBitableRecord,
+  readFeishuWaitlistConfig,
+} from "@/lib/feishu-bitable";
 import { allowedOrigin } from "@/lib/pro/pricing-server";
 import {
-  buildWaitlistCapture,
+  buildWaitlistFeishuFields,
   parseWaitlistSubmission,
   WAITLIST_MAX_BODY_BYTES,
 } from "@/lib/waitlist";
@@ -31,22 +34,21 @@ export async function POST(request: Request) {
   if (parsed.kind === "spam") return waitlistResponse({ ok: true });
   if (parsed.kind === "invalid") return waitlistResponse({ error: "invalid_field", field: parsed.field }, 400);
 
-  const capture = buildWaitlistCapture(parsed.value, {
-    apiKey: posthogConfig.key,
+  const config = readFeishuWaitlistConfig();
+  if (!config) {
+    console.error("[waitlist] feishu config missing");
+    return waitlistResponse({ error: "unavailable" }, 502);
+  }
+
+  const fields = buildWaitlistFeishuFields(parsed.value, {
     country: request.headers.get("x-vercel-ip-country"),
-    joinedAt: new Date().toISOString(),
+    joinedAtMs: Date.now(),
   });
 
   try {
-    const response = await fetch(`${posthogConfig.apiHost}/i/v0/e/`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify(capture),
-      signal: AbortSignal.timeout(5_000),
-    });
-    if (!response.ok) throw new Error(`PostHog capture failed: ${response.status}`);
+    await appendFeishuBitableRecord(fields, config);
   } catch (error) {
-    console.error("[waitlist] capture failed", error instanceof Error ? error.message : error);
+    console.error("[waitlist] feishu capture failed", error instanceof Error ? error.message : error);
     return waitlistResponse({ error: "unavailable" }, 502);
   }
 

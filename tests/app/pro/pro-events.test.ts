@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
-import { describe, it, vi } from "vitest";
+import { describe, it } from "vitest";
 
-vi.mock("posthog-js", () => ({ default: { capture: vi.fn() } }));
 
 import { trackEvent, type AnalyticsEventName } from "@/lib/analytics/events";
 

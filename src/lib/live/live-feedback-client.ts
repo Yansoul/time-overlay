@@ -1,4 +1,4 @@
-import { trackEvent, trackPosthogEvent } from "@/lib/analytics/events";
+import { trackEvent } from "@/lib/analytics/events";
 
 import {
   LIVE_FEEDBACK_PATH,
@@ -52,9 +52,9 @@ export function shouldAskLiveFeedback(): boolean {
 
 /** Call once each time the first question appears. */
 export function markLiveFeedbackShown(linkId: string | null): void {
+  void linkId;
   const state = readState();
   writeState({ ...state, shown: state.shown + 1 });
-  trackPosthogEvent("live_link_question_shown", { linkId });
 }
 
 /**
@@ -65,8 +65,9 @@ export function markLiveFeedbackSkipped(
   step: "use_case" | "feedback",
   linkId: string | null,
 ): void {
+  void step;
+  void linkId;
   writeState({ ...readState(), done: true });
-  trackPosthogEvent("live_link_question_skipped", { step, linkId });
 }
 
 async function post(body: Record<string, unknown>): Promise<boolean> {

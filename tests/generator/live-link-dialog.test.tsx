@@ -3,9 +3,6 @@ import React, { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("posthog-js", () => ({ default: { capture: vi.fn() } }));
-import posthog from "posthog-js";
-
 import { LiveLinkDialog } from "@/components/generator/live-link-dialog";
 import { createGeneratorSettings } from "@/lib/generator/defaults";
 import type { GeneratorSettings } from "@/lib/generator/types";
@@ -191,13 +188,6 @@ describe("LiveLinkDialog", () => {
     );
   }
 
-  function copiedEvents() {
-    return vi
-      .mocked(posthog.capture)
-      .mock.calls.filter(([name]) => name === "live_link_copied")
-      .map(([, properties]) => properties);
-  }
-
   it("keeps one link number across repeat copies, new settings and reopening", async () => {
     await renderDialog();
     await act(async () => button("Copy").click());
@@ -211,12 +201,9 @@ describe("LiveLinkDialog", () => {
     expect(ids).toHaveLength(3);
     expect(ids[0]).toMatch(/^[0-9a-f]{32}$/);
     expect(new Set(ids).size).toBe(1);
-    expect(copiedEvents().map((event) => event?.linkId)).toEqual(ids);
-    // The second copy is a count up, which has no length.
-    expect(copiedEvents()[1]).toMatchObject({ mode: "countup", durationSeconds: undefined });
   });
 
-  it("sends the number to PostHog only, and never the link itself", async () => {
+  it("never sends the link number or link itself to gtag", async () => {
     const gtag = vi.fn();
     window.gtag = gtag;
     await renderDialog({
@@ -224,8 +211,7 @@ describe("LiveLinkDialog", () => {
     });
     await act(async () => button("Copy").click());
 
-    const [event] = copiedEvents();
-    expect(event).toEqual({
+    expect(gtag).toHaveBeenCalledWith("event", "live_link_copied", {
       mode: "countdown",
       durationSeconds: 45,
       templateId: expect.any(String),
@@ -233,18 +219,16 @@ describe("LiveLinkDialog", () => {
       resolution: expect.any(String),
       isPro: false,
       proTemplate: false,
-      linkId: copiedLinkIds()[0],
     });
     expect(JSON.stringify(gtag.mock.calls)).not.toContain(copiedLinkIds()[0]);
   });
 
   it("still copies when analytics throws", async () => {
-    vi.mocked(posthog.capture).mockImplementation(() => {
+    window.gtag = vi.fn(() => {
       throw new Error("analytics broken");
     });
     await renderDialog();
     await act(async () => button("Copy").click());
-    vi.mocked(posthog.capture).mockReset();
 
     expect(writeText).toHaveBeenCalledTimes(1);
     expect(container.textContent).toContain("Copied");
@@ -252,10 +236,6 @@ describe("LiveLinkDialog", () => {
 
   describe("question card after copying", () => {
     const send = vi.fn<typeof fetch>();
-    const names = () =>
-      vi.mocked(posthog.capture).mock.calls.map(([name]) => name as string);
-    const shownCount = () =>
-      names().filter((name) => name === "live_link_question_shown").length;
     const sent = () => send.mock.calls.map(([, init]) => JSON.parse(String(init?.body)));
     const card = () => container.querySelector<HTMLElement>("[data-live-feedback-card]");
     const dialog = () => container.querySelector('[role="dialog"]');
@@ -367,7 +347,6 @@ describe("LiveLinkDialog", () => {
         "Close",
       );
       expect(document.activeElement).toBe(button("Copied"));
-      expect(shownCount()).toBe(1);
     });
 
     it("stays away when the copy has to be done by hand", async () => {
@@ -376,7 +355,6 @@ describe("LiveLinkDialog", () => {
       await act(async () => button("Copy").click());
       await wait(1000);
       expect(card()).toBeNull();
-      expect(names()).not.toContain("live_link_question_shown");
     });
 
     it("stays on the page after the dialog closes, even if it closed before the card appeared", async () => {
@@ -386,10 +364,11 @@ describe("LiveLinkDialog", () => {
       await wait(400);
       expect(dialog()).toBeNull();
       expect(card()?.textContent).toContain("What's this timer for?");
-      expect(shownCount()).toBe(1);
     });
 
     it("saves the choice with the copied settings, then sends the optional answers", async () => {
+      const gtag = vi.fn();
+      window.gtag = gtag;
       const render = await open();
       await copyLink();
       await act(async () => button("Count up").click());
@@ -428,9 +407,7 @@ describe("LiveLinkDialog", () => {
       });
       expect(card()?.textContent).toContain("Thank you!");
       expect(document.activeElement).toBe(card());
-      expect(JSON.stringify(vi.mocked(posthog.capture).mock.calls)).not.toMatch(
-        /Too small|example\.test/,
-      );
+      expect(JSON.stringify(gtag.mock.calls)).not.toMatch(/Too small|example\.test/);
 
       await wait(3000);
       expect(card()).toBeNull();
@@ -475,10 +452,6 @@ describe("LiveLinkDialog", () => {
       expect(sent()).toHaveLength(1);
       expect(card()).toBeNull();
       expect(document.activeElement).toBe(button("Copied"));
-      expect(posthog.capture).toHaveBeenCalledWith("live_link_question_skipped", {
-        step: "feedback",
-        linkId: expect.any(String),
-      });
     });
 
     it("never asks again after the card is closed", async () => {
@@ -486,10 +459,6 @@ describe("LiveLinkDialog", () => {
       await copyLink();
       await closeCard();
       expect(card()).toBeNull();
-      expect(posthog.capture).toHaveBeenCalledWith("live_link_question_skipped", {
-        step: "use_case",
-        linkId: expect.any(String),
-      });
 
       await render(false);
       await render(true);
@@ -509,19 +478,16 @@ describe("LiveLinkDialog", () => {
       await wait(2000);
       await copyLink();
       expect(container.querySelectorAll("[data-live-feedback-card]")).toHaveLength(1);
-      expect(shownCount()).toBe(1);
 
       await reload();
       await open();
       await copyLink();
       expect(card()).not.toBeNull();
-      expect(shownCount()).toBe(2);
 
       await reload();
       await open();
       await copyLink();
       expect(card()).toBeNull();
-      expect(shownCount()).toBe(2);
     });
 
     it("lets Escape close only what has focus", async () => {
@@ -566,11 +532,9 @@ describe("LiveLinkDialog", () => {
       expect(dialog()!.querySelector('[role="status"]')?.textContent).toBe("");
       await wait(400);
       expect(card()).toBeNull();
-      expect(names()).not.toContain("live_link_question_shown");
 
       await render(false);
       expect(card()).not.toBeNull();
-      expect(shownCount()).toBe(1);
       await wait(100);
       expect(card()!.querySelector('[role="status"]')?.textContent).toBe(
         "What's this timer for?",
@@ -583,7 +547,6 @@ describe("LiveLinkDialog", () => {
       expect(card()).toBeNull();
       await render(false);
       expect(container.querySelector("textarea")?.value).toBe("Bigger digits");
-      expect(shownCount()).toBe(1);
     });
 
     it("uses the Chinese copy and privacy page", async () => {

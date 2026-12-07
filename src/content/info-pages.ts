@@ -146,14 +146,13 @@ function buildEnglishPages(): Record<InfoPageKey, InfoPageContent> {
         {
           heading: "Analytics providers",
           paragraphs: [
-            "Time Overlay currently integrates Google Analytics, PostHog, Microsoft Clarity, Ahrefs Web Analytics, and PVUV. These services may use cookies, local storage, or similar identifiers and may process technical usage data under their own terms. PostHog is also used for product events and may autocapture page interactions; Clarity helps identify usability friction through aggregated interaction diagnostics.",
+            "Time Overlay currently integrates Google Analytics, Microsoft Clarity, Ahrefs Web Analytics, and PVUV. These services may use cookies, local storage, or similar identifiers and may process technical usage data under their own terms. Clarity helps identify usability friction through aggregated interaction diagnostics.",
             "Analytics is used to measure whether the generator works, which formats need better fallbacks, how content is discovered, and whether navigation is understandable. It is not used to inspect the contents of a generated overlay file or underlying video footage.",
             "PVUV measures page visits and product events such as exports, live link copies, and checkout steps, using an anonymous visitor identifier stored in a cookie. If you buy Pro, that identifier is kept with the Stripe checkout, and Time Overlay's server reports the confirmed purchase to PVUV with its amount and currency, but not your name, email, or card details. PVUV does not run on live timer pages.",
           ],
           links: [
             { label: "Google Privacy Policy", href: "https://policies.google.com/privacy" },
             { label: "How Google uses data on partner sites", href: "https://policies.google.com/technologies/partner-sites" },
-            { label: "PostHog Privacy", href: "https://posthog.com/privacy" },
             { label: "Microsoft Privacy Statement", href: "https://privacy.microsoft.com/privacystatement" },
             { label: "Ahrefs Privacy Policy", href: "https://ahrefs.com/privacy-policy" },
             { label: "PVUV Privacy Policy", href: "https://www.pvuv.ai/privacy" },
@@ -169,23 +168,21 @@ function buildEnglishPages(): Record<InfoPageKey, InfoPageContent> {
         {
           heading: "Product waitlists",
           paragraphs: [
-            "If you join the Time Overlay Desktop waitlist, Time Overlay stores the email address you enter together with your answers (platform, intended use, and price expectation) and an approximate country derived from your network. These are kept in PostHog and used only to announce the beta and to decide what to build first.",
+            "If you join the Time Overlay Desktop waitlist, Time Overlay stores the email address you enter together with your answers (platform, intended use, and price expectation) and an approximate country derived from your network. These are kept in our private waitlist table and used only to announce the beta and to decide what to build first.",
             "Waitlist emails are not sold or shared for advertising. To be removed from a waitlist, email the privacy contact above.",
           ],
         },
         {
           heading: "Email updates",
           paragraphs: [
-            "After an export, you can enter your email address to hear about new templates and product updates. Time Overlay stores the address, the time you signed up, where on the site you signed up, and an approximate country derived from your network. These are kept in PostHog and used only to send those updates. Your browser also remembers that you signed up, so the form is not shown again.",
+            "After an export, you can enter your email address to hear about new templates and product updates. Time Overlay stores the address, the time you signed up, where on the site you signed up, and an approximate country derived from your network. These are kept in our private waitlist table and used only to send those updates. Your browser also remembers that you signed up, so the form is not shown again.",
             "The addresses are not sold or shared for advertising. To unsubscribe or have your address deleted, email the privacy contact above.",
           ],
         },
         {
-          heading: "Live links and OBS status",
+          heading: "Live links",
           paragraphs: [
-            "When you open the live link dialog, your browser creates a random link number and keeps it in its local storage. It is not derived from your name, email, license, or device. Live links you copy include this number, and later links copied in the same browser reuse it. Links copied before this was introduced have no number and keep working.",
-            "Time Overlay sends the number to PostHog when you copy a live link and when that link is opened, for example as an OBS browser source. This shows whether copied links are used later and which kinds of timer people rely on. Clearing this site's data gives later links a new number; links you already copied keep the old one.",
-            "Inside OBS, the live page reads whether OBS is streaming or recording when it loads, and records the first time streaming or recording starts after that. This is sent to PostHog with the link number, if the link has one, to understand whether the timer is used in real broadcasts and recordings. The page does not read your stream key, streaming platform, scenes, audio, or video. When the status cannot be read, it is recorded as unknown.",
+            "When you open the live link dialog, your browser creates a random link number and keeps it in its local storage. It is not derived from your name, email, license, or device. Live links you copy include this number, and later links copied in the same browser reuse it. Clearing this site's data gives later links a new number; links you already copied keep the old one. Links copied before this was introduced have no number and keep working.",
           ],
         },
         {
@@ -193,7 +190,7 @@ function buildEnglishPages(): Record<InfoPageKey, InfoPageContent> {
           paragraphs: [
             "After you copy a live link, Time Overlay may ask what you use the timer for, what is not working well, and how to reach you. Every question is optional. The answers are used to understand how the timer is used and to improve it. Contact details are used only to talk with you about your feedback, not for marketing.",
             "Answers go through Time Overlay's server to a survey service run by the same operator, and a copy is posted to the team's private chat group in Feishu. They are stored with the timer mode, length, end behavior, template, page language, link number, and an approximate country derived from your network. The full live link is not included. A random identifier in a cookie, used only for this feature, connects your answers to each other.",
-            "PostHog, Google Analytics, and PVUV receive the use you selected. PostHog also receives the link number and whether the question was shown or skipped. Your written feedback and contact details are not sent to them.",
+            "Google Analytics and PVUV receive the use you selected. Your written feedback, contact details, and link number are not sent to them.",
             "To have your feedback and contact details deleted, email " +
               email +
               " and include the contact you left or your link number, which is the value after lid= in the live link. Both the stored answers and the copy in the team chat will be deleted.",
@@ -461,14 +458,13 @@ function buildChinesePages(): Record<InfoPageKey, InfoPageContent> {
         {
           heading: "分析服务",
           paragraphs: [
-            "Time Overlay 当前接入 Google Analytics、PostHog、Microsoft Clarity、Ahrefs Web Analytics 和 PVUV。这些服务可能使用 Cookie、本地存储或类似标识符，并根据各自政策处理技术使用数据。PostHog 用于产品事件和页面交互分析；Clarity 用于发现聚合的可用性问题。",
+            "Time Overlay 当前接入 Google Analytics、Microsoft Clarity、Ahrefs Web Analytics 和 PVUV。这些服务可能使用 Cookie、本地存储或类似标识符，并根据各自政策处理技术使用数据。Clarity 用于发现聚合的可用性问题。",
             "这些数据用于判断生成器是否工作、哪些格式需要降级方案、用户如何发现内容以及导航是否清楚，不用于查看导出文件或底层视频内容。",
             "PVUV 用于统计页面访问和产品事件，例如导出、复制直播链接和结账步骤，并使用保存在 Cookie 中的匿名访客编号。如果你购买 Pro，该编号会随 Stripe 结账信息保存；付款确认后，Time Overlay 的服务器会向 PVUV 上报这笔购买的金额和币种，不包含你的姓名、邮箱或银行卡信息。直播计时页面不加载 PVUV。",
           ],
           links: [
             { label: "Google 隐私政策", href: "https://policies.google.com/privacy" },
             { label: "Google 如何使用合作伙伴网站数据", href: "https://policies.google.com/technologies/partner-sites" },
-            { label: "PostHog 隐私政策", href: "https://posthog.com/privacy" },
             { label: "Microsoft 隐私声明", href: "https://privacy.microsoft.com/privacystatement" },
             { label: "Ahrefs 隐私政策", href: "https://ahrefs.com/privacy-policy" },
             { label: "PVUV 隐私政策", href: "https://www.pvuv.ai/privacy" },
@@ -484,23 +480,21 @@ function buildChinesePages(): Record<InfoPageKey, InfoPageContent> {
         {
           heading: "产品等候名单",
           paragraphs: [
-            "如果你加入 Time Overlay Desktop 等候名单，Time Overlay 会保存你填写的邮箱和问卷回答（平台、用途、价格预期），以及根据网络推断的大致国家。这些信息保存在 PostHog 中，仅用于通知测试版上线和决定优先开发的功能。",
+            "如果你加入 Time Overlay Desktop 等候名单，Time Overlay 会保存你填写的邮箱和问卷回答（平台、用途、价格预期），以及根据网络推断的大致国家。这些信息保存在我们的私有等候名单表中，仅用于通知测试版上线和决定优先开发的功能。",
             "等候名单邮箱不会被出售，也不会用于广告。如需从名单中移除，请发邮件至上方的隐私联系邮箱。",
           ],
         },
         {
           heading: "邮件更新",
           paragraphs: [
-            "导出完成后，你可以填写邮箱，接收新模板和产品更新通知。Time Overlay 会保存邮箱、订阅时间、订阅入口，以及根据网络推断的大致国家。这些信息保存在 PostHog 中，仅用于发送上述通知。浏览器也会记住你已订阅，之后不再显示订阅框。",
+            "导出完成后，你可以填写邮箱，接收新模板和产品更新通知。Time Overlay 会保存邮箱、订阅时间、订阅入口，以及根据网络推断的大致国家。这些信息保存在我们的私有等候名单表中，仅用于发送上述通知。浏览器也会记住你已订阅，之后不再显示订阅框。",
             "这些邮箱不会被出售，也不会用于广告。如需退订或删除邮箱，请发邮件至上方的隐私联系邮箱。",
           ],
         },
         {
-          heading: "直播链接与 OBS 状态",
+          heading: "直播链接",
           paragraphs: [
-            "打开直播链接弹窗时，浏览器会生成一个随机的链接编号，并保存在本地存储中。编号不是由你的姓名、邮箱、许可证或设备信息推导出来的。你复制的直播链接会带上这个编号，之后在同一浏览器中复制的链接会沿用它。此功能上线前复制的链接没有编号，仍可照常使用。",
-            "你复制直播链接时，以及链接被打开时（例如作为 OBS 浏览器源），Time Overlay 会把编号发送给 PostHog，用于了解复制的链接之后是否被使用，以及哪类计时器更常用。清理本网站的数据后，新复制的链接会使用新编号；已经复制的链接仍保留原编号。",
-            "在 OBS 中，直播页面会在加载时读取 OBS 是否正在推流或录制，并记录此后第一次开始推流和第一次开始录制。这些状态会连同链接编号（如果链接带有编号）发送给 PostHog，用于了解计时器是否用在真实的直播和录制中。页面不会读取你的推流密钥、直播平台、场景、音频或视频。读不到状态时，会记为“未知”。",
+            "打开直播链接弹窗时，浏览器会生成一个随机的链接编号，并保存在本地存储中。编号不是由你的姓名、邮箱、许可证或设备信息推导出来的。你复制的直播链接会带上这个编号，之后在同一浏览器中复制的链接会沿用它。清理本网站的数据后，新复制的链接会使用新编号；已经复制的链接仍保留原编号。此功能上线前复制的链接没有编号，仍可照常使用。",
           ],
         },
         {
@@ -508,7 +502,7 @@ function buildChinesePages(): Record<InfoPageKey, InfoPageContent> {
           paragraphs: [
             "复制直播链接后，Time Overlay 可能会询问你用计时器做什么、哪里不顺手，以及怎么联系你。所有问题都可以不答。回答用于了解计时器的使用情况并改进产品；联系方式只用于和你沟通这些反馈，不用于营销。",
             "回答会经过 Time Overlay 的服务器，保存到同一运营者的问卷服务，并在团队的飞书内部群里发送一份。随回答保存的还有计时模式、时长、结束方式、模板、页面语言、链接编号，以及根据网络推断的大致国家，不包含完整的直播链接。一个仅用于此功能的 Cookie 会保存随机编号，用来把你的几次回答对应起来。",
-            "PostHog、Google Analytics 和 PVUV 会收到你选择的用途。PostHog 还会收到链接编号，以及问题是否展示过、是否被跳过。你填写的文字和联系方式不会发送给它们。",
+            "Google Analytics 和 PVUV 会收到你选择的用途。你填写的文字、联系方式和链接编号不会发送给它们。",
             `如需删除反馈内容和联系方式，请发邮件至 ${email}，并附上你留下的联系方式或链接编号（直播链接中 lid= 后面的内容）。已保存的回答和团队群里的消息都会删除。`,
           ],
         },

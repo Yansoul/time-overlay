@@ -3,7 +3,6 @@ import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("posthog-js", () => ({ default: { capture: vi.fn() } }));
 
 type ClientModule = typeof import("@/lib/pro/client");
 

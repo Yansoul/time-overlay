@@ -1,6 +1,5 @@
 "use client";
 
-import posthog from "posthog-js";
 import { useId, useState, type FormEvent } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -18,14 +17,6 @@ type SubmitState = "idle" | "pending" | "joined" | "invalid_email" | "error";
 
 const fieldClassName =
   "mt-2 h-11 w-full rounded-none border border-border/80 bg-background/65 px-3 text-sm text-foreground outline-none transition-colors placeholder:text-muted-foreground/70 focus:border-tertiary";
-
-function readBrowserDistinctId(): string | undefined {
-  try {
-    return posthog.get_distinct_id?.() || undefined;
-  } catch {
-    return undefined;
-  }
-}
 
 function ChoiceGroup<T extends string>({
   name,
@@ -104,7 +95,6 @@ export function PresenterWaitlistForm({
           price,
           source,
           company,
-          browserDistinctId: readBrowserDistinctId(),
         }),
       });
       if (response.ok) {

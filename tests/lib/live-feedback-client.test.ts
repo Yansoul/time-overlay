@@ -1,9 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const capture = vi.hoisted(() => vi.fn());
-vi.mock("posthog-js", () => ({ default: { capture } }));
-
 import type { LiveFeedbackContext } from "@/lib/live/live-feedback";
 
 const context: LiveFeedbackContext = {
@@ -26,7 +23,6 @@ async function load() {
 describe("live feedback client", () => {
   beforeEach(() => {
     window.localStorage.clear();
-    capture.mockReset();
     send.mockReset().mockResolvedValue(new Response("{}"));
     vi.stubGlobal("fetch", send);
     window.gtag = vi.fn();
@@ -70,7 +66,7 @@ describe("live feedback client", () => {
     expect(client.shouldAskLiveFeedback()).toBe(false);
   });
 
-  it("reports only the option and the link number to analytics", async () => {
+  it("reports only the selected use case to analytics and sends details to the feedback endpoint", async () => {
     const client = await load();
     await client.submitLiveUseCase("intermission", context);
     await client.submitLiveFeedback(
@@ -78,12 +74,6 @@ describe("live feedback client", () => {
       context,
     );
 
-    expect(capture.mock.calls).toEqual([
-      [
-        "live_link_use_case_answered",
-        { useCase: "intermission", linkId: context.linkId },
-      ],
-    ]);
     expect(vi.mocked(window.gtag!).mock.calls).toEqual([
       ["event", "live_link_use_case_answered", { useCase: "intermission" }],
     ]);
@@ -116,15 +106,11 @@ describe("live feedback client", () => {
     expect(send).not.toHaveBeenCalled();
   });
 
-  it("reports prompts and skips to PostHog only", async () => {
+  it("does not send prompt or skip events to gtag", async () => {
     const client = await load();
     client.markLiveFeedbackShown(context.linkId);
     client.markLiveFeedbackSkipped("feedback", context.linkId);
 
-    expect(capture.mock.calls).toEqual([
-      ["live_link_question_shown", { linkId: context.linkId }],
-      ["live_link_question_skipped", { step: "feedback", linkId: context.linkId }],
-    ]);
     expect(window.gtag).not.toHaveBeenCalled();
   });
 });

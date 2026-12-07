@@ -1,17 +1,15 @@
 // @vitest-environment jsdom
 import { beforeEach, afterEach, expect, it, vi } from "vitest";
-vi.mock("posthog-js", () => ({ default: { capture: vi.fn() } }));
-import posthog from "posthog-js";
 import { trackEvent } from "@/lib/analytics/events";
 import { trackPvuvEvent } from "@/lib/analytics/pvuv-client";
 
-beforeEach(() => { vi.stubEnv("NODE_ENV", "production"); window.pvuv = vi.fn<(...args: unknown[]) => void>(); });
-afterEach(() => { vi.unstubAllEnvs(); vi.restoreAllMocks(); delete window.pvuv; });
+beforeEach(() => { vi.stubEnv("NODE_ENV", "production"); window.pvuv = vi.fn<(...args: unknown[]) => void>(); window.gtag = vi.fn<(...args: unknown[]) => void>(); });
+afterEach(() => { vi.unstubAllEnvs(); vi.restoreAllMocks(); delete window.pvuv; delete window.gtag; });
 it("forwards events on production host and preserves existing providers", () => {
   trackPvuvEvent("export_generated", { format: "mp4" }, { hostname: "timeoverlay.co", pathname: "/" });
   expect(window.pvuv).toHaveBeenCalledWith("event", "export_generated", { format: "mp4" });
   trackEvent("export_started", {});
-  expect(posthog.capture).toHaveBeenCalledWith("export_started", {});
+  expect(window.gtag).toHaveBeenCalledWith("event", "export_started", {});
 });
 it("excludes local, preview, live overlays and development", () => {
   for (const location of [

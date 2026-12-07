@@ -1,9 +1,8 @@
 import assert from "node:assert/strict";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, it, vi } from "vitest";
+import { describe, it } from "vitest";
 
-vi.mock("posthog-js", () => ({ default: { capture: vi.fn() } }));
 
 import ProSuccessPage, { metadata } from "@/app/(default)/pro/success/page";
 

@@ -1,4 +1,3 @@
-import posthog from "posthog-js";
 import { trackPvuvEvent } from "./pvuv-client";
 
 type GtagFn = (...args: unknown[]) => void;
@@ -53,48 +52,27 @@ export type AnalyticsEventName =
   | "presenter_waitlist_failed"
   | "email_captured";
 
-/** Events the other providers have no use for. */
-export type PosthogOnlyEventName =
-  | "live_link_question_shown"
-  | "live_link_question_skipped";
-
-export function trackPosthogEvent(
-  event: AnalyticsEventName | PosthogOnlyEventName,
-  properties: Record<string, string | number | boolean | null | undefined>,
-): void {
-  try {
-    posthog.capture(event, properties);
-  } catch {
-    // Tracking must not interrupt the action being tracked.
-  }
-}
-
-/**
- * `posthogOnly` properties stay out of Google Analytics and pvuv. Use it for
- * identifiers such as the anonymous live link number.
- */
 export function trackEvent(
   event: AnalyticsEventName,
   payload: AnalyticsEventPayload = {},
-  posthogOnly: Record<string, string | null> = {},
+  _privateProps: Record<string, string | null> = {},
 ): void {
+  void _privateProps;
   if (typeof window === "undefined") {
     return;
   }
 
   trackPvuvEvent(event, payload);
 
-  // PostHog (initialised in instrumentation-client.ts before hydration).
-  // Forwarding the funnel events here lets us analyse them alongside
-  // autocaptured pageviews. Every caller fires on a user interaction, which
-  // can only happen after init has run — capture() is a noop before init.
-  trackPosthogEvent(event, { ...payload, ...posthogOnly });
-
   const gtag: GtagFn | undefined =
     typeof window.gtag === "function" ? window.gtag : undefined;
 
   if (gtag) {
-    gtag("event", event, payload);
+    try {
+      gtag("event", event, payload);
+    } catch {
+      // Tracking must not interrupt the action being tracked.
+    }
     return;
   }
 

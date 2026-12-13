@@ -1,0 +1,546 @@
+import fs from "node:fs";
+import path from "node:path";
+import React from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it, vi } from "vitest";
+
+vi.mock("next/navigation", () => ({
+  notFound: vi.fn(() => {
+    throw new Error("notFound");
+  }),
+}));
+
+vi.mock("next/dynamic", () => ({
+  default: (
+    _loader: unknown,
+    options?: {
+      loading?: () => React.ReactElement;
+    },
+  ) => {
+    const LoadingComponent = options?.loading;
+    return function MockDynamicComponent() {
+      return LoadingComponent ? LoadingComponent() : null;
+    };
+  },
+}));
+
+import { generateMetadata as generateEnObsMetadata } from "@/app/(default)/obs-countdown-timer/page";
+import { generateMetadata as generateEnStreamMetadata } from "@/app/(default)/stream-timer/page";
+import LocalizedObsRoute, {
+  generateMetadata as generateLocalizedObsMetadata,
+  generateStaticParams as generateObsStaticParams,
+} from "@/app/(localized)/[locale]/obs-countdown-timer/page";
+import LocalizedStreamRoute, {
+  generateMetadata as generateLocalizedStreamMetadata,
+  generateStaticParams as generateStreamStaticParams,
+} from "@/app/(localized)/[locale]/stream-timer/page";
+import { GuidePage } from "@/components/site/guide-page";
+import { RootPage } from "@/components/site/root-page";
+import { StreamToolPage } from "@/components/site/stream-tool-page";
+import { getGuidePageContent } from "@/content/guides";
+import enRootPageContent from "@/content/root/en";
+import ruRootPageContent from "@/content/root/ru";
+import zhHansRootPageContent from "@/content/root/zh-hans";
+import { getRootPageContent } from "@/content/root";
+import {
+  getStreamToolPageCopy,
+  streamToolPagesByLocale,
+} from "@/content/stream-tools";
+import {
+  homepageStreamEntryCopy,
+  streamToolUiLabels,
+} from "@/content/stream-tools/ui-labels";
+import {
+  buildLocalizedPath,
+  defaultLocale,
+  enabledLocales,
+  type EnabledLocale,
+} from "@/lib/i18n";
+import { buildSitemapEntries } from "@/lib/site";
+
+const FORBIDDEN_DASH_PATTERN = /[\u2013\u2014]|——/;
+
+const EXPECTED_OBS_TABLE: Record<
+  EnabledLocale,
+  { title: string; h1: string; tier: "en" | "A" | "B" | "C" }
+> = {
+  en: {
+    title: "OBS Countdown Timer | Transparent Overlay + Browser Source Link",
+    h1: "OBS Countdown Timer",
+    tier: "en",
+  },
+  ru: {
+    title: "Таймер для OBS | прозрачный оверлей и ссылка для Browser Source",
+    h1: "Таймер для OBS",
+    tier: "A",
+  },
+  es: {
+    title: "Temporizador para OBS | cuenta atrás transparente con enlace",
+    h1: "Temporizador para OBS",
+    tier: "A",
+  },
+  pt: {
+    title: "Contador para OBS | cronômetro transparente com link",
+    h1: "Contador para OBS",
+    tier: "A",
+  },
+  fr: {
+    title: "Minuteur OBS | compte à rebours transparent avec lien",
+    h1: "Minuteur OBS",
+    tier: "B",
+  },
+  de: {
+    title: "OBS Timer | transparenter Countdown für den Stream",
+    h1: "OBS Timer",
+    tier: "B",
+  },
+  ja: {
+    title: "OBS タイマー｜透過背景のカウントダウンをブラウザソースで",
+    h1: "OBS タイマー",
+    tier: "A",
+  },
+  ko: {
+    title: "OBS 타이머 | 투명 카운트다운, 브라우저 소스로 바로",
+    h1: "OBS 타이머",
+    tier: "A",
+  },
+  fi: {
+    title: "OBS-ajastin | läpinäkyvä lähtölaskenta striimiin",
+    h1: "OBS-ajastin",
+    tier: "C",
+  },
+  "zh-hans": {
+    title: "OBS 倒计时｜透明背景倒计时，浏览器源直接用",
+    h1: "OBS 倒计时",
+    tier: "B",
+  },
+  "zh-hant": {
+    title: "OBS 倒數計時｜透明背景倒數，瀏覽器源直接用",
+    h1: "OBS 倒數計時",
+    tier: "A",
+  },
+  ar: {
+    title: "مؤقت OBS | عد تنازلي شفاف مع رابط مصدر المتصفح",
+    h1: "مؤقت OBS",
+    tier: "C",
+  },
+  th: {
+    title: "ตัวจับเวลา OBS | นับถอยหลังพื้นหลังโปร่งใส",
+    h1: "ตัวจับเวลา OBS",
+    tier: "C",
+  },
+  cs: {
+    title: "Časovač pro OBS | průhledné odpočítávání s odkazem",
+    h1: "Časovač pro OBS",
+    tier: "C",
+  },
+  hi: {
+    title: "OBS Timer | transparent countdown with browser source link",
+    h1: "OBS Timer",
+    tier: "C",
+  },
+  nl: {
+    title: "OBS-timer | transparante aftelling voor je stream",
+    h1: "OBS-timer",
+    tier: "B",
+  },
+  sv: {
+    title: "OBS-timer | transparent nedräkning för din stream",
+    h1: "OBS-timer",
+    tier: "B",
+  },
+};
+
+const EXPECTED_STREAM_TABLE: Record<
+  EnabledLocale,
+  { title: string; h1: string; tier: "en" | "A" | "B" | "C" }
+> = {
+  en: {
+    title: "Stream Timer | Transparent Countdown for OBS, Twitch & TikTok LIVE",
+    h1: "Stream Timer",
+    tier: "en",
+  },
+  ru: {
+    title: "Таймер для стрима | прозрачный оверлей для OBS и TikTok Live",
+    h1: "Таймер для стрима",
+    tier: "A",
+  },
+  es: {
+    title: "Temporizador para live | cuenta atrás transparente para stream",
+    h1: "Temporizador para live",
+    tier: "A",
+  },
+  pt: {
+    title: "Contador para stream | cronômetro transparente para OBS",
+    h1: "Contador para stream",
+    tier: "A",
+  },
+  fr: {
+    title: "Minuteur pour stream | compte à rebours transparent OBS",
+    h1: "Minuteur pour stream",
+    tier: "B",
+  },
+  de: {
+    title: "Timer für Stream | transparenter Countdown für OBS",
+    h1: "Timer für Stream",
+    tier: "B",
+  },
+  ja: {
+    title: "配信タイマー｜透過カウントダウンをOBS・TikTok LIVEに",
+    h1: "配信タイマー",
+    tier: "A",
+  },
+  ko: {
+    title: "방송 타이머 | 투명 카운트다운 오버레이",
+    h1: "방송 타이머",
+    tier: "A",
+  },
+  fi: {
+    title: "Striimajastin | läpinäkyvä lähtölaskenta lähetykseen",
+    h1: "Striimajastin",
+    tier: "C",
+  },
+  "zh-hans": {
+    title: "直播倒计时｜透明背景计时器，OBS 与 TikTok LIVE 直接用",
+    h1: "直播倒计时",
+    tier: "B",
+  },
+  "zh-hant": {
+    title: "直播倒數計時器｜透明背景，OBS 與 TikTok LIVE 直接用",
+    h1: "直播倒數計時器",
+    tier: "A",
+  },
+  ar: {
+    title: "مؤقت للبث المباشر | عد تنازلي شفاف لـ OBS و TikTok LIVE",
+    h1: "مؤقت للبث المباشر",
+    tier: "C",
+  },
+  th: {
+    title: "ตัวจับเวลาไลฟ์สด | นับถอยหลังโปร่งใสสำหรับ OBS และ TikTok LIVE",
+    h1: "ตัวจับเวลาไลฟ์สด",
+    tier: "C",
+  },
+  cs: {
+    title: "Časovač na stream | průhledné odpočítávání pro OBS",
+    h1: "Časovač na stream",
+    tier: "C",
+  },
+  hi: {
+    title: "Stream Timer | transparent countdown for OBS & TikTok LIVE",
+    h1: "Stream Timer",
+    tier: "C",
+  },
+  nl: {
+    title: "Stream timer | transparante aftelling voor OBS",
+    h1: "Stream timer",
+    tier: "B",
+  },
+  sv: {
+    title: "Stream-timer | transparent nedräkning för OBS",
+    h1: "Stream-timer",
+    tier: "B",
+  },
+};
+
+function collectStrings(value: unknown, pathPrefix = "root"): Array<[string, string]> {
+  if (typeof value === "string") {
+    return [[pathPrefix, value]];
+  }
+  if (Array.isArray(value)) {
+    return value.flatMap((entry, index) =>
+      collectStrings(entry, `${pathPrefix}[${index}]`),
+    );
+  }
+  if (value && typeof value === "object") {
+    return Object.entries(value).flatMap(([key, entry]) =>
+      collectStrings(entry, `${pathPrefix}.${key}`),
+    );
+  }
+  return [];
+}
+
+describe("TM-4 SEO expansion: /obs-countdown-timer and /stream-timer across all 17 locales", () => {
+  it("matches exact Orchid Titles, H1s, tiers, canonicals, and 17-locale + x-default hreflang on all 34 pages", async () => {
+    expect(enabledLocales).toHaveLength(17);
+
+    const expectedStaticParams = enabledLocales
+      .filter((locale) => locale !== defaultLocale)
+      .map((locale) => ({ locale }));
+    expect(generateObsStaticParams()).toEqual(expectedStaticParams);
+    expect(generateStreamStaticParams()).toEqual(expectedStaticParams);
+
+    for (const locale of enabledLocales) {
+      const obsCopy = getStreamToolPageCopy(locale, "obs");
+      const streamCopy = getStreamToolPageCopy(locale, "stream");
+
+      expect(obsCopy.title).toBe(EXPECTED_OBS_TABLE[locale].title);
+      expect(obsCopy.h1).toBe(EXPECTED_OBS_TABLE[locale].h1);
+      expect(obsCopy.tier).toBe(EXPECTED_OBS_TABLE[locale].tier);
+
+      expect(streamCopy.title).toBe(EXPECTED_STREAM_TABLE[locale].title);
+      expect(streamCopy.h1).toBe(EXPECTED_STREAM_TABLE[locale].h1);
+      expect(streamCopy.tier).toBe(EXPECTED_STREAM_TABLE[locale].tier);
+
+      const obsMeta =
+        locale === defaultLocale
+          ? await generateEnObsMetadata()
+          : await generateLocalizedObsMetadata({
+              params: Promise.resolve({ locale }),
+            });
+      const streamMeta =
+        locale === defaultLocale
+          ? await generateEnStreamMetadata()
+          : await generateLocalizedStreamMetadata({
+              params: Promise.resolve({ locale }),
+            });
+
+      expect(obsMeta.title).toEqual({ absolute: EXPECTED_OBS_TABLE[locale].title });
+      expect(streamMeta.title).toEqual({
+        absolute: EXPECTED_STREAM_TABLE[locale].title,
+      });
+
+      const expectedObsCanonical = buildLocalizedPath(
+        "/obs-countdown-timer",
+        locale,
+      );
+      const expectedStreamCanonical = buildLocalizedPath(
+        "/stream-timer",
+        locale,
+      );
+      expect(obsMeta.alternates?.canonical).toBe(expectedObsCanonical);
+      expect(streamMeta.alternates?.canonical).toBe(expectedStreamCanonical);
+
+      const obsLanguages = obsMeta.alternates?.languages as Record<string, string>;
+      const streamLanguages = streamMeta.alternates?.languages as Record<
+        string,
+        string
+      >;
+      expect(Object.keys(obsLanguages)).toHaveLength(18);
+      expect(Object.keys(streamLanguages)).toHaveLength(18);
+      expect(obsLanguages["x-default"]).toBe("/obs-countdown-timer");
+      expect(streamLanguages["x-default"]).toBe("/stream-timer");
+      for (const altLocale of enabledLocales) {
+        expect(obsLanguages[altLocale]).toBe(
+          buildLocalizedPath("/obs-countdown-timer", altLocale),
+        );
+        expect(streamLanguages[altLocale]).toBe(
+          buildLocalizedPath("/stream-timer", altLocale),
+        );
+      }
+    }
+  });
+
+  it("rejects /en/... and unknown locales on localized tool routes with notFound", async () => {
+    await expect(
+      LocalizedObsRoute({ params: Promise.resolve({ locale: "en" }) }),
+    ).rejects.toThrow("notFound");
+    await expect(
+      LocalizedStreamRoute({ params: Promise.resolve({ locale: "xx" }) }),
+    ).rejects.toThrow("notFound");
+  });
+
+  it("lists all 34 new stream tool URLs in sitemap with complete hreflang alternates", () => {
+    const entries = buildSitemapEntries();
+    const obsEntries = entries.filter((entry) =>
+      /\/obs-countdown-timer$/.test(entry.url),
+    );
+    const streamEntries = entries.filter((entry) =>
+      /\/stream-timer$/.test(entry.url),
+    );
+
+    expect(obsEntries).toHaveLength(17);
+    expect(streamEntries).toHaveLength(17);
+
+    for (const locale of enabledLocales) {
+      const expectedObsUrl = `https://timeoverlay.co${buildLocalizedPath("/obs-countdown-timer", locale)}`;
+      const expectedStreamUrl = `https://timeoverlay.co${buildLocalizedPath("/stream-timer", locale)}`;
+      const obsEntry = obsEntries.find((entry) => entry.url === expectedObsUrl);
+      const streamEntry = streamEntries.find(
+        (entry) => entry.url === expectedStreamUrl,
+      );
+
+      expect(obsEntry).toBeDefined();
+      expect(streamEntry).toBeDefined();
+      expect(Object.keys(obsEntry?.alternates?.languages ?? {})).toHaveLength(18);
+      expect(Object.keys(streamEntry?.alternates?.languages ?? {})).toHaveLength(
+        18,
+      );
+      expect(obsEntry?.alternates?.languages?.["x-default"]).toBe(
+        "https://timeoverlay.co/obs-countdown-timer",
+      );
+      expect(streamEntry?.alternates?.languages?.["x-default"]).toBe(
+        "https://timeoverlay.co/stream-timer",
+      );
+    }
+  });
+
+  it("regression lock: preserves English homepage Title/H1 and Russian homepage Title/H1 untouched", () => {
+    expect(enRootPageContent.metadata.title).toBe(
+      "Countdown Timer Overlay Generator — Transparent Timer | Time Overlay",
+    );
+    expect(enRootPageContent.generatorHero.heading).toBe(
+      "Build a transparent timer overlay, preview the countdown, then export it for your video edit.",
+    );
+    expect(ruRootPageContent.metadata.title).toBe(
+      "Генератор таймера-оверлея с обратным отсчётом для видео и стримов",
+    );
+    expect(ruRootPageContent.generatorHero.heading).toBe(
+      "Задайте длительность, проверьте кадр в предпросмотре и экспортируйте готовый таймер.",
+    );
+  });
+
+  it("renders homepage internal links to both new tool pages across locales, with prominent /ru/stream-timer entry on /ru", async () => {
+    const ruMarkup = renderToStaticMarkup(
+      React.createElement(RootPage, {
+        locale: "ru",
+        content: ruRootPageContent,
+      }),
+    );
+    expect(ruMarkup).toContain('href="/ru/stream-timer"');
+    expect(ruMarkup).toContain('href="/ru/obs-countdown-timer"');
+    expect(ruMarkup).toContain("Таймер для стрима");
+    // /ru features /ru/stream-timer prominently ahead of /ru/obs-countdown-timer.
+    expect(ruMarkup.indexOf('href="/ru/stream-timer"')).toBeLessThan(
+      ruMarkup.indexOf('href="/ru/obs-countdown-timer"'),
+    );
+
+    for (const locale of ["en", "es", "ja", "ar", "zh-hans"] as const) {
+      const content = await getRootPageContent(locale);
+      const markup = renderToStaticMarkup(
+        React.createElement(RootPage, { locale, content }),
+      );
+      expect(markup).toContain(
+        `href="${buildLocalizedPath("/obs-countdown-timer", locale)}"`,
+      );
+      expect(markup).toContain(
+        `href="${buildLocalizedPath("/stream-timer", locale)}"`,
+      );
+    }
+  });
+
+  it("repositions /guides/add-countdown-to-obs as a 3-step tutorial with top tool link and links /guides/transparent-overlay-for-twitch to /stream-timer", () => {
+    const enObsGuide = getGuidePageContent("en", "add-countdown-to-obs");
+    expect(enObsGuide.guide.title).toBe(
+      "How to Add a Countdown Timer in OBS (Browser Source, 3 Steps)",
+    );
+    expect(enObsGuide.guide.toolCallout?.href).toBe("/obs-countdown-timer");
+
+    const enObsHtml = renderToStaticMarkup(
+      React.createElement(GuidePage, {
+        guide: enObsGuide.guide,
+        guideChrome: enObsGuide.chrome,
+        content: enRootPageContent,
+        locale: "en",
+        slug: "add-countdown-to-obs",
+      }),
+    );
+    expect(enObsHtml).toContain('href="/obs-countdown-timer"');
+
+    const zhObsGuide = getGuidePageContent("zh-hans", "add-countdown-to-obs");
+    expect(zhObsGuide.guide.toolCallout?.href).toBe("/obs-countdown-timer");
+    const zhObsHtml = renderToStaticMarkup(
+      React.createElement(GuidePage, {
+        guide: zhObsGuide.guide,
+        guideChrome: zhObsGuide.chrome,
+        content: zhHansRootPageContent,
+        locale: "zh-hans",
+        slug: "add-countdown-to-obs",
+      }),
+    );
+    expect(zhObsHtml).toContain('href="/zh-hans/obs-countdown-timer"');
+
+    const enTwitchGuide = getGuidePageContent(
+      "en",
+      "transparent-overlay-for-twitch",
+    );
+    expect(enTwitchGuide.guide.toolCallout?.href).toBe("/stream-timer");
+    const enTwitchHtml = renderToStaticMarkup(
+      React.createElement(GuidePage, {
+        guide: enTwitchGuide.guide,
+        guideChrome: enTwitchGuide.chrome,
+        content: enRootPageContent,
+        locale: "en",
+        slug: "transparent-overlay-for-twitch",
+      }),
+    );
+    expect(enTwitchHtml).toContain('href="/stream-timer"');
+
+    const zhTwitchGuide = getGuidePageContent(
+      "zh-hans",
+      "transparent-overlay-for-twitch",
+    );
+    expect(zhTwitchGuide.guide.toolCallout?.href).toBe("/stream-timer");
+  });
+
+  it("renders SSR HTML with H1, JSON-LD, 3-step visual diagrams, and internal links for new tool pages", () => {
+    const obsHtml = renderToStaticMarkup(
+      React.createElement(StreamToolPage, {
+        locale: "en",
+        page: getStreamToolPageCopy("en", "obs"),
+        chrome: enRootPageContent,
+      }),
+    );
+    expect(obsHtml).toContain(">OBS Countdown Timer</h1>");
+    expect(obsHtml).toContain('"@type":"SoftwareApplication"');
+    expect(obsHtml).toContain('"@type":"HowTo"');
+    expect(obsHtml).toContain('"@type":"FAQPage"');
+    expect(obsHtml).toContain('"@type":"BreadcrumbList"');
+    expect(obsHtml).toContain("/images/obs-step-1-copy-link.svg");
+    expect(obsHtml).toContain("/images/obs-step-2-browser-source.svg");
+    expect(obsHtml).toContain("/images/obs-step-3-transparent-live.svg");
+    expect(obsHtml).toContain('href="/stream-timer"');
+    expect(obsHtml).toContain('href="/guides/add-countdown-to-obs"');
+
+    // Tier C keeps copy minimal (no long body paragraphs).
+    const fiStream = getStreamToolPageCopy("fi", "stream");
+    expect(fiStream.bodyParagraphs).toBeUndefined();
+    expect(fiStream.sections).toBeUndefined();
+  });
+
+  it("zero-dash scan: contains no em-dash, en-dash, or Chinese double-dash across all new/modified copy and SVG assets", () => {
+    const targets: Array<[string, unknown]> = [
+      ["streamToolPagesByLocale", streamToolPagesByLocale],
+      ["streamToolUiLabels", streamToolUiLabels],
+      ["homepageStreamEntryCopy", homepageStreamEntryCopy],
+      ["guide.en.obs", getGuidePageContent("en", "add-countdown-to-obs").guide],
+      [
+        "guide.zh-hans.obs",
+        getGuidePageContent("zh-hans", "add-countdown-to-obs").guide,
+      ],
+      [
+        "guide.en.twitch",
+        getGuidePageContent("en", "transparent-overlay-for-twitch").guide,
+      ],
+      [
+        "guide.zh-hans.twitch",
+        getGuidePageContent("zh-hans", "transparent-overlay-for-twitch").guide,
+      ],
+    ];
+
+    const violations: string[] = [];
+    for (const [label, value] of targets) {
+      for (const [entryPath, text] of collectStrings(value, label)) {
+        if (FORBIDDEN_DASH_PATTERN.test(text)) {
+          violations.push(`${entryPath}: ${text}`);
+        }
+      }
+    }
+
+    const svgFiles = [
+      "public/images/obs-step-1-copy-link.svg",
+      "public/images/obs-step-2-browser-source.svg",
+      "public/images/obs-step-3-transparent-live.svg",
+    ];
+    for (const svgRelPath of svgFiles) {
+      const svgContent = fs.readFileSync(
+        path.resolve(process.cwd(), svgRelPath),
+        "utf8",
+      );
+      if (FORBIDDEN_DASH_PATTERN.test(svgContent)) {
+        violations.push(`${svgRelPath} contains forbidden dash`);
+      }
+    }
+
+    expect(violations).toEqual([]);
+  });
+});

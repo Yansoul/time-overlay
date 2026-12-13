@@ -125,6 +125,23 @@ export function GuidePage({
             <p className="text-base leading-7 text-muted-foreground">
               {guide.intro}
             </p>
+            {guide.toolCallout ? (
+              <div className="cyber-panel cyber-chamfer border border-primary/50 bg-primary/8 px-4 py-4 sm:px-5">
+                <p className="font-mono text-[10px] uppercase tracking-[0.28em] text-primary">
+                  {guide.toolCallout.badge}
+                </p>
+                <p className="mt-2 text-sm leading-6 text-foreground">
+                  {guide.toolCallout.beforeLink}
+                  <Link
+                    href={buildLocalizedPath(guide.toolCallout.href, locale)}
+                    className="font-semibold text-primary underline decoration-primary/60 underline-offset-4 transition-colors hover:text-foreground"
+                  >
+                    {guide.toolCallout.linkLabel}
+                  </Link>
+                  {guide.toolCallout.afterLink}
+                </p>
+              </div>
+            ) : null}
             <p className="text-sm font-mono uppercase tracking-[0.22em] text-secondary">
               {guideChrome.recommendedExportPrefix} {guide.recommendedFormat}
             </p>

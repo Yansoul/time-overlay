@@ -1,4 +1,5 @@
 import type { RootPageContent } from "@/content/root/types";
+import { getStreamToolPageCopy } from "@/content/stream-tools";
 import {
   buildLocalizedPath,
   type EnabledLocale,
@@ -109,9 +110,20 @@ export function buildFooterNavigation(
     label: item.label,
   }));
 
+  const obsTool = getStreamToolPageCopy(locale, "obs");
+  const streamTool = getStreamToolPageCopy(locale, "stream");
+
   return {
     jumpItems,
     resourceItems: [
+      {
+        href: buildLocalizedPath("/obs-countdown-timer", locale),
+        label: obsTool.h1,
+      },
+      {
+        href: buildLocalizedPath("/stream-timer", locale),
+        label: streamTool.h1,
+      },
       {
         href: buildSecondaryContentPath("/guides", locale),
         label: labels.guides,

@@ -13,10 +13,19 @@ export type GuideFaqItem = {
   answer: string;
 };
 
+export type GuideToolCallout = {
+  badge: string;
+  beforeLink: string;
+  linkLabel: string;
+  afterLink: string;
+  href: "/obs-countdown-timer" | "/stream-timer";
+};
+
 export type GuideBaseContent = {
   title: string;
   description: string;
   intro: string;
+  toolCallout?: GuideToolCallout;
   recommendedFormat: string;
   steps: readonly GuideStep[];
   closer: string;
@@ -102,74 +111,82 @@ const enGuideChrome: GuideChromeContent = {
 
 const enGuides: Record<GuideSlug, GuideBaseContent> = {
   "add-countdown-to-obs": {
-    title: "OBS Timer Overlay: Add a Transparent Countdown Timer to OBS",
+    title: "How to Add a Countdown Timer in OBS (Browser Source, 3 Steps)",
     description:
-      "Add a transparent countdown timer overlay to OBS Studio with WebM alpha as a Media Source, plus a PNG sequence fallback for precise loops.",
+      "Step-by-step tutorial on adding a transparent countdown timer in OBS Studio using a Browser Source in 3 steps, plus Media Source WebM and PNG fallbacks.",
     intro:
-      "To add a timer overlay to OBS, you have two options. For a live countdown that runs in real time, copy an OBS live link from the Time Overlay generator and paste it into a Browser Source; nothing is exported and the background is transparent. For a designed countdown clip, export WebM with alpha and add it as a Media Source, or use a PNG sequence as an Image Slideshow Source when you want frame-accurate loops. No chroma key or green screen is needed either way.",
+      "The fastest way to add a transparent countdown timer in OBS Studio is a live Browser Source link: paste one URL into OBS, set your scene width and height, and the timer runs live with an alpha background and zero chroma key. If you prefer a fixed local video clip instead of a live URL, you can also export transparent WebM (Media Source) or a PNG sequence (Image Slide Show).",
+    toolCallout: {
+      badge: "Live Tool",
+      beforeLink: "Want a ready-to-paste OBS link right now? Open our ",
+      linkLabel: "OBS Countdown Timer",
+      afterLink:
+        " to pick a preset duration, preview the transparent overlay, and copy your Browser Source URL in seconds.",
+      href: "/obs-countdown-timer",
+    },
     recommendedFormat:
-      "WebM (with alpha) for most OBS scenes. PNG sequence when you want frame-accurate loops or maximum quality.",
+      "Live Browser Source link for real-time OBS scenes. WebM (with alpha) or PNG sequence when you need an offline video clip.",
     steps: [
       {
-        title: "Set the countdown duration and OBS canvas size",
+        title: "Generate and copy your transparent OBS Browser Source link",
         body:
-          "Open the Time Overlay generator, pick a duration that matches your starting soon, break, or challenge scene, then set the canvas to the same resolution OBS is recording or streaming at.",
+          "Open the OBS Countdown Timer tool, pick a preset such as 5m or 10m (or a custom duration), confirm Background is set to Transparent, and click Copy live link. Every color, font, and end-message setting is saved inside the URL.",
       },
       {
-        title: "Place the timer where it will not block the stream",
+        title: "Add a Browser Source in OBS Studio and paste the URL",
         body:
-          "Choose a corner or lower-third placement that avoids your webcam, chat box, captions, and game UI. Simple digits with strong contrast are easier to read after stream compression.",
+          "Inside your Starting Soon or Break scene, open the Sources dock, click +, and choose Browser. Paste the copied link into the URL field and set Width and Height to match your OBS canvas (for example 1920 x 1080).",
       },
       {
-        title: "Export WebM with alpha for OBS",
+        title: "Enable scene refresh and go live with a transparent background",
         body:
-          "Choose 'WebM (with alpha)' from the export panel. The output is a transparent VP8 WebM file that OBS can read directly as a Media Source with the background already removed.",
+          "Check 'Refresh browser when scene becomes active' if you want the countdown to restart automatically whenever you switch into that scene. Click OK: the overlay composites directly over gameplay, webcam, or artwork without a green screen.",
       },
       {
-        title: "Add the timer overlay as a Media Source",
+        title: "Optional offline path: export WebM with alpha as a Media Source",
         body:
-          "In OBS, add a Media Source, browse to the downloaded .webm, and enable Loop if the timer should repeat. Resize the source on the OBS canvas until it reads clearly without covering the main action.",
+          "If your studio computer stays offline or you want a fixed pre-rendered clip, open the full generator and export 'WebM (with alpha)'. In OBS, add a Media Source, pick the downloaded .webm file, and enable Loop only if the timer should repeat.",
       },
       {
-        title: "Use PNG sequence if WebM playback is unstable",
+        title: "Fallback for older GPUs: use a PNG sequence Image Slide Show",
         body:
-          "If your OBS setup stutters on WebM playback, export a PNG sequence instead and load it through an Image Slideshow Source. This keeps the same transparency but shifts the work from video decoding to image playback.",
+          "If a local WebM clip stutters on your system, export a PNG sequence instead and load the extracted frames through an Image Slide Show source. Transparency stays identical while shifting work to lightweight image decoding.",
       },
       {
-        title: "Record a short test before going live",
+        title: "Run a 15-second local recording check before going live",
         body:
-          "Start a local OBS recording for 10 to 20 seconds. Confirm the timer composites cleanly over the scene, stays readable at stream bitrate, and restarts at the moment you expect.",
+          "Switch in and out of your countdown scene while recording locally for 15 seconds. Confirm the alpha edge is clean, the digits remain legible at your target stream bitrate, and the timer restarts exactly when expected.",
       },
     ],
     closer:
-      "For most creators, the honest choice is WebM first and PNG sequence second. WebM is easier because it is one transparent video file. PNG sequence is better when you need exact frame control, want to avoid codec issues, or plan to reuse the countdown as a high-quality transparent asset outside OBS.",
-    faqTitle: "OBS timer overlay questions",
+      "For almost every live broadcast, a Browser Source link is the cleanest OBS workflow because changing a 5-minute break to 10 minutes takes seconds and never requires re-rendering a video. Keep WebM alpha or PNG sequences as your offline fallback when you want an immutable local file.",
+    faqTitle: "OBS countdown tutorial questions",
     faqItems: [
       {
         question:
-          "How do I add a live countdown timer to OBS without a video file?",
+          "How do I add a live countdown timer in OBS without exporting a video?",
         answer:
-          "Open the Time Overlay generator, pick a template, then choose OBS live link in the export panel. Pick countdown, count down to a time, or count up, copy the link, and in OBS add Sources → + → Browser. Paste the link into URL and set the width and height shown in the dialog. The timer renders live with a transparent background.",
+          "Open the OBS Countdown Timer page, choose your duration and style, copy the Browser Source URL, and in OBS go to Sources -> + -> Browser. Paste the URL, enter your canvas width and height, and click OK. The background is already transparent.",
       },
       {
-        question: "What is the best timer overlay format for OBS?",
+        question: "How do I make the OBS countdown restart when I switch scenes?",
         answer:
-          "WebM with alpha is the best first choice for OBS because it is a single transparent video file that works as a Media Source. Use a PNG sequence when WebM playback stutters, when you need frame-accurate loops, or when maximum visual quality matters more than convenience.",
+          "Open the Browser Source properties in OBS Studio and check 'Refresh browser when scene becomes active'. Whenever you switch back to that scene, the countdown begins again from your full duration.",
       },
       {
-        question: "How do I make a timer overlay transparent in OBS?",
+        question: "Do I need a Chroma Key filter for transparency in OBS?",
         answer:
-          "Export the timer from Time Overlay with a transparent background, then add the WebM file as a Media Source or the PNG sequence as an Image Slideshow Source. The alpha channel is already in the export, so OBS does not need chroma key, luma key, or a green-screen color.",
+          "No. Both the live Browser Source link and the transparent WebM / PNG exports carry a real alpha channel, so you never need green-screen keying or Color Key filters.",
       },
       {
-        question: "Should an OBS countdown timer be a browser source or a media source?",
+        question: "Should I use a Browser Source or a Media Source for an OBS timer?",
         answer:
-          "Use a browser source when the timer should run live, count down to a set time, or restart every time a scene is shown. Time Overlay's OBS live link gives you that without exporting anything. Use a media source when you want a fixed transparent clip that plays the same way every time.",
+          "Choose Browser Source when you want a live timer that counts down in real time, counts down to a scheduled clock hour, or restarts cleanly on scene switch. Choose Media Source (WebM with alpha) when you need a local offline clip.",
       },
       {
-        question: "Can OBS loop a transparent countdown timer overlay?",
+        question: "Why does my OBS Browser Source look cropped or tiny?",
         answer:
-          "Yes. Add the exported WebM as a Media Source and enable Loop if the countdown should repeat. For scene-based countdowns, also test when the source starts so the first visible frame lines up with your stream transition.",
+          "Make sure the Width and Height inside the OBS Browser Source properties match the canvas size selected in the timer tool (such as 1920 x 1080 or 1280 x 720), then press Ctrl+F (Cmd+F on Mac) in OBS to fit the source to screen.",
       },
     ],
   },
@@ -306,9 +323,17 @@ const enGuides: Record<GuideSlug, GuideBaseContent> = {
   "transparent-overlay-for-twitch": {
     title: "Twitch & Streamlabs Timer Overlay: Add a Transparent Countdown",
     description:
-      "Add a transparent countdown timer overlay to Twitch in Streamlabs or OBS: export WebM (with alpha) from Time Overlay and add it as a Media Source.",
+      "Add a transparent countdown timer overlay to Twitch in OBS or Streamlabs with a live Browser Source link or transparent WebM Media Source.",
     intro:
-      "To add a transparent countdown overlay for Twitch, export WebM (with alpha) from Time Overlay and add it as a Media Source in OBS or Streamlabs—the background is already cut out, so it reads over busy gameplay or webcam scenes. Twitch ended support for Twitch Studio after May 30, 2024, so this guide does not recommend it as a current production path. PNG sequence remains the alternate source when maximum visual quality matters.",
+      "To add a transparent countdown overlay for Twitch in OBS or Streamlabs, you can either paste a live Browser Source link for instant transparent timing or export WebM (with alpha) as a Media Source. The background is already cut out, so digits stay clear over gameplay or webcam scenes. Twitch ended support for Twitch Studio after May 30, 2024, so this guide focuses on OBS Studio and Streamlabs Desktop.",
+    toolCallout: {
+      badge: "Stream Tool",
+      beforeLink: "Need a live transparent countdown for Twitch right now? Open our ",
+      linkLabel: "Stream Timer",
+      afterLink:
+        " to customize your duration and copy a ready-to-paste Browser Source link for OBS, Streamlabs, and TikTok LIVE.",
+      href: "/stream-timer",
+    },
     recommendedFormat:
       "WebM (with alpha) for streaming software. PNG sequence when quality matters more than file size.",
     steps: [
@@ -354,37 +379,49 @@ const zhHansGuideChrome: GuideChromeContent = {
 
 const zhHansGuides: Record<GuideSlug, GuideBaseContent> = {
   "add-countdown-to-obs": {
-    title: "如何在 OBS Studio 中添加倒计时叠加",
+    title: "如何在 OBS Studio 中添加倒计时（浏览器源 3 步教程）",
     description:
-      "为 OBS Studio 场景添加透明倒计时：可把带 alpha 的 WebM 作为媒体源，也可把 PNG 序列作为图片幻灯片源，两种方式都已抠除背景。",
+      "一步步教你在 OBS Studio 通过浏览器源 3 步添加透明背景倒计时，同时说明带 alpha 的 WebM 媒体源与 PNG 序列离线备选方案。",
     intro:
-      "要在 OBS Studio 中添加倒计时叠加，先从 Time Overlay 导出透明素材，再把它作为来源添加到场景中，不需要绿幕抠像。最可靠的两条路径是：把带 alpha 的 WebM 作为媒体源用于直播叠加，或把 PNG 序列通过图片幻灯片源载入以获得更精确的循环。两者都能把透明通道从 Time Overlay 保留到 OBS 画布。如果需要实时走动的倒计时，可以在生成器的导出面板中复制「OBS 直播链接」，粘贴到 OBS 的浏览器源，无需导出文件，背景同样透明。",
+      "在 OBS Studio 中添加透明倒计时最快的方式是使用实时浏览器源链接：只需复制链接粘贴到 OBS 浏览器源并填好画布宽高，倒计时就会带着透明背景实时运行，无需导出视频或设置绿幕抠像。如果你需要离线本地视频片段，也可以改用带 alpha 的 WebM 媒体源或 PNG 序列。",
+    toolCallout: {
+      badge: "在线工具",
+      beforeLink: "想直接获取可用的透明倒计时链接？先打开 ",
+      linkLabel: "OBS 倒计时工具",
+      afterLink: "，选好时长并一键复制浏览器源地址，再按下面 3 步贴进 OBS。",
+      href: "/obs-countdown-timer",
+    },
     recommendedFormat:
-      "快速直播叠加使用 WebM（带 alpha）。需要逐帧循环或最高质量时使用 PNG 序列。",
+      "实时直播场景优先使用浏览器源链接；需要离线本地片段时使用 WebM（带 alpha）或 PNG 序列。",
     steps: [
       {
-        title: "配置计时器",
+        title: "选择时长并复制透明浏览器源链接",
         body:
-          "打开 Time Overlay 生成器，选择与你的场景间隔匹配的时长，避开摄像头区域选择位置，并把画布设置为 OBS 当前录制或推流的分辨率。",
+          "打开 OBS 倒计时工具页，点击 2m、5m、10m、15m 预设或输入自定义时长，确认背景为「透明背景」，然后点击「一键复制链接」。",
       },
       {
-        title: "导出带 alpha 的 WebM",
+        title: "在 OBS 中添加「浏览器」来源并粘贴 URL",
         body:
-          "在导出面板选择“WebM（带 alpha）”。输出文件是带透明背景的 VP8 WebM，OBS 可直接作为媒体源读取。",
+          "在 OBS「来源」面板点击「+」并选择「浏览器」，把复制的链接粘贴到 URL 栏，再把宽度和高度设为与你当前画布一致（例如 1920 x 1080）。",
       },
       {
-        title: "添加到 OBS 场景",
+        title: "勾选场景刷新并透明背景开播",
         body:
-          "在 OBS 中添加媒体源，选择下载的 .webm 文件，并按需要启用循环。调整来源尺寸，让计时器在画布上清楚可读，同时不遮挡摄像头。",
+          "如果希望每次切回开播前或休息场景时自动重新倒计时，请勾选「场景激活时刷新浏览器」。点击确定后，倒计时会直接透明叠在画面上，无需色键。",
       },
       {
-        title: "用本地录制测试",
+        title: "离线备选：导出带 alpha 的 WebM 或 PNG 序列",
         body:
-          "在 OBS 中录制 10 秒本地视频。用 VLC 或剪辑软件打开录制结果，确认倒计时背景在基础场景上保持透明。",
+          "如果直播机处于离线环境，可前往完整生成器导出「WebM（带 alpha）」作为 OBS 媒体源，或在播放卡顿时改用 PNG 序列配合图片幻灯片源。",
+      },
+      {
+        title: "开播前用本地录制检查一次",
+        body:
+          "在 OBS 中切换场景并录制 15 秒本地视频，确认透明边缘干净、直播码率下数字清晰可读、切回场景时倒计时起点正确。",
       },
     ],
     closer:
-      "如果旧版 OBS（28.x 之前）播放 WebM 媒体源不稳定，就改导出 PNG 序列，并通过图片幻灯片源载入。透明效果相同，只是性能负载会从视频播放转向图像解码。",
+      "绝大多数直播场景下，浏览器源链接比离线视频更省心：临时把 5 分钟改成 10 分钟无需重新导出。只有在需要离线固定素材时，才需要使用 WebM 或 PNG 序列。",
   },
   "add-countdown-to-premiere": {
     title: "如何在 Premiere Pro 中添加透明倒计时",
@@ -519,9 +556,16 @@ const zhHansGuides: Record<GuideSlug, GuideBaseContent> = {
   "transparent-overlay-for-twitch": {
     title: "如何为 Twitch 添加透明倒计时叠加（OBS/Streamlabs）",
     description:
-      "为使用 OBS 或 Streamlabs 的 Twitch 直播添加透明倒计时：从 Time Overlay 导出 WebM（带 alpha），并作为媒体源添加。",
+      "为使用 OBS 或 Streamlabs 的 Twitch 直播添加透明倒计时：使用实时浏览器源链接，或从 Time Overlay 导出带 alpha 的 WebM 作为媒体源。",
     intro:
-      "要为 Twitch 添加透明倒计时叠加，从 Time Overlay 导出 WebM（带 alpha），并在 OBS 或 Streamlabs 中作为媒体源添加。背景已经被抠除，因此它能清楚叠在游戏画面或摄像头场景上。Twitch 已在 2024 年 5 月 30 日后停止支持 Twitch Studio，因此本指南不再把它列为当前生产路径。视觉质量优先时，可保留 PNG 序列作为源文件。",
+      "要为 Twitch 添加透明倒计时叠加，你可以直接在 OBS 或 Streamlabs 中粘贴实时浏览器源链接，也可以导出带 alpha 的 WebM 作为媒体源。背景已经抠除，数字能清楚叠在游戏画面或摄像头场景上。Twitch 已在 2024 年 5 月 30 日后停止支持 Twitch Studio，因此本指南重点面向 OBS Studio 与 Streamlabs Desktop。",
+    toolCallout: {
+      badge: "直播工具",
+      beforeLink: "想立刻拿到 Twitch 与 OBS 可用的透明倒计时链接？打开 ",
+      linkLabel: "直播倒计时工具",
+      afterLink: "，选好时间即可一键复制浏览器源地址，无需导出视频。",
+      href: "/stream-timer",
+    },
     recommendedFormat:
       "直播软件使用 WebM（带 alpha）。质量比文件体积更重要时使用 PNG 序列。",
     steps: [
@@ -554,13 +598,13 @@ const zhHansGuides: Record<GuideSlug, GuideBaseContent> = {
 const enGuideEvidence: Record<GuideSlug, GuideEvidence> = {
   "add-countdown-to-obs": {
     publishedAt: "2026-07-03",
-    reviewedAt: "2026-08-28",
+    reviewedAt: "2026-12-14",
     reviewNote:
-      "Time Overlay output behavior was checked against the current generator. Source types and PNG alpha behavior were cross-checked against current OBS documentation. Always run a short local recording in the exact OBS version and scene collection used for production.",
-    workflowTitle: "A predictable file-based OBS workflow",
+      "Browser Source URL behavior and offline WebM / PNG fallback paths were checked against the current Time Overlay live link engine and OBS Studio documentation. Run a short local recording in your exact OBS scene collection before going live.",
+    workflowTitle: "3-step OBS Browser Source workflow",
     workflowCaption:
-      "Generate the designed asset first, then let OBS handle playback and scene timing. This differs from a live Browser Source timer that changes remotely during a stream.",
-    workflowStages: ["Render locally", "Add as source", "Record a test"],
+      "Copy your live transparent link, paste it into an OBS Browser Source with matching dimensions, and go live without exporting a video file.",
+    workflowStages: ["Copy live link", "Add Browser Source", "Go live transparent"],
     verificationHeading: "What was verified for this guide",
     verificationItems: [
       "Time Overlay can produce a transparent PNG sequence in every supported browser and a VP8-alpha WebM where the browser encoder is available.",
@@ -907,10 +951,10 @@ const zhHansEvidenceCopy: Record<
   >
 > = {
   "add-countdown-to-obs": {
-    workflowTitle: "一个可预测的 OBS 本地文件流程",
+    workflowTitle: "OBS 浏览器源 3 步流程",
     workflowCaption:
-      "先生成设计好的素材，再由 OBS 控制播放和场景时机。需要直播中远程改变时间时，才应选择 Browser Source 类型的实时计时器。",
-    workflowStages: ["本地渲染", "添加为来源", "录制测试"],
+      "先复制透明背景的实时链接，再粘贴进 OBS 浏览器源并设置对应分辨率，即可免导出直接开播。",
+    workflowStages: ["复制实时链接", "添加浏览器源", "透明背景开播"],
     verificationItems: [
       "Time Overlay 可在支持的浏览器中输出透明 PNG 序列，并在编码器可用时输出 VP8 alpha WebM。",
       "OBS 官方资料说明了本地音视频的媒体源，以及支持 PNG 与 alpha 的图片幻灯片源。",

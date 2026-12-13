@@ -85,6 +85,38 @@ export function buildWebApplicationJsonLd({
   };
 }
 
+export function buildSoftwareApplicationJsonLd({
+  name,
+  description,
+  url,
+  locale = defaultLocale,
+}: {
+  name: string;
+  description: string;
+  url: string;
+  locale?: EnabledLocale;
+}): JsonLdObject {
+  return {
+    "@context": SCHEMA_CONTEXT,
+    "@type": "SoftwareApplication",
+    name,
+    url,
+    description,
+    applicationCategory: "MultimediaApplication",
+    operatingSystem: "Web, Windows, macOS, Linux",
+    inLanguage: locale,
+    isPartOf: {
+      "@id": `${siteConfig.url}/#website`,
+    },
+    image: new URL(siteOgImage.url, siteConfig.url).toString(),
+    offers: {
+      "@type": "Offer",
+      price: "0",
+      priceCurrency: "USD",
+    },
+  };
+}
+
 export function buildFaqJsonLd(
   items: readonly { question: string; answer: string }[],
 ): JsonLdObject {

@@ -1,0 +1,78 @@
+import Link from "next/link";
+
+import { getHomepageStreamEntryCopy } from "@/content/stream-tools";
+import { buildLocalizedPath, type EnabledLocale } from "@/lib/i18n";
+
+type RootStreamToolsSectionProps = {
+  locale: EnabledLocale;
+};
+
+export function RootStreamToolsSection({ locale }: RootStreamToolsSectionProps) {
+  const copy = getHomepageStreamEntryCopy(locale);
+  const obsCard = {
+    href: buildLocalizedPath("/obs-countdown-timer", locale),
+    title: copy.obsLabel,
+    summary: copy.obsSummary,
+    featured: false,
+  };
+  const streamCard = {
+    href: buildLocalizedPath("/stream-timer", locale),
+    title: copy.streamLabel,
+    summary: copy.streamSummary,
+    featured: Boolean(copy.featuredStreamFirst),
+  };
+
+  const cards = copy.featuredStreamFirst
+    ? [streamCard, obsCard]
+    : [obsCard, streamCard];
+
+  return (
+    <section
+      aria-label={copy.eyebrow}
+      className="relative border-t border-border/70 bg-background/95"
+    >
+      <div className="mx-auto flex w-full max-w-7xl flex-col gap-5 px-6 py-8 sm:py-10">
+        <div className="flex flex-col gap-1.5">
+          <p className="font-mono text-[10px] uppercase tracking-[0.28em] text-primary">
+            {copy.eyebrow}
+          </p>
+          <h2 className="text-xl font-semibold tracking-[-0.02em] text-foreground sm:text-2xl">
+            {copy.heading}
+          </h2>
+        </div>
+
+        <div className="grid gap-4 md:grid-cols-2">
+          {cards.map((card) => (
+            <Link
+              key={card.href}
+              href={card.href}
+              className={`cyber-panel-muted cyber-chamfer group flex flex-col justify-between gap-3 px-5 py-5 transition-colors hover:border-primary/70 ${
+                card.featured ? "border-primary/65 bg-primary/8" : ""
+              }`}
+            >
+              <div>
+                <div className="flex items-center justify-between gap-3">
+                  <span className="text-lg font-semibold tracking-tight text-foreground transition-colors group-hover:text-primary">
+                    {card.title}
+                  </span>
+                  {card.featured && copy.featuredBadge ? (
+                    <span className="border border-primary/60 bg-primary/15 px-2 py-0.5 font-mono text-[10px] uppercase tracking-[0.2em] text-primary">
+                      {copy.featuredBadge}
+                    </span>
+                  ) : null}
+                </div>
+                <p className="mt-2 text-sm leading-6 text-muted-foreground">
+                  {card.summary}
+                </p>
+              </div>
+              <span className="inline-flex items-center gap-2 font-mono text-[11px] uppercase tracking-[0.24em] text-primary">
+                <span>{copy.openLabel}</span>
+                <span aria-hidden="true">&gt;</span>
+              </span>
+            </Link>
+          ))}
+        </div>
+      </div>
+    </section>
+  );
+}

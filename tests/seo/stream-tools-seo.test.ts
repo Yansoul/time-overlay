@@ -497,6 +497,68 @@ describe("TM-4 SEO expansion: /obs-countdown-timer and /stream-timer across all 
     expect(fiStream.sections).toBeUndefined();
   });
 
+  it("gates HowTo JSON-LD strictly on showVisualSetup across all 34 pages", () => {
+    for (const locale of enabledLocales) {
+      for (const kind of ["obs", "stream"] as const) {
+        const page = getStreamToolPageCopy(locale, kind);
+        const html = renderToStaticMarkup(
+          React.createElement(StreamToolPage, {
+            locale,
+            page,
+            chrome: enRootPageContent,
+          }),
+        );
+        const hasHowTo = html.includes('"@type":"HowTo"');
+        expect(hasHowTo, `${locale}/${kind} HowTo JSON-LD visibility mismatch`).toBe(
+          page.showVisualSetup,
+        );
+      }
+    }
+
+    // Explicitly verify non-English /stream-timer pages omit HowTo JSON-LD
+    // while English /stream-timer and all /obs-countdown-timer pages emit it.
+    expect(getStreamToolPageCopy("en", "stream").showVisualSetup).toBe(true);
+    expect(getStreamToolPageCopy("ru", "stream").showVisualSetup).toBe(false);
+    expect(getStreamToolPageCopy("fi", "stream").showVisualSetup).toBe(false);
+  });
+
+  it("uses natural Devanagari Hindi copy and UI labels on /hi while keeping exact Orchid Titles and H1s", () => {
+    const devanagariPattern = /[\u0900-\u097F]/;
+    const hiObs = getStreamToolPageCopy("hi", "obs");
+    const hiStream = getStreamToolPageCopy("hi", "stream");
+
+    expect(hiObs.title).toBe(
+      "OBS Timer | transparent countdown with browser source link",
+    );
+    expect(hiObs.h1).toBe("OBS Timer");
+    expect(hiStream.title).toBe(
+      "Stream Timer | transparent countdown for OBS & TikTok LIVE",
+    );
+    expect(hiStream.h1).toBe("Stream Timer");
+
+    expect(hiObs.heroLead).toMatch(devanagariPattern);
+    expect(hiObs.heroLead).toContain("OBS टाइमर");
+    expect(hiObs.description).toMatch(devanagariPattern);
+    expect(hiStream.heroLead).toMatch(devanagariPattern);
+    expect(hiStream.heroLead).toContain("स्ट्रीम टाइमर");
+    expect(hiStream.description).toMatch(devanagariPattern);
+
+    expect(streamToolUiLabels.hi.copyButton).toMatch(devanagariPattern);
+    expect(streamToolUiLabels.hi.dimensionsHint).toMatch(devanagariPattern);
+    expect(homepageStreamEntryCopy.hi.heading).toMatch(devanagariPattern);
+    expect(homepageStreamEntryCopy.hi.openLabel).toMatch(devanagariPattern);
+  });
+
+  it("keeps Step 1 SVG URL aligned with canonical /live?v=1& format", () => {
+    const step1Svg = fs.readFileSync(
+      path.resolve(process.cwd(), "public/images/obs-step-1-copy-link.svg"),
+      "utf8",
+    );
+    expect(step1Svg).toContain(
+      "https://timeoverlay.co/live?v=1&amp;mode=countdown&amp;duration=300...",
+    );
+  });
+
   it("zero-dash scan: contains no em-dash, en-dash, or Chinese double-dash across all new/modified copy and SVG assets", () => {
     const targets: Array<[string, unknown]> = [
       ["streamToolPagesByLocale", streamToolPagesByLocale],

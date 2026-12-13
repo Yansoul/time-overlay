@@ -58,14 +58,18 @@ export function StreamToolPage({ locale, page, chrome }: StreamToolPageProps) {
       url: canonicalUrl,
       locale,
     }),
-    buildHowToJsonLd({
-      name: page.setupHeading,
-      description: page.description,
-      steps: page.setupSteps.map((step) => ({
-        title: step.title,
-        body: step.body,
-      })),
-    }),
+    ...(page.showVisualSetup
+      ? [
+          buildHowToJsonLd({
+            name: page.setupHeading,
+            description: page.description,
+            steps: page.setupSteps.map((step) => ({
+              title: step.title,
+              body: step.body,
+            })),
+          }),
+        ]
+      : []),
     buildBreadcrumbJsonLd([
       { name: siteConfig.name, url: homeUrl },
       { name: page.h1, url: canonicalUrl },

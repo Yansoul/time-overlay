@@ -2,12 +2,14 @@
 
 import Link from "next/link";
 import {
+  Fragment,
   useCallback,
   useEffect,
   useEffectEvent,
   useMemo,
   useRef,
   useState,
+  type ReactNode,
 } from "react";
 import {
   Check,
@@ -617,9 +619,11 @@ export function StreamLiveTimerTool({
     });
   };
 
-  const dimensionsHint = labels.dimensionsHint
-    .replace("{w}", String(effectiveSettings.canvas.width))
-    .replace("{h}", String(effectiveSettings.canvas.height));
+  const dimensionsHint = renderDimensionsHint(
+    labels.dimensionsHint,
+    effectiveSettings.canvas.width,
+    effectiveSettings.canvas.height,
+  );
 
   const fullEditorHref = `${buildLocalizedPath("/", locale)}?template=${effectiveSettings.templateId}#tool`;
 
@@ -733,7 +737,10 @@ export function StreamLiveTimerTool({
             >
               {labels.liveLinkLabel}
             </label>
-            <span className="font-mono text-[11px] text-muted-foreground">
+            <span
+              className="font-mono text-[11px] text-muted-foreground"
+              data-testid="stream-dimensions-hint"
+            >
               {dimensionsHint}
             </span>
           </div>
@@ -931,7 +938,10 @@ export function StreamLiveTimerTool({
         {/* Style presets */}
         <div>
           <p className={labelClassName}>{labels.templateLabel}</p>
-          <div className="mt-2 grid grid-cols-2 gap-1.5 sm:grid-cols-3">
+          <div
+            className="mt-2 grid grid-cols-2 gap-1.5"
+            data-testid="stream-template-grid"
+          >
             {STREAM_TEMPLATE_IDS.map((templateId) => {
               const template = getGeneratorTemplateById(templateId);
               const isSelected = settings.templateId === templateId;
@@ -1083,4 +1093,35 @@ export function StreamLiveTimerTool({
       ) : null}
     </div>
   );
+}
+
+function renderDimensionsHint(
+  template: string,
+  width: number,
+  height: number,
+): ReactNode {
+  return template.split(/(\{w\}\s*x\s*\{h\}|\{w\}|\{h\})/g).map((token, index) => {
+    if (/^\{w\}\s*x\s*\{h\}$/.test(token)) {
+      return (
+        <bdi key={index} dir="ltr">
+          {`${width} x ${height}`}
+        </bdi>
+      );
+    }
+    if (token === "{w}") {
+      return (
+        <bdi key={index} dir="ltr">
+          {String(width)}
+        </bdi>
+      );
+    }
+    if (token === "{h}") {
+      return (
+        <bdi key={index} dir="ltr">
+          {String(height)}
+        </bdi>
+      );
+    }
+    return <Fragment key={index}>{token}</Fragment>;
+  });
 }

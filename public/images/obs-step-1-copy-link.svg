@@ -45,7 +45,7 @@
 
   <!-- Copy URL bar -->
   <rect x="24" y="312" width="468" height="46" fill="#0B0F17" stroke="#2A3750"/>
-  <text x="40" y="340" fill="#CBD5E1" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13">https://timeoverlay.co/live?mode=countdown&amp;duration=300...</text>
+  <text x="36" y="340" fill="#CBD5E1" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11.5">https://timeoverlay.co/live?v=1&amp;mode=countdown&amp;duration=300...</text>
 
   <rect x="502" y="312" width="114" height="46" fill="#00FF88"/>
   <text x="559" y="340" text-anchor="middle" fill="#05080D" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" font-weight="700" letter-spacing="1">COPY LINK</text>

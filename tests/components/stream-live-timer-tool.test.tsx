@@ -156,4 +156,34 @@ describe("StreamLiveTimerTool", () => {
       linkId: expect.stringMatching(/^[0-9a-f]{32}$/),
     });
   });
+
+  it("isolates canvas dimensions in LTR <bdi> for Arabic RTL and keeps template selector 2-column", async () => {
+    window.history.replaceState({}, "", "/ar/obs-countdown-timer");
+    await act(async () => {
+      root.render(
+        <StreamLiveTimerTool
+          locale="ar"
+          pagePath="/ar/obs-countdown-timer"
+          defaultTemplateId="obs-starting-soon"
+          labels={getStreamToolUiLabels("ar")}
+        />,
+      );
+    });
+
+    const dimensionsHint = container.querySelector(
+      '[data-testid="stream-dimensions-hint"]',
+    );
+    expect(dimensionsHint).not.toBeNull();
+    const bdi = dimensionsHint!.querySelector('bdi[dir="ltr"]');
+    expect(bdi).not.toBeNull();
+    expect(bdi!.textContent).toBe("1920 x 1080");
+
+    const templateGrid = container.querySelector(
+      '[data-testid="stream-template-grid"]',
+    );
+    expect(templateGrid).not.toBeNull();
+    expect(templateGrid!.className).toContain("grid-cols-2");
+    expect(templateGrid!.className).not.toContain("sm:grid-cols-3");
+    expect(templateGrid!.textContent).toContain("OBS Starting Soon");
+  });
 });

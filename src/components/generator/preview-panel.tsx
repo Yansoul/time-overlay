@@ -248,6 +248,7 @@ export function PreviewPanel({
             ) : null}
             <canvas
               ref={canvasRef}
+              dir="ltr"
               onClick={() => (isPlaying ? handlePause() : handlePlay())}
               onKeyDown={(event) => {
                 if (event.key === "Enter" || event.key === " ") {
@@ -270,35 +271,50 @@ export function PreviewPanel({
           </div>
         </div>
 
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              aria-pressed={isPlaying}
+              className={`gap-1.5 rounded-none px-3 ${
+                isPlaying ? "border-primary/70 text-primary" : ""
+              }`}
+              onClick={isPlaying ? handlePause : handlePlay}
+            >
+              {isPlaying ? (
+                <>
+                  <Pause className="size-3.5 shrink-0" />
+                  {ui.pauseButton}
+                </>
+              ) : (
+                <>
+                  <Play className="size-3.5 shrink-0" />
+                  {ui.playButton}
+                </>
+              )}
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="gap-1.5 rounded-none px-3"
+              onClick={handleReset}
+            >
+              <RotateCcw className="size-3.5 shrink-0" />
+              {ui.resetButton}
+            </Button>
+          </div>
           <Button
-            variant="outline"
-            className="justify-start gap-2"
-            disabled={isPlaying}
-            onClick={handlePlay}
-          >
-            <Play className="size-4" />
-            {ui.playButton}
-          </Button>
-          <Button
-            variant="outline"
-            className="justify-start gap-2"
-            disabled={!isPlaying}
-            onClick={handlePause}
-          >
-            <Pause className="size-4" />
-            {ui.pauseButton}
-          </Button>
-          <Button variant="outline" className="justify-start gap-2" onClick={handleReset}>
-            <RotateCcw className="size-4" />
-            {ui.resetButton}
-          </Button>
-          <Button
+            type="button"
             variant={settings.canvas.showSafeArea ? "default" : "outline"}
-            className="justify-start gap-2"
+            size="sm"
+            aria-pressed={settings.canvas.showSafeArea}
+            className="gap-1.5 rounded-none px-3"
             onClick={onToggleSafeArea}
           >
-            <ScanLine className="size-4" />
+            <ScanLine className="size-3.5 shrink-0" />
             {settings.canvas.showSafeArea
               ? ui.safeAreaOnButton
               : ui.safeAreaOffButton}
@@ -307,7 +323,9 @@ export function PreviewPanel({
 
         <div className="flex items-center justify-between rounded-none border border-border/80 bg-background/65 px-4 py-3 text-sm text-muted-foreground">
           <span>{ui.currentReadoutLabel}</span>
-          <span className="font-mono text-foreground">{displayText}</span>
+          <span dir="ltr" className="font-mono text-foreground">
+            {displayText}
+          </span>
         </div>
       </div>
     </section>

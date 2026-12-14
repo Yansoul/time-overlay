@@ -39,7 +39,7 @@ export function SiteHeader({
   return (
     <header className="relative z-50 px-3 pt-3 sm:px-4 sm:pt-4">
       <div className="mx-auto max-w-6xl">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="cyber-panel cyber-chamfer min-w-0 flex-1 px-4 py-3 sm:px-5">
             <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
               <div className="flex min-w-0 items-center justify-between gap-3 sm:justify-start">
@@ -90,7 +90,7 @@ export function SiteHeader({
           </div>
 
           <details className="group relative z-50 shrink-0">
-            <summary className="cyber-panel flex cursor-pointer list-none items-center gap-2 rounded-none border border-border/80 bg-background/75 px-3 py-2 font-mono text-[10px] uppercase tracking-[0.24em] text-muted-foreground transition-colors hover:border-tertiary/60 hover:text-foreground">
+            <summary className="cyber-panel flex cursor-pointer list-none items-center gap-2 rounded-none border border-border/80 bg-background/75 px-3.5 py-2.5 font-mono text-[10px] uppercase tracking-[0.24em] text-muted-foreground transition-colors hover:border-tertiary/60 hover:text-foreground">
               <span className="text-primary">{languagePickerLabel}</span>
               <span>{currentLocaleLabel}</span>
               <span

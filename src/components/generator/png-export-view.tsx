@@ -1,4 +1,12 @@
-import { Download, FileWarning, FolderOpen, HardDriveDownload, Loader2 } from "lucide-react";
+import {
+  ChevronDown,
+  Download,
+  FileWarning,
+  FolderOpen,
+  HardDriveDownload,
+  Loader2,
+  Trash2,
+} from "lucide-react";
 
 import type { PngExportCopy } from "@/content/root/types";
 import type {
@@ -526,14 +534,21 @@ export function PngResultCard({
       {error ? (
         <p className="mt-2 text-[12px] leading-5 text-destructive">{error}</p>
       ) : null}
-      <div className="mt-3 border-t border-border/60 pt-3">
-        <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-tertiary">
-          {copy.mergeInstructionsTitle}
-        </p>
-        <p className="mt-1 text-[12px] leading-5 text-muted-foreground">
+      <details
+        className="group mt-3 border-t border-border/60 pt-3"
+        open={result.parts.length > 1}
+      >
+        <summary className="flex cursor-pointer list-none items-center justify-between gap-2 font-mono text-[10px] uppercase tracking-[0.2em] text-tertiary">
+          <span>{copy.mergeInstructionsTitle}</span>
+          <ChevronDown
+            aria-hidden="true"
+            className="size-3.5 shrink-0 text-muted-foreground transition-transform duration-200 group-open:rotate-180"
+          />
+        </summary>
+        <p className="mt-2 text-[12px] leading-5 text-muted-foreground">
           {copy.mergeInstructionsBody}
         </p>
-      </div>
+      </details>
       {cleanupAvailable ? (
         <button
           className="mt-3 font-mono text-[10px] uppercase tracking-[0.18em] text-muted-foreground underline underline-offset-4"
@@ -544,5 +559,119 @@ export function PngResultCard({
         </button>
       ) : null}
     </section>
+  );
+}
+
+export type PngStoredExportJob = {
+  jobId: string;
+  parts: PngPartDescriptor[];
+  totalFrames: number;
+  totalBytes: number;
+};
+
+function shortJobTag(jobId: string): string {
+  const normalized = jobId.replace(/^job[-:_]?/i, "");
+  return `#${normalized.slice(0, 8)}`;
+}
+
+export function PngStoredExportsPanel({
+  copy,
+  jobs,
+  onDownloadPart,
+  onCleanupJob,
+}: {
+  copy: PngExportCopy;
+  jobs: readonly PngStoredExportJob[];
+  onDownloadPart: (jobId: string, part: PngPartDescriptor) => void;
+  onCleanupJob: (jobId: string) => void;
+}) {
+  if (jobs.length === 0) {
+    return null;
+  }
+
+  const totalBytes = jobs.reduce((sum, job) => sum + job.totalBytes, 0);
+
+  return (
+    <details
+      className="group border border-border/75 bg-background/55"
+      data-testid="png-stored-exports"
+    >
+      <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-3.5 py-2.5 text-left transition-colors hover:bg-background/80">
+        <span className="flex min-w-0 items-center gap-2">
+          <HardDriveDownload className="size-3.5 shrink-0 text-tertiary" />
+          <span className="truncate font-mono text-[10px] uppercase tracking-[0.18em] text-foreground">
+            {copy.modeBrowserStorage}
+          </span>
+          <span className="border border-border/80 bg-background/80 px-1.5 py-0.5 font-mono text-[9px] text-muted-foreground">
+            {jobs.length}
+          </span>
+        </span>
+        <span className="flex shrink-0 items-center gap-1.5 font-mono text-[10px] text-muted-foreground">
+          <span>{formatPngBytes(totalBytes)}</span>
+          <ChevronDown
+            aria-hidden="true"
+            className="size-3.5 transition-transform duration-200 group-open:rotate-180"
+          />
+        </span>
+      </summary>
+
+      <div className="border-t border-border/70">
+        <ul className="max-h-64 divide-y divide-border/60 overflow-y-auto">
+          {jobs.map((job) => (
+            <li key={job.jobId} className="space-y-2 px-3.5 py-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="truncate font-mono text-[10px] text-muted-foreground">
+                  {shortJobTag(job.jobId)} · {formatPngBytes(job.totalBytes)}
+                </span>
+                <button
+                  aria-label={copy.cleanupButton}
+                  title={copy.cleanupButton}
+                  className="inline-flex shrink-0 items-center gap-1 font-mono text-[9px] uppercase tracking-[0.14em] text-muted-foreground transition-colors hover:text-destructive"
+                  onClick={() => onCleanupJob(job.jobId)}
+                  type="button"
+                >
+                  <Trash2 className="size-3" />
+                  <span className="sr-only">{copy.cleanupButton}</span>
+                </button>
+              </div>
+
+              <div className="grid gap-1.5">
+                {job.parts.map((part) => (
+                  <div
+                    key={part.fileName}
+                    className="flex items-center justify-between gap-2 border border-border/60 bg-background/60 px-2.5 py-1.5"
+                  >
+                    <span className="min-w-0 truncate font-mono text-[10px] text-foreground">
+                      {part.fileName}
+                    </span>
+                    <button
+                      className="inline-flex shrink-0 items-center gap-1 border border-border/80 px-2 py-0.5 font-mono text-[9px] uppercase tracking-[0.14em] text-foreground transition-colors hover:border-primary/60 hover:text-primary"
+                      onClick={() => onDownloadPart(job.jobId, part)}
+                      type="button"
+                    >
+                      {copy.partDownloadButton}
+                      <Download className="size-2.5" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </li>
+          ))}
+        </ul>
+
+        <details className="group/help border-t border-border/70 px-3.5 py-2">
+          <summary className="flex cursor-pointer list-none items-center justify-between gap-2 font-mono text-[9px] uppercase tracking-[0.18em] text-tertiary">
+            <span>{copy.mergeInstructionsTitle}</span>
+            <ChevronDown
+              aria-hidden="true"
+              className="size-3 shrink-0 text-muted-foreground transition-transform duration-200 group-open/help:rotate-180"
+            />
+          </summary>
+          <p className="mt-1.5 text-[11px] leading-5 text-muted-foreground">
+            {copy.mergeInstructionsBody}
+          </p>
+        </details>
+      </div>
+    </details>
   );
 }

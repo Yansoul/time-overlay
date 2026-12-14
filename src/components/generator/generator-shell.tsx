@@ -113,6 +113,7 @@ import {
   PngRecoveryCard,
   PngResultCard,
   PngRunCard,
+  PngStoredExportsPanel,
   type PngResultView,
 } from "@/components/generator/png-export-view";
 import {
@@ -2793,37 +2794,21 @@ export function GeneratorShell({ hero, ui }: GeneratorShellProps) {
           totalFrames={pngRun.totalFrames}
         />
       ) : null}
-      {!pngRun
-        ? completedPngStorage.map((offer) => (
-            <div key={offer.jobId}>
-              <p className="mb-1 break-all font-mono text-[10px] uppercase tracking-[0.16em] text-muted-foreground">
-                {offer.jobId}
-              </p>
-              <PngResultCard
-                cleanupAvailable
-                copy={pngCopy}
-                onCleanup={() =>
-                  void handlePngCleanupStoredJob(offer.jobId)
-                }
-                onDownloadPart={(part) =>
-                  void handlePngDownloadPartForJob(offer.jobId, part)
-                }
-                result={{
-                  jobId: offer.jobId,
-                  outputMode: offer.manifest.outputMode,
-                  parts: offer.parts,
-                  totalFrames: offer.manifest.totalFrames,
-                  totalBytes: offer.parts.reduce(
-                    (total, part) => total + part.bytes,
-                    0,
-                  ),
-                  outputDirectoryName: offer.manifest.jobId,
-                  autoDownloaded: false,
-                }}
-              />
-            </div>
-          ))
-        : null}
+      {!pngRun && completedPngStorage.length > 0 ? (
+        <PngStoredExportsPanel
+          copy={pngCopy}
+          jobs={completedPngStorage.map((offer) => ({
+            jobId: offer.jobId,
+            parts: offer.parts,
+            totalFrames: offer.manifest.totalFrames,
+            totalBytes: offer.parts.reduce((total, part) => total + part.bytes, 0),
+          }))}
+          onCleanupJob={(jobId) => void handlePngCleanupStoredJob(jobId)}
+          onDownloadPart={(jobId, part) =>
+            void handlePngDownloadPartForJob(jobId, part)
+          }
+        />
+      ) : null}
       {!pngRun && !pngResult && activePngRecovery ? (
         <PngRecoveryCard
           busy={pngRecoveryBusy}
@@ -2899,7 +2884,7 @@ export function GeneratorShell({ hero, ui }: GeneratorShellProps) {
 
   return (
     <main id="tool" className="bg-background text-foreground">
-      <section className="relative overflow-hidden border-b border-border/70">
+      <section className="relative overflow-x-clip border-b border-border/70">
         <div
           aria-hidden="true"
           className="absolute inset-0 bg-[radial-gradient(circle_at_top_left,rgba(0,212,255,0.14),transparent_28%),radial-gradient(circle_at_84%_18%,rgba(0,255,136,0.12),transparent_22%),linear-gradient(180deg,rgba(9,10,14,0.99),rgba(7,8,12,1))]"
@@ -2909,9 +2894,9 @@ export function GeneratorShell({ hero, ui }: GeneratorShellProps) {
           className="cyber-grid cyber-scanlines absolute inset-0 opacity-75"
         />
 
-        <div className="relative mx-auto flex w-full max-w-7xl flex-col gap-5 px-6 py-6 sm:py-8 lg:gap-6 lg:py-10">
-          <div className="rounded-none border border-border/70 bg-background/35 px-4 py-4 sm:px-5">
-            <div className="flex flex-col gap-2">
+        <div className="relative mx-auto flex w-full max-w-7xl flex-col gap-4 px-6 py-4 sm:py-5 lg:gap-5 lg:py-6">
+          <div className="rounded-none border border-border/70 bg-background/35 px-4 py-3 sm:px-5">
+            <div className="flex flex-col gap-1.5">
               <p className="font-mono text-[10px] uppercase tracking-[0.28em] text-primary">
                 {hero.eyebrow}
               </p>
@@ -2941,15 +2926,15 @@ export function GeneratorShell({ hero, ui }: GeneratorShellProps) {
             }
           />
 
-          <div className="grid gap-5 xl:grid-cols-[20rem_minmax(0,1fr)_18rem]">
-            <div className="xl:col-start-2 xl:row-start-1 [&>*]:h-full">
+          <div className="grid items-start gap-5 xl:grid-cols-[18.5rem_minmax(0,1fr)_19rem]">
+            <div className="xl:sticky xl:top-5 xl:col-start-2 xl:row-start-1">
               <PreviewPanel
                 settings={deferredSettings}
                 ui={ui.previewPanel}
                 onToggleSafeArea={handleToggleSafeArea}
               />
             </div>
-            <div className="xl:col-start-1 xl:row-start-1 [&>*]:h-full">
+            <div className="xl:col-start-1 xl:row-start-1">
               <ControlPanel
                 settings={settings}
                 canvasPresets={GENERATOR_CANVAS_PRESETS}
@@ -2981,7 +2966,7 @@ export function GeneratorShell({ hero, ui }: GeneratorShellProps) {
                 onAudioVariantChange={handleAudioVariantChange}
               />
             </div>
-            <div className="xl:col-start-3 xl:row-start-1 [&>*]:h-full">
+            <div className="xl:col-start-3 xl:row-start-1">
               <ExportPanel
                 isPro={isPro}
                 proEnabledLabel={

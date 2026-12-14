@@ -25,7 +25,7 @@ function GeneratorShellFallback({
 }: Pick<LazyGeneratorShellProps, "hero">) {
   return (
     <main id="tool" className="bg-background text-foreground">
-      <section className="relative overflow-hidden border-b border-border/70">
+      <section className="relative overflow-x-clip border-b border-border/70">
         <div
           aria-hidden="true"
           className="absolute inset-0 bg-[radial-gradient(circle_at_top_left,rgba(0,212,255,0.14),transparent_28%),radial-gradient(circle_at_84%_18%,rgba(0,255,136,0.12),transparent_22%),linear-gradient(180deg,rgba(9,10,14,0.99),rgba(7,8,12,1))]"
@@ -35,9 +35,9 @@ function GeneratorShellFallback({
           className="cyber-grid cyber-scanlines absolute inset-0 opacity-75"
         />
 
-        <div className="relative mx-auto flex w-full max-w-7xl flex-col gap-5 px-6 py-6 sm:py-8 lg:gap-6 lg:py-10">
-          <div className="rounded-none border border-border/70 bg-background/35 px-4 py-4 sm:px-5">
-            <div className="flex flex-col gap-2">
+        <div className="relative mx-auto flex w-full max-w-7xl flex-col gap-4 px-6 py-4 sm:py-5 lg:gap-5 lg:py-6">
+          <div className="rounded-none border border-border/70 bg-background/35 px-4 py-3 sm:px-5">
+            <div className="flex flex-col gap-1.5">
               <span className="sr-only">generator-loading-shell</span>
               <p className="font-mono text-[10px] uppercase tracking-[0.28em] text-primary">
                 {hero.eyebrow}
@@ -53,7 +53,7 @@ function GeneratorShellFallback({
 
           <div
             aria-busy="true"
-            className="grid cursor-progress gap-5 xl:grid-cols-[20rem_minmax(0,1fr)_18rem]"
+            className="grid cursor-progress items-start gap-5 xl:grid-cols-[18.5rem_minmax(0,1fr)_19rem]"
           >
             {[0, 1, 2].map((index) => (
               <div

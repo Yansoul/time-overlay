@@ -498,8 +498,8 @@ export function TemplateGallery({
   };
 
   return (
-    <section className="border-y border-border/70 bg-background/45 py-4">
-      <div className="flex flex-col gap-3 px-4 sm:flex-row sm:items-end sm:justify-between">
+    <section className="border-y border-border/70 bg-background/45 py-3">
+      <div className="flex flex-col gap-2.5 px-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
             <p className="font-mono text-[10px] uppercase tracking-[0.28em] text-tertiary">
@@ -508,29 +508,31 @@ export function TemplateGallery({
             <span className="border border-primary/35 bg-primary/8 px-1.5 py-0.5 font-mono text-[9px] uppercase text-primary">
               {templates.length}
             </span>
-          </div>
-          <p className="mt-1 text-sm text-muted-foreground">{ui.description}</p>
-          <p className="mt-2 flex flex-wrap items-center gap-2 text-xs text-foreground">
-            <span className="text-muted-foreground">{ui.selectedLabel}:</span>
-            <span className="font-medium">{activeTemplate.name}</span>
+            <span className="text-xs text-muted-foreground">
+              {ui.selectedLabel}:{" "}
+              <span className="font-medium text-foreground">
+                {activeTemplate.name}
+              </span>
+            </span>
             {isCustomized ? (
               <span className="border border-secondary/35 bg-secondary/10 px-1.5 py-0.5 font-mono text-[9px] uppercase text-secondary">
                 {ui.editedLabel}
               </span>
             ) : null}
-          </p>
+          </div>
+          <p className="mt-1 text-xs text-muted-foreground">{ui.description}</p>
         </div>
         <button
           type="button"
           onClick={openGallery}
-          className="inline-flex h-10 shrink-0 items-center justify-center gap-2 border border-tertiary/45 bg-tertiary/8 px-3 font-mono text-[10px] uppercase tracking-[0.18em] text-foreground transition-colors hover:border-tertiary hover:bg-tertiary/12 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-tertiary/70"
+          className="inline-flex h-9 shrink-0 items-center justify-center gap-2 border border-tertiary/45 bg-tertiary/8 px-3 font-mono text-[10px] uppercase tracking-[0.18em] text-foreground transition-colors hover:border-tertiary hover:bg-tertiary/12 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-tertiary/70"
         >
-          <Grid2X2 className="size-4 text-tertiary" />
+          <Grid2X2 className="size-3.5 text-tertiary" />
           {ui.browseLabel}
         </button>
       </div>
 
-      <div className="mt-4 flex snap-x gap-2 overflow-x-auto px-4 pb-1 sm:grid sm:grid-cols-3 sm:overflow-visible lg:grid-cols-6">
+      <div className="mt-3 flex snap-x gap-2 overflow-x-auto px-4 pb-1 sm:grid sm:grid-cols-3 sm:overflow-visible lg:grid-cols-6">
         {quickTemplates.map((template) => {
           const active = template.id === activeTemplateId;
           return (

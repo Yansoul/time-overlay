@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="400" viewBox="0 0 640 400" fill="none" role="img" aria-label="Step 1: Set duration and copy the transparent OBS Browser Source link">
+  <defs>
+    <linearGradient id="bg1" x1="0" y1="0" x2="640" y2="400" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#090B11"/>
+      <stop offset="100%" stop-color="#0D111A"/>
+    </linearGradient>
+    <pattern id="checker1" width="24" height="24" patternUnits="userSpaceOnUse">
+      <rect width="24" height="24" fill="#151923"/>
+      <rect width="12" height="12" fill="#1D2230"/>
+      <rect x="12" y="12" width="12" height="12" fill="#1D2230"/>
+    </pattern>
+  </defs>
+
+  <rect width="640" height="400" fill="url(#bg1)"/>
+  <rect x="1" y="1" width="638" height="398" stroke="#222A3A" stroke-width="2"/>
+
+  <!-- Top bar -->
+  <rect x="24" y="20" width="592" height="34" fill="#0F141E" stroke="#253045"/>
+  <circle cx="44" cy="37" r="4" fill="#00FF88"/>
+  <text x="58" y="41" fill="#9AA7BD" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11" letter-spacing="1.5">STEP 01 | TIME OVERLAY LIVE LINK</text>
+  <rect x="492" y="27" width="110" height="20" fill="#0A2920" stroke="#00FF88" stroke-opacity="0.5"/>
+  <text x="547" y="41" text-anchor="middle" fill="#00FF88" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" font-weight="700">ALPHA READY</text>
+
+  <!-- Preview card with checkerboard -->
+  <rect x="24" y="68" width="592" height="184" fill="url(#checker1)" stroke="#263148"/>
+  <rect x="176" y="102" width="288" height="116" fill="#070B0D" fill-opacity="0.72" stroke="#00FF88" stroke-opacity="0.55"/>
+  <text x="320" y="130" text-anchor="middle" fill="#00D4FF" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11" letter-spacing="3">STARTING SOON</text>
+  <text x="320" y="192" text-anchor="middle" fill="#F8FAFC" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="60" font-weight="700" letter-spacing="2">05:00</text>
+
+  <!-- Preset pills -->
+  <rect x="24" y="268" width="70" height="28" fill="#101521" stroke="#29354D"/>
+  <text x="59" y="286" text-anchor="middle" fill="#9AA7BD" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12">2m</text>
+
+  <rect x="104" y="268" width="70" height="28" fill="#092921" stroke="#00FF88"/>
+  <text x="139" y="286" text-anchor="middle" fill="#00FF88" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" font-weight="700">5m</text>
+
+  <rect x="184" y="268" width="70" height="28" fill="#101521" stroke="#29354D"/>
+  <text x="219" y="286" text-anchor="middle" fill="#9AA7BD" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12">10m</text>
+
+  <rect x="264" y="268" width="70" height="28" fill="#101521" stroke="#29354D"/>
+  <text x="299" y="286" text-anchor="middle" fill="#9AA7BD" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12">15m</text>
+
+  <rect x="444" y="268" width="172" height="28" fill="#0C1722" stroke="#00D4FF" stroke-opacity="0.55"/>
+  <text x="530" y="286" text-anchor="middle" fill="#00D4FF" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11">1920 x 1080 | BG: ALPHA</text>
+
+  <!-- Copy URL bar -->
+  <rect x="24" y="312" width="468" height="46" fill="#0B0F17" stroke="#2A3750"/>
+  <text x="36" y="340" fill="#CBD5E1" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11.5">https://timeoverlay.co/live?v=1&amp;mode=countdown&amp;duration=300...</text>
+
+  <rect x="502" y="312" width="114" height="46" fill="#00FF88"/>
+  <text x="559" y="340" text-anchor="middle" fill="#05080D" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" font-weight="700" letter-spacing="1">COPY LINK</text>
+
+  <text x="24" y="380" fill="#7D8CA3" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11">No video export needed. Timer settings stay inside the URL.</text>
+</svg>

@@ -5,6 +5,7 @@ import { SiteFooter } from "@/components/site/site-footer";
 import { SiteHeader } from "@/components/site/site-header";
 import { RootSeoSection } from "@/components/site/root-seo-section";
 import { RootGuidesSection } from "@/components/site/root-guides-section";
+import { RootStreamToolsSection } from "@/components/site/root-stream-tools-section";
 import { JsonLd } from "@/components/site/json-ld";
 import {
   buildFooterNavigation,
@@ -38,6 +39,7 @@ export function RootPage({ locale, content }: RootPageProps) {
         primaryNavAriaLabel={content.siteChrome.header.primaryNavAriaLabel}
       />
       <LazyGeneratorShell hero={content.generatorHero} ui={content.generatorUi} />
+      <RootStreamToolsSection locale={locale} />
       <RootSeoSection locale={locale} seoSection={content.seoSection} />
       {content.guidesSection ? (
         <RootGuidesSection locale={locale} guidesSection={content.guidesSection} />

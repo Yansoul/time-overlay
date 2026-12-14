@@ -132,8 +132,18 @@ type ProductRouteDefinition = {
   readonly lastReviewed?: string;
 };
 
+// Dedicated 17-locale live streaming tool landing pages.
+type StreamToolRouteDefinition = {
+  readonly href: "/obs-countdown-timer" | "/stream-timer";
+  readonly changeFrequency: "weekly";
+  readonly priority: 0.9;
+  readonly locales: readonly AppLocale[];
+  readonly lastReviewed: string;
+};
+
 type PublicRouteDefinition =
   | HomepageRouteDefinition
+  | StreamToolRouteDefinition
   | GuideRouteDefinition
   | ComparisonRouteDefinition
   | SupportingRouteDefinition
@@ -216,8 +226,47 @@ const productRoutes: readonly ProductRouteDefinition[] = [
   })),
 ];
 
+export const STREAM_TOOL_PATHS = [
+  "/obs-countdown-timer",
+  "/stream-timer",
+] as const;
+
+export const STREAM_TOOLS_REVIEWED_AT = "2026-12-14";
+
+// Staged SEO rollout (Batch 1: English + 6 Tier A locales with native streamer
+// copy). Remaining 10 Tier B/C locales stay prepared in src/content/stream-tools
+// for Batch 2 once GSC confirms healthy Batch 1 indexing.
+export const streamToolPublishedLocales = [
+  "en",
+  "ru",
+  "es",
+  "pt",
+  "ja",
+  "ko",
+  "zh-hant",
+] as const satisfies readonly EnabledLocale[];
+
+export type StreamToolPublishedLocale =
+  (typeof streamToolPublishedLocales)[number];
+
+export function isStreamToolPublishedLocale(
+  locale: string,
+): locale is StreamToolPublishedLocale {
+  return (streamToolPublishedLocales as readonly string[]).includes(locale);
+}
+
+const streamToolRoutes: readonly StreamToolRouteDefinition[] =
+  STREAM_TOOL_PATHS.map((href) => ({
+    href,
+    changeFrequency: "weekly" as const,
+    priority: 0.9 as const,
+    locales: streamToolPublishedLocales,
+    lastReviewed: STREAM_TOOLS_REVIEWED_AT,
+  }));
+
 export const publicRouteDefinitions: readonly PublicRouteDefinition[] = [
   homepageRoute,
+  ...streamToolRoutes,
   proRoute,
   ...supportingRoutes,
   ...productRoutes,
@@ -271,6 +320,7 @@ export function createPageMetadata({
   locale = defaultLocale,
   localized = true,
   alternateLocales,
+  absoluteTitle = false,
 }: {
   title: string;
   description: string;
@@ -280,6 +330,9 @@ export function createPageMetadata({
   // language alternates (guides, comparison). Defaults to true for the homepage.
   localized?: boolean;
   alternateLocales?: readonly AppLocale[];
+  // Bypass the root layout's `%s | Time Overlay` template when the title
+  // already carries its exact search-intent structure.
+  absoluteTitle?: boolean;
 }): Metadata {
   const canonicalPath = buildLocalizedPath(path, locale);
   const languages = localized
@@ -296,7 +349,7 @@ export function createPageMetadata({
 
   return {
     metadataBase: new URL(siteConfig.url),
-    title,
+    title: absoluteTitle ? { absolute: title } : title,
     description,
     applicationName: siteConfig.name,
     category: "video",

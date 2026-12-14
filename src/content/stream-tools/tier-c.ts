@@ -172,10 +172,10 @@ export const tierCStreamToolPages: Record<
       path: "/obs-countdown-timer",
       tier: "C",
       defaultTemplateId: "obs-starting-soon",
-      title: "OBS Timer | transparent countdown with browser source link",
+      title: "OBS टाइमर | पारदर्शी काउंटडाउन और ब्राउज़र सोर्स लिंक",
       description:
         "मुफ़्त पारदर्शी OBS टाइमर और लाइव ब्राउज़र सोर्स लिंक। समय चुनें, URL कॉपी करें और बिना ग्रीन स्क्रीन सीधे OBS Studio में जोड़ें।",
-      h1: "OBS Timer",
+      h1: "OBS टाइमर",
       heroLead:
         "यह मुफ़्त OBS टाइमर पारदर्शी बैकग्राउंड के साथ लाइव ब्राउज़र सोर्स लिंक देता है, जिसे आप बिना वीडियो एक्सपोर्ट सीधे OBS Studio में जोड़ सकते हैं।",
       showVisualSetup: true,
@@ -211,10 +211,10 @@ export const tierCStreamToolPages: Record<
       path: "/stream-timer",
       tier: "C",
       defaultTemplateId: "twitch-neon",
-      title: "Stream Timer | transparent countdown for OBS & TikTok LIVE",
+      title: "स्ट्रीम टाइमर | OBS और TikTok LIVE के लिए पारदर्शी काउंटडाउन",
       description:
         "OBS, Twitch, YouTube और TikTok LIVE के लिए पारदर्शी स्ट्रीम टाइमर। लाइव ब्राउज़र सोर्स लिंक कॉपी करें और तुरंत लाइव स्ट्रीम में इस्तेमाल करें।",
-      h1: "Stream Timer",
+      h1: "स्ट्रीम टाइमर",
       heroLead:
         "OBS, Twitch, YouTube और TikTok LIVE के लिए पारदर्शी स्ट्रीम टाइमर बनाएँ और लाइव ब्राउज़र सोर्स लिंक कॉपी करके तुरंत इस्तेमाल करें।",
       showVisualSetup: false,

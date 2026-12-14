@@ -16,6 +16,7 @@ import {
   buildSitemapEntries,
   createPageMetadata,
   siteConfig,
+  streamToolPublishedLocales,
 } from "@/lib/site";
 
 describe("localized SEO helpers", () => {
@@ -109,11 +110,13 @@ describe("localized SEO helpers", () => {
 
   it("emits localized homepage, stream tools, trust, guide, and comparison entries", () => {
     const entries = buildSitemapEntries();
-    // homepage × 17 locales + 2 stream tool pages × 17 locales
+    // homepage × 17 locales + 2 stream tool pages × published locales (Batch 1: EN + 6 Tier A)
     // + /pro sales page × 17 locales
     // + (5 supporting + 6 guides + 1 comparison) × 2 locales
     // + 1 English-only product page (/presenter-timer) and its 4 topic pages.
-    expect(entries.length).toBe(17 + 17 * 2 + 17 + (5 + 6 + 1) * 2 + 1 + 4);
+    expect(entries.length).toBe(
+      17 + streamToolPublishedLocales.length * 2 + 17 + (5 + 6 + 1) * 2 + 1 + 4,
+    );
 
     const homepageRoots = entries.filter((entry) => {
       const path = entry.url.replace(/^https?:\/\/[^/]+/, "");

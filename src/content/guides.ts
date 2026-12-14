@@ -113,9 +113,9 @@ const enGuides: Record<GuideSlug, GuideBaseContent> = {
   "add-countdown-to-obs": {
     title: "How to Add a Countdown Timer in OBS (Browser Source, 3 Steps)",
     description:
-      "Step-by-step tutorial on adding a transparent countdown timer in OBS Studio using a Browser Source in 3 steps, plus Media Source WebM and PNG fallbacks.",
+      "Learn how to add a countdown timer to OBS Studio in 3 steps with a transparent Browser Source link, plus offline Media Source WebM and PNG sequence fallbacks.",
     intro:
-      "The fastest way to add a transparent countdown timer in OBS Studio is a live Browser Source link: paste one URL into OBS, set your scene width and height, and the timer runs live with an alpha background and zero chroma key. If you prefer a fixed local video clip instead of a live URL, you can also export transparent WebM (Media Source) or a PNG sequence (Image Slide Show).",
+      "If you are learning how to add a countdown timer to OBS Studio, the fastest workflow is a live Browser Source link: add a Browser source in OBS, paste your transparent timer URL, and match your scene width and height with zero chroma key. When you need an offline file instead of a live source, this tutorial also covers how to add a timer to OBS as a transparent WebM Media Source or PNG Image Slide Show.",
     toolCallout: {
       badge: "Live Tool",
       beforeLink: "Want a ready-to-paste OBS link right now? Open our ",

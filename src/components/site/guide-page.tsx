@@ -19,6 +19,7 @@ import { secondaryContentLocales, siteConfig } from "@/lib/site";
 import {
   buildFooterNavigation,
   buildPrimaryNavigation,
+  buildStreamToolPath,
 } from "@/lib/site-navigation";
 import {
   buildArticleJsonLd,
@@ -133,7 +134,7 @@ export function GuidePage({
                 <p className="mt-2 text-sm leading-6 text-foreground">
                   {guide.toolCallout.beforeLink}
                   <Link
-                    href={buildLocalizedPath(guide.toolCallout.href, locale)}
+                    href={buildStreamToolPath(guide.toolCallout.href, locale)}
                     className="font-semibold text-primary underline decoration-primary/60 underline-offset-4 transition-colors hover:text-foreground"
                   >
                     {guide.toolCallout.linkLabel}

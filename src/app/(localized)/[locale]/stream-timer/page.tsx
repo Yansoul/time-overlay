@@ -4,12 +4,12 @@ import { notFound } from "next/navigation";
 import { StreamToolPage } from "@/components/site/stream-tool-page";
 import { getRootPageContent } from "@/content/root";
 import { getStreamToolPageCopy } from "@/content/stream-tools";
+import { defaultLocale } from "@/lib/i18n";
 import {
-  defaultLocale,
-  enabledLocales,
-  isEnabledLocale,
-} from "@/lib/i18n";
-import { createPageMetadata } from "@/lib/site";
+  createPageMetadata,
+  isStreamToolPublishedLocale,
+  streamToolPublishedLocales,
+} from "@/lib/site";
 
 type LocalizedStreamTimerRouteProps = {
   params: Promise<{
@@ -18,13 +18,13 @@ type LocalizedStreamTimerRouteProps = {
 };
 
 export function generateStaticParams() {
-  return enabledLocales
+  return streamToolPublishedLocales
     .filter((locale) => locale !== defaultLocale)
     .map((locale) => ({ locale }));
 }
 
 function assertLocalizedStreamToolLocale(locale: string) {
-  if (!isEnabledLocale(locale) || locale === defaultLocale) {
+  if (!isStreamToolPublishedLocale(locale) || locale === defaultLocale) {
     notFound();
   }
   return locale;
@@ -41,7 +41,7 @@ export async function generateMetadata({
     path: "/stream-timer",
     title: page.title,
     description: page.description,
-    alternateLocales: enabledLocales,
+    alternateLocales: streamToolPublishedLocales,
     absoluteTitle: true,
   });
 }

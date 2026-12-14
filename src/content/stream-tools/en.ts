@@ -9,7 +9,8 @@ export const enStreamToolPages: {
     path: "/obs-countdown-timer",
     tier: "en",
     defaultTemplateId: "obs-starting-soon",
-    title: "OBS Countdown Timer | Transparent Overlay + Browser Source Link",
+    title:
+      "OBS Countdown Timer | Transparent Overlay + Browser Source Link | Time Overlay",
     description:
       "Create a transparent OBS countdown timer in seconds. Pick a preset, copy the Browser Source URL, and drop a clean live timer into OBS Studio without chroma key.",
     h1: "OBS Countdown Timer",
@@ -101,7 +102,8 @@ export const enStreamToolPages: {
     path: "/stream-timer",
     tier: "en",
     defaultTemplateId: "twitch-neon",
-    title: "Stream Timer | Transparent Countdown for OBS, Twitch & TikTok LIVE",
+    title:
+      "Stream Timer | Transparent Countdown for OBS, Twitch & TikTok LIVE | Time Overlay",
     description:
       "Free transparent stream timer for OBS Studio, Twitch, YouTube Live, and TikTok LIVE. Customize a stream countdown timer and copy your live Browser Source URL.",
     h1: "Stream Timer",

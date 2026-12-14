@@ -4,7 +4,10 @@ import {
   buildLocalizedPath,
   type EnabledLocale,
 } from "@/lib/i18n";
-import { secondaryContentLocales } from "@/lib/site";
+import {
+  isStreamToolPublishedLocale,
+  secondaryContentLocales,
+} from "@/lib/site";
 
 export type NavigationItem = {
   href: string;
@@ -65,6 +68,15 @@ export function buildSecondaryContentPath(
     : buildLocalizedPath(path, "en");
 }
 
+export function buildStreamToolPath(
+  path: "/obs-countdown-timer" | "/stream-timer",
+  locale: EnabledLocale,
+): string {
+  return isStreamToolPublishedLocale(locale)
+    ? buildLocalizedPath(path, locale)
+    : buildLocalizedPath(path, "en");
+}
+
 export function buildPrimaryNavigation(
   locale: EnabledLocale,
   content: RootPageContent,
@@ -117,11 +129,11 @@ export function buildFooterNavigation(
     jumpItems,
     resourceItems: [
       {
-        href: buildLocalizedPath("/obs-countdown-timer", locale),
+        href: buildStreamToolPath("/obs-countdown-timer", locale),
         label: obsTool.h1,
       },
       {
-        href: buildLocalizedPath("/stream-timer", locale),
+        href: buildStreamToolPath("/stream-timer", locale),
         label: streamTool.h1,
       },
       {

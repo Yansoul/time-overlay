@@ -233,12 +233,34 @@ export const STREAM_TOOL_PATHS = [
 
 export const STREAM_TOOLS_REVIEWED_AT = "2026-12-14";
 
+// Staged SEO rollout (Batch 1: English + 6 Tier A locales with native streamer
+// copy). Remaining 10 Tier B/C locales stay prepared in src/content/stream-tools
+// for Batch 2 once GSC confirms healthy Batch 1 indexing.
+export const streamToolPublishedLocales = [
+  "en",
+  "ru",
+  "es",
+  "pt",
+  "ja",
+  "ko",
+  "zh-hant",
+] as const satisfies readonly EnabledLocale[];
+
+export type StreamToolPublishedLocale =
+  (typeof streamToolPublishedLocales)[number];
+
+export function isStreamToolPublishedLocale(
+  locale: string,
+): locale is StreamToolPublishedLocale {
+  return (streamToolPublishedLocales as readonly string[]).includes(locale);
+}
+
 const streamToolRoutes: readonly StreamToolRouteDefinition[] =
   STREAM_TOOL_PATHS.map((href) => ({
     href,
     changeFrequency: "weekly" as const,
     priority: 0.9 as const,
-    locales: enabledLocales,
+    locales: streamToolPublishedLocales,
     lastReviewed: STREAM_TOOLS_REVIEWED_AT,
   }));
 

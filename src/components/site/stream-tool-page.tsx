@@ -1,6 +1,7 @@
 import Link from "next/link";
 
 import { JsonLd } from "@/components/site/json-ld";
+import { ObsStepDiagram } from "@/components/site/obs-step-diagram";
 import { SiteFooter } from "@/components/site/site-footer";
 import { SiteHeader } from "@/components/site/site-header";
 import { StreamLiveTimerTool } from "@/components/site/stream-live-timer-tool";
@@ -11,7 +12,6 @@ import {
 } from "@/content/stream-tools";
 import {
   buildLocalizedPath,
-  enabledLocales,
   type EnabledLocale,
 } from "@/lib/i18n";
 import {
@@ -20,11 +20,12 @@ import {
   buildHowToJsonLd,
   buildSoftwareApplicationJsonLd,
 } from "@/lib/seo/jsonld";
-import { siteConfig } from "@/lib/site";
+import { siteConfig, streamToolPublishedLocales } from "@/lib/site";
 import {
   buildFooterNavigation,
   buildPrimaryNavigation,
   buildSecondaryContentPath,
+  buildStreamToolPath,
 } from "@/lib/site-navigation";
 
 type StreamToolPageProps = {
@@ -47,9 +48,10 @@ export function StreamToolPage({ locale, page, chrome }: StreamToolPageProps) {
 
   const otherToolPath =
     page.kind === "obs" ? "/stream-timer" : "/obs-countdown-timer";
-  const otherToolHref = buildLocalizedPath(otherToolPath, locale);
+  const otherToolHref = buildStreamToolPath(otherToolPath, locale);
   const guideHref = buildSecondaryContentPath(`/guides/${page.guideSlug}`, locale);
   const homeHref = buildLocalizedPath("/", locale);
+  const hasVisibleSetupSteps = page.setupSteps.length > 0;
 
   const jsonLdNodes = [
     buildSoftwareApplicationJsonLd({
@@ -58,7 +60,7 @@ export function StreamToolPage({ locale, page, chrome }: StreamToolPageProps) {
       url: canonicalUrl,
       locale,
     }),
-    ...(page.showVisualSetup
+    ...(hasVisibleSetupSteps
       ? [
           buildHowToJsonLd({
             name: page.setupHeading,
@@ -88,7 +90,7 @@ export function StreamToolPage({ locale, page, chrome }: StreamToolPageProps) {
         languagePickerLabel={chrome.siteChrome.header.languagePickerLabel}
         primaryNavAriaLabel={chrome.siteChrome.header.primaryNavAriaLabel}
         currentPath={page.path}
-        localizedLocales={enabledLocales}
+        localizedLocales={streamToolPublishedLocales}
       />
 
       <main className="bg-background text-foreground">
@@ -125,8 +127,8 @@ export function StreamToolPage({ locale, page, chrome }: StreamToolPageProps) {
           </div>
         </section>
 
-        {/* 3-Step Visual OBS Browser Source Setup */}
-        {page.showVisualSetup ? (
+        {/* 3-Step Setup (Localized SVG illustrations when showVisualSetup is enabled; clean HTML steps otherwise) */}
+        {hasVisibleSetupSteps ? (
           <section className="border-b border-border/70 px-4 py-12 sm:px-6 sm:py-14">
             <div className="mx-auto flex w-full max-w-6xl flex-col gap-6">
               <h2 className="text-2xl font-semibold tracking-[-0.03em] text-foreground sm:text-3xl">
@@ -139,16 +141,15 @@ export function StreamToolPage({ locale, page, chrome }: StreamToolPageProps) {
                     key={step.title}
                     className="cyber-panel-muted cyber-chamfer flex flex-col overflow-hidden"
                   >
-                    <div className="border-b border-border/60 bg-[#090b11]">
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img
-                        src={step.imageSrc}
-                        alt={step.imageAlt}
-                        width={640}
-                        height={400}
-                        className="block h-auto w-full"
-                      />
-                    </div>
+                    {page.showVisualSetup ? (
+                      <div className="border-b border-border/60 bg-[#090b11]">
+                        <ObsStepDiagram
+                          locale={locale}
+                          step={(index + 1) as 1 | 2 | 3}
+                          alt={step.imageAlt}
+                        />
+                      </div>
+                    ) : null}
                     <div className="flex flex-1 flex-col gap-2 p-4 sm:p-5">
                       <p className="font-mono text-[10px] uppercase tracking-[0.28em] text-primary">
                         0{index + 1}

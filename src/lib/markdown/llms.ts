@@ -17,6 +17,7 @@ import {
   type EnabledLocale,
 } from "@/lib/i18n";
 import { COMPARE_SLUGS, GUIDE_SLUGS, siteConfig } from "@/lib/site";
+import { buildStreamToolPath } from "@/lib/site-navigation";
 
 const llmsRootContent = {
   en: enRootPageContent,
@@ -65,8 +66,8 @@ export function buildLlmsTxt(locale: EnabledLocale = defaultLocale): string {
     "",
     locale === "zh-hans" ? "## 核心页面" : "## Core pages",
     `- [${siteConfig.name} generator](${abs(localized("/"))}): ${root.metadata.description} Markdown: ${abs(localizedMarkdown("/home"))}`,
-    `- [${obsTool.h1}](${abs(localized("/obs-countdown-timer"))}): ${obsTool.description}`,
-    `- [${streamTool.h1}](${abs(localized("/stream-timer"))}): ${streamTool.description}`,
+    `- [${obsTool.h1}](${abs(buildStreamToolPath("/obs-countdown-timer", locale))}): ${obsTool.description}`,
+    `- [${streamTool.h1}](${abs(buildStreamToolPath("/stream-timer", locale))}): ${streamTool.description}`,
     `- [Time Overlay Pro](${abs(localized("/pro"))}): ${proPageContent.metadata.description}`,
     `- [${compare.metadata.title}](${abs(localized(`/compare/${compareSlug}`))}): ${compare.metadata.description} Markdown: ${abs(localizedMarkdown(`/compare/${compareSlug}`))}`,
     `- [${presenterTimerContent.metadata.title}](${abs(PRESENTER_TIMER_PATH)}): ${presenterTimerContent.metadata.description} (English, early-access waitlist)`,

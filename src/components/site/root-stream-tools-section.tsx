@@ -1,7 +1,8 @@
 import Link from "next/link";
 
 import { getHomepageStreamEntryCopy } from "@/content/stream-tools";
-import { buildLocalizedPath, type EnabledLocale } from "@/lib/i18n";
+import type { EnabledLocale } from "@/lib/i18n";
+import { buildStreamToolPath } from "@/lib/site-navigation";
 
 type RootStreamToolsSectionProps = {
   locale: EnabledLocale;
@@ -10,13 +11,13 @@ type RootStreamToolsSectionProps = {
 export function RootStreamToolsSection({ locale }: RootStreamToolsSectionProps) {
   const copy = getHomepageStreamEntryCopy(locale);
   const obsCard = {
-    href: buildLocalizedPath("/obs-countdown-timer", locale),
+    href: buildStreamToolPath("/obs-countdown-timer", locale),
     title: copy.obsLabel,
     summary: copy.obsSummary,
     featured: false,
   };
   const streamCard = {
-    href: buildLocalizedPath("/stream-timer", locale),
+    href: buildStreamToolPath("/stream-timer", locale),
     title: copy.streamLabel,
     summary: copy.streamSummary,
     featured: Boolean(copy.featuredStreamFirst),

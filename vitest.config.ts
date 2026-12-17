@@ -9,7 +9,7 @@ export default defineConfig({
     },
   },
   test: {
-    exclude: [".pnpm-store/**", ".worktrees/**", "node_modules/**"],
+    exclude: [".pnpm-store/**", ".worktrees/**", "node_modules/**", "workers/**"],
     environment: "node",
     globals: true,
     include: ["tests/**/*.{test,spec}.{ts,tsx}"],

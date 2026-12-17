@@ -141,9 +141,23 @@ type StreamToolRouteDefinition = {
   readonly lastReviewed: string;
 };
 
+// Dedicated English-only live synced stage/event/presentation/speaker timer pages.
+type StageToolRouteDefinition = {
+  readonly href:
+    | "/stage-timer"
+    | "/event-timer"
+    | "/presentation-timer"
+    | "/speaker-timer";
+  readonly changeFrequency: "weekly";
+  readonly priority: 0.9;
+  readonly locales: readonly AppLocale[];
+  readonly lastReviewed: string;
+};
+
 type PublicRouteDefinition =
   | HomepageRouteDefinition
   | StreamToolRouteDefinition
+  | StageToolRouteDefinition
   | GuideRouteDefinition
   | ComparisonRouteDefinition
   | SupportingRouteDefinition
@@ -265,6 +279,24 @@ const streamToolRoutes: readonly StreamToolRouteDefinition[] =
     lastReviewed: STREAM_TOOLS_REVIEWED_AT,
   }));
 
+export const STAGE_TOOL_PATHS = [
+  "/stage-timer",
+  "/event-timer",
+  "/presentation-timer",
+  "/speaker-timer",
+] as const;
+
+export const STAGE_TOOLS_REVIEWED_AT = "2026-12-17";
+
+const stageToolRoutes: readonly StageToolRouteDefinition[] =
+  STAGE_TOOL_PATHS.map((href) => ({
+    href,
+    changeFrequency: "weekly" as const,
+    priority: 0.9 as const,
+    locales: [defaultLocale],
+    lastReviewed: STAGE_TOOLS_REVIEWED_AT,
+  }));
+
 export const publicRouteDefinitions: readonly PublicRouteDefinition[] = [
   homepageRoute,
   ...streamToolRoutes,
@@ -273,6 +305,7 @@ export const publicRouteDefinitions: readonly PublicRouteDefinition[] = [
   ...productRoutes,
   ...guideRoutes,
   ...comparisonRoutes,
+  ...stageToolRoutes,
 ] as const;
 
 type SitemapAlternateKey = EnabledLocale | "x-default";
@@ -439,6 +472,7 @@ export function buildRobotsDefinition(): MetadataRoute.Robots {
     rules: {
       userAgent: "*",
       allow: "/",
+      disallow: ["/sync/"],
     },
     sitemap: new URL("/sitemap.xml", siteConfig.url).toString(),
     host: siteConfig.url,

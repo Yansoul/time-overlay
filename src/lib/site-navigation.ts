@@ -15,6 +15,8 @@ export type NavigationItem = {
 };
 
 type NavigationLabels = {
+  stageTimer: string;
+  eventTimer: string;
   presenterTimer: string;
   guides: string;
   formats: string;
@@ -28,6 +30,8 @@ type NavigationLabels = {
 
 const navigationLabels: Record<"en" | "zh-hans", NavigationLabels> = {
   en: {
+    stageTimer: "Stage timer",
+    eventTimer: "Event timer",
     presenterTimer: "Presenter timer",
     guides: "Guides",
     formats: "Formats",
@@ -39,6 +43,8 @@ const navigationLabels: Record<"en" | "zh-hans", NavigationLabels> = {
     legalTitle: "Trust",
   },
   "zh-hans": {
+    stageTimer: "舞台同步计时器",
+    eventTimer: "活动控场计时器",
     presenterTimer: "演讲者计时器",
     guides: "指南",
     formats: "格式",
@@ -135,6 +141,14 @@ export function buildFooterNavigation(
       {
         href: buildStreamToolPath("/stream-timer", locale),
         label: streamTool.h1,
+      },
+      {
+        href: buildLocalizedPath("/stage-timer", "en"),
+        label: labels.stageTimer,
+      },
+      {
+        href: buildLocalizedPath("/event-timer", "en"),
+        label: labels.eventTimer,
       },
       {
         href: buildSecondaryContentPath("/guides", locale),

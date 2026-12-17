@@ -198,9 +198,9 @@ export function AppDocument({
             src={PVUV_SCRIPT_SRC}
             data-site={PVUV_SITE_ID}
             data-api={PVUV_API_ORIGIN}
-            // The live page has its own layout, loads pvuv itself and cleans
-            // its address first (src/lib/live/live-analytics.ts).
-            data-exclude="/live,/live/*"
+            // The live and sync pages have their own layouts, load pvuv
+            // themselves and clean their addresses first.
+            data-exclude="/live,/live/*,/sync,/sync/*"
             data-downloads="off"
           />
         ) : null}

@@ -46,3 +46,8 @@ yarn-error.log*
 next-env.d.ts
 
 .pnpm-store
+
+# Cloudflare Worker (sync.timeoverlay.co)
+workers/sync/node_modules/
+workers/sync/.wrangler/
+workers/sync/.dev.vars*

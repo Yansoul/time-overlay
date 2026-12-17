@@ -11,6 +11,7 @@ import zhHansRootPageContent from "@/content/root/zh-hans";
 import enProPageContent from "@/content/pro-page/en";
 import zhHansProPageContent from "@/content/pro-page/zh-hans";
 import { getStreamToolPageCopy } from "@/content/stream-tools";
+import { STAGE_TOOL_SLUGS, stageToolPages } from "@/content/stage-tools/en";
 import {
   buildLocalizedPath,
   defaultLocale,
@@ -101,6 +102,12 @@ export function buildLlmsTxt(locale: EnabledLocale = defaultLocale): string {
       ? "## 多语言直播计时器"
       : "## Localized streaming timers",
     ...localizedStreamToolLines,
+    "",
+    locale === "zh-hans" ? "## 舞台同步控场计时器" : "## Live synced stage timers",
+    ...STAGE_TOOL_SLUGS.map((slug) => {
+      const stageTool = stageToolPages[slug];
+      return `- [${stageTool.h1}](${abs(stageTool.path)}): ${stageTool.description} (English)`;
+    }),
     "",
   ];
 

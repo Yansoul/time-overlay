@@ -68,6 +68,22 @@ describe("redactPvuvText", () => {
     [`Script error (live?v=1&license=${LICENSE}:3)`, "Script error (live)"],
     [`failed to load ${LIVE_URL} at start`, "failed to load https://timeoverlay.co/live at start"],
     [`token ${LICENSE} rejected`, "token redacted rejected"],
+    [
+      "https://timeoverlay.co/sync/control/k9M2xP7qR4sT8vW1yZ3aBc#MYSECRETCONTROLTOKEN123456789012345678",
+      "https://timeoverlay.co/sync/control/:room",
+    ],
+    [
+      "https://timeoverlay.co/sync/display/k9M2xP7qR4sT8vW1yZ3aBc?mode=transparent",
+      "https://timeoverlay.co/sync/display/:room",
+    ],
+    [
+      "https://sync.timeoverlay.co/api/rooms/k9M2xP7qR4sT8vW1yZ3aBc",
+      "https://sync.timeoverlay.co/api/rooms/:room",
+    ],
+    [
+      "Script error (k9M2xP7qR4sT8vW1yZ3aBc#MYSECRETTOKEN123456:12)",
+      "Script error (:room)",
+    ],
   ])("cleans %s", (input, expected) => {
     expect(redactPvuvText(input)).toBe(expected);
   });

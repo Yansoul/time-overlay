@@ -16,6 +16,7 @@ import {
   buildSitemapEntries,
   createPageMetadata,
   siteConfig,
+  STAGE_TOOL_PATHS,
   streamToolPublishedLocales,
 } from "@/lib/site";
 
@@ -113,9 +114,16 @@ describe("localized SEO helpers", () => {
     // homepage × 17 locales + 2 stream tool pages × published locales (Batch 1: EN + 6 Tier A)
     // + /pro sales page × 17 locales
     // + (5 supporting + 6 guides + 1 comparison) × 2 locales
-    // + 1 English-only product page (/presenter-timer) and its 4 topic pages.
+    // + 1 English-only product page (/presenter-timer) and its 4 topic pages
+    // + 4 English-only live synced stage timer pages.
     expect(entries.length).toBe(
-      17 + streamToolPublishedLocales.length * 2 + 17 + (5 + 6 + 1) * 2 + 1 + 4,
+      17 +
+        streamToolPublishedLocales.length * 2 +
+        17 +
+        (5 + 6 + 1) * 2 +
+        1 +
+        4 +
+        STAGE_TOOL_PATHS.length,
     );
 
     const homepageRoots = entries.filter((entry) => {
@@ -205,6 +213,7 @@ describe("localized SEO helpers", () => {
       rules: {
         userAgent: "*",
         allow: "/",
+        disallow: ["/sync/"],
       },
     });
   });

@@ -40,7 +40,7 @@ export function trackPvuvEvent(
   payload: AnalyticsEventPayload,
   location: Pick<Location, "hostname" | "pathname"> = window.location,
 ): void {
-  if (!isPvuvHost(location) || /^\/live(?:\/|$)/.test(location.pathname)) return;
+  if (!isPvuvHost(location) || /^\/(?:live|sync)(?:\/|$)/.test(location.pathname)) return;
   // Purchase comes from verified server state. The legacy export alias says
   // nothing beyond download_requested and would double-count that milestone.
   if (event === "pro_purchase_verified" || event === "export_completed") return;

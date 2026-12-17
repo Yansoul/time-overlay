@@ -13,11 +13,19 @@ function asHeaderMap(environment: string) {
 }
 
 describe("security response headers", () => {
-  it("protects every route with baseline browser security headers", async () => {
+  it("protects every route with baseline browser security headers and hardens /sync/*", async () => {
     const rules = await nextConfig.headers?.();
 
-    expect(rules).toHaveLength(1);
+    expect(rules).toHaveLength(2);
     expect(rules?.[0]?.source).toBe("/:path*");
+    expect(rules?.[1]?.source).toBe("/sync/:path*");
+    expect(rules?.[1]?.headers).toEqual(
+      expect.arrayContaining([
+        { key: "Referrer-Policy", value: "no-referrer" },
+        { key: "X-Robots-Tag", value: "noindex, nofollow" },
+        { key: "Cache-Control", value: "no-store" },
+      ]),
+    );
 
     const headers = asHeaderMap("development");
     expect(headers.get("Referrer-Policy")).toBe(

@@ -230,8 +230,8 @@ export const streamToolUiLabels: Record<EnabledLocale, StreamToolUiLabels> = {
     endMessage: "Text anzeigen",
     endLoop: "Neu starten",
     messagePlaceholder: "JETZT LIVE",
-    liveLinkLabel: "OBS Browser-Quellen-Link",
-    copyButton: "Link kopieren",
+    liveLinkLabel: "OBS Browserquellen-Link",
+    copyButton: "Live-Link kopieren",
     copiedButton: "Kopiert",
     copyFallback: "Link markieren und Strg+C (Cmd+C am Mac) drücken.",
     previewButton: "Live-Vorschau öffnen",
@@ -243,7 +243,7 @@ export const streamToolUiLabels: Record<EnabledLocale, StreamToolUiLabels> = {
     errorDuration: "Wähle eine Dauer zwischen 1 Sekunde und 99:59:59.",
     errorUntilPast: "Wähle einen Zeitpunkt in der Zukunft.",
     errorUntilTooFar: "Wähle einen Zeitpunkt innerhalb der nächsten 99 Stunden.",
-    dimensionsHint: "Stelle die OBS Browserquelle auf {w} x {h} ein.",
+    dimensionsHint: "OBS Browserquelle auf {w} x {h} einstellen.",
   },
   ja: {
     previewTitle: "ライブプレビュー",
@@ -696,7 +696,7 @@ export const homepageStreamEntryCopy: Record<
     heading: "Transparent Browser Source timers for OBS, Twitch & TikTok LIVE",
     obsLabel: "OBS Countdown Timer",
     obsSummary:
-      "Copy a transparent OBS Browser Source link with 3-step setup and zero video export.",
+      "Copy a transparent OBS timer Browser Source link with 3-step setup and zero video export.",
     streamLabel: "Stream Timer",
     streamSummary:
       "Live countdown overlay ready for OBS Studio, Twitch, YouTube Live, and TikTok LIVE.",
@@ -750,13 +750,13 @@ export const homepageStreamEntryCopy: Record<
   },
   de: {
     eyebrow: "Live-Stream-Timer",
-    heading: "Transparenter Countdown per Browserquelle für OBS, Twitch und TikTok LIVE",
-    obsLabel: "OBS Timer",
+    heading: "Transparenter OBS Timer und Stream Timer per Browserquelle",
+    obsLabel: "OBS Timer & OBS Countdown",
     obsSummary:
-      "Transparenten OBS Browser-Quellen-Link kopieren und sofort ohne Videoexport starten.",
-    streamLabel: "Timer für Stream",
+      "Transparenten OBS Browserquellen-Link in 3 Schritten kopieren und ohne Videoexport starten.",
+    streamLabel: "Stream Timer",
     streamSummary:
-      "Live-Countdown-Overlay für OBS Studio, Twitch, YouTube Live und TikTok LIVE.",
+      "Transparenter Timer für deinen Stream in 16:9 oder 9:16 für OBS Studio, Twitch, YouTube Live und TikTok LIVE.",
     openLabel: "Tool öffnen",
   },
   ja: {

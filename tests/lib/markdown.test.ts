@@ -67,4 +67,18 @@ describe("llms.txt", () => {
     expect(txt).toContain("https://timeoverlay.co/md/guides/add-countdown-to-obs");
     expect(txt).toContain("https://timeoverlay.co/md/home");
   });
+
+  it("lists all published localized stream tool URLs (including /de) and omits unpublished locales", () => {
+    expect(txt).toContain("https://timeoverlay.co/obs-countdown-timer");
+    expect(txt).toContain("https://timeoverlay.co/stream-timer");
+    expect(txt).toContain("https://timeoverlay.co/de/obs-countdown-timer");
+    expect(txt).toContain("https://timeoverlay.co/de/stream-timer");
+    expect(txt).toContain("https://timeoverlay.co/ru/obs-countdown-timer");
+    expect(txt).toContain("https://timeoverlay.co/ja/stream-timer");
+
+    for (const closedLocale of ["fr", "sv", "nl", "zh-hans", "fi", "cs", "hi", "ar", "th"]) {
+      expect(txt).not.toContain(`https://timeoverlay.co/${closedLocale}/obs-countdown-timer`);
+      expect(txt).not.toContain(`https://timeoverlay.co/${closedLocale}/stream-timer`);
+    }
+  });
 });

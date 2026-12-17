@@ -10,12 +10,12 @@ export const enStreamToolPages: {
     tier: "en",
     defaultTemplateId: "obs-starting-soon",
     title:
-      "OBS Countdown Timer | Transparent Overlay + Browser Source Link | Time Overlay",
+      "OBS Countdown Timer | Transparent OBS Timer | Time Overlay",
     description:
-      "Create a transparent OBS countdown timer in seconds. Pick a preset, copy the Browser Source URL, and drop a clean live timer into OBS Studio without chroma key.",
+      "Free transparent OBS countdown timer and live OBS timer via Browser Source. Pick a preset, copy the URL, and add a clean timer for OBS without chroma key.",
     h1: "OBS Countdown Timer",
     heroLead:
-      "Pick a duration, preview the transparent overlay, and copy a live Browser Source link for OBS Studio. No video export, no plugins, and no green screen needed.",
+      "Create a transparent OBS timer in seconds: pick a duration, preview your OBS countdown, and copy a live Browser Source link for OBS Studio. No video export, no plugins, and no green screen needed.",
     showVisualSetup: true,
     setupHeading: "Add your OBS countdown timer in 3 steps",
     setupSteps: [
@@ -61,9 +61,9 @@ export const enStreamToolPages: {
         ],
       },
       {
-        heading: "Keep your OBS countdown reliable on broadcast day",
+        heading: "Keep your OBS countdown timer reliable on broadcast day",
         paragraphs: [
-          "Check the OBS option 'Refresh browser when scene becomes active' when you want a fixed OBS countdown to restart automatically whenever you switch to your break scene. Leave it unchecked if you are counting down to a specific schedule time or want the timer to keep running in the background.",
+          "Check the OBS option 'Refresh browser when scene becomes active' when you want a fixed OBS countdown to restart automatically whenever you switch to your break scene. Leave it unchecked if your OBS timer is counting down to a specific schedule time or should keep running in the background.",
           "Need an offline transparent clip for Premiere Pro, DaVinci Resolve, or Final Cut Pro instead of a live URL? You can also open the full generator to export transparent PNG sequences or WebM alpha files.",
         ],
       },
@@ -73,7 +73,7 @@ export const enStreamToolPages: {
       {
         question: "Does this OBS countdown timer require a plugin or download?",
         answer:
-          "No. It runs inside OBS Studio's built-in Browser Source. Copy the link from this page, paste it into a Browser Source, and the transparent countdown starts immediately on Windows, macOS, and Linux.",
+          "No. This live OBS timer runs inside OBS Studio's built-in Browser Source. Copy the link from this page, paste it into a Browser Source, and the transparent OBS countdown starts immediately on Windows, macOS, and Linux.",
       },
       {
         question: "How do I restart the OBS timer when I switch scenes?",
@@ -81,9 +81,9 @@ export const enStreamToolPages: {
           "Open the Browser Source properties in OBS and enable 'Refresh browser when scene becomes active'. Each time you switch into that scene, the countdown reloads from your chosen duration.",
       },
       {
-        question: "Is the background really transparent in OBS Studio?",
+        question: "How do I add a transparent timer for OBS Studio without chroma key?",
         answer:
-          "Yes. Leave Background set to Transparent and the live link renders with an alpha channel directly in OBS. You do not need to add a Color Key or Chroma Key filter.",
+          "Leave Background set to Transparent and paste the copied URL into an OBS Browser Source. The timer for OBS renders with a true alpha channel directly in your scene, so no Color Key or Chroma Key filter is needed.",
       },
       {
         question: "Can I show a custom message like LIVE NOW when the OBS countdown finishes?",

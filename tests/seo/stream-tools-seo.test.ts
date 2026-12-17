@@ -36,8 +36,11 @@ import LocalizedStreamRoute, {
 } from "@/app/(localized)/[locale]/stream-timer/page";
 import { GuidePage } from "@/components/site/guide-page";
 import { RootPage } from "@/components/site/root-page";
+import { SiteHeader } from "@/components/site/site-header";
+import { StreamLiveTimerTool } from "@/components/site/stream-live-timer-tool";
 import { StreamToolPage } from "@/components/site/stream-tool-page";
 import { getGuidePageContent } from "@/content/guides";
+import { getProCtaCopy } from "@/content/pro-cta";
 import enRootPageContent from "@/content/root/en";
 import deRootPageContent from "@/content/root/de";
 import ruRootPageContent from "@/content/root/ru";
@@ -73,7 +76,7 @@ const EXPECTED_OBS_TABLE: Record<
 > = {
   en: {
     title:
-      "OBS Countdown Timer | Transparent OBS Timer Overlay | Time Overlay",
+      "OBS Countdown Timer | Transparent OBS Timer | Time Overlay",
     h1: "OBS Countdown Timer",
     tier: "en",
   },
@@ -709,5 +712,52 @@ describe("TM-4/TM-5 SEO expansion: /obs-countdown-timer and /stream-timer (17-lo
     }
 
     expect(violations).toEqual([]);
+  });
+
+  it("CLS regression lock: StreamLiveTimerTool SSR canvas emits explicit intrinsic width/height for landscape and vertical templates", () => {
+    const landscapeHtml = renderToStaticMarkup(
+      React.createElement(StreamLiveTimerTool, {
+        locale: "en",
+        pagePath: "/obs-countdown-timer",
+        defaultTemplateId: "obs-starting-soon",
+        labels: streamToolUiLabels.en,
+      }),
+    );
+    expect(landscapeHtml).toMatch(/<canvas[^>]*width="1920"[^>]*height="1080"/);
+
+    const verticalHtml = renderToStaticMarkup(
+      React.createElement(StreamLiveTimerTool, {
+        locale: "en",
+        pagePath: "/stream-timer",
+        defaultTemplateId: "vertical-stream",
+        labels: streamToolUiLabels.en,
+      }),
+    );
+    expect(verticalHtml).toMatch(/<canvas[^>]*width="1080"[^>]*height="1920"/);
+  });
+
+  it("CLS regression lock: SiteHeader reserves a content-sized h-8 aria-hidden slot without rendering a Pro <a> link in SSR unknown state", () => {
+    for (const locale of ["en", "de", "ru"] as const) {
+      const expectedLabel = getProCtaCopy(locale).headerUpgradeLabel;
+      const headerHtml = renderToStaticMarkup(
+        React.createElement(SiteHeader, {
+          locale,
+          navItems: [
+            { href: "/#tool", label: "Tool" },
+            { href: "/guides", label: "Guides" },
+          ],
+          shellLabel: "Public Shell",
+          siteName: "Time Overlay",
+        }),
+      );
+
+      expect(headerHtml).toContain("inline-grid h-8 shrink-0 items-center");
+      expect(headerHtml).toMatch(
+        new RegExp(
+          `<span aria-hidden="true"[^>]*class="[^"]*\\binvisible\\b[^"]*\\bh-8\\b[^"]*"[^>]*>${expectedLabel}</span>`,
+        ),
+      );
+      expect(headerHtml).not.toMatch(/<a[^>]*href="[^"]*\/pro"/);
+    }
   });
 });

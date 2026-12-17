@@ -756,7 +756,7 @@ export const homepageStreamEntryCopy: Record<
       "Transparenten OBS Browserquellen-Link in 3 Schritten kopieren und ohne Videoexport starten.",
     streamLabel: "Stream Timer",
     streamSummary:
-      "Transparenter Timer für Stream in 16:9 oder 9:16 für OBS Studio, Twitch, YouTube Live und TikTok LIVE.",
+      "Transparenter Timer für deinen Stream in 16:9 oder 9:16 für OBS Studio, Twitch, YouTube Live und TikTok LIVE.",
     openLabel: "Tool öffnen",
   },
   ja: {

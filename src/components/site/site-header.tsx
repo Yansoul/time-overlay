@@ -2,6 +2,7 @@ import Link from "next/link";
 
 import { BrandMark } from "@/components/site/brand-mark";
 import { ProHeaderLink } from "@/components/site/pro-header-link";
+import { getProCtaCopy } from "@/content/pro-cta";
 import {
   buildLocalizedPath,
   enabledLocales,
@@ -35,6 +36,7 @@ export function SiteHeader({
 }: SiteHeaderProps) {
   const localizedHomeHref = locale === "en" ? "/" : `/${locale}`;
   const currentLocaleLabel = localeLabels[locale];
+  const proCtaCopy = getProCtaCopy(locale);
 
   return (
     <header className="relative z-50 px-3 pt-3 sm:px-4 sm:pt-4">
@@ -84,7 +86,13 @@ export function SiteHeader({
                     </Link>
                   </div>
                 ))}
-                <span className="inline-flex h-8 w-[10.5rem] shrink-0 items-center justify-start sm:justify-end">
+                <span className="inline-grid h-8 shrink-0 items-center">
+                  <span
+                    aria-hidden="true"
+                    className="pointer-events-none invisible col-start-1 row-start-1 inline-flex h-8 select-none items-center whitespace-nowrap border border-transparent px-2 font-mono text-[10px] uppercase tracking-[0.2em]"
+                  >
+                    {proCtaCopy.headerUpgradeLabel}
+                  </span>
                   <ProHeaderLink locale={locale} />
                 </span>
               </nav>

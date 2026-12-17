@@ -10,7 +10,7 @@ export const enStreamToolPages: {
     tier: "en",
     defaultTemplateId: "obs-starting-soon",
     title:
-      "OBS Countdown Timer | Transparent OBS Timer Overlay | Time Overlay",
+      "OBS Countdown Timer | Transparent OBS Timer | Time Overlay",
     description:
       "Free transparent OBS countdown timer and live OBS timer via Browser Source. Pick a preset, copy the URL, and add a clean timer for OBS without chroma key.",
     h1: "OBS Countdown Timer",
@@ -68,7 +68,7 @@ export const enStreamToolPages: {
         ],
       },
     ],
-    faqHeading: "OBS Countdown Timer & OBS Timer FAQ",
+    faqHeading: "OBS Countdown Timer FAQ",
     faqItems: [
       {
         question: "Does this OBS countdown timer require a plugin or download?",

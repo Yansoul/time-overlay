@@ -637,7 +637,7 @@ export const tierAStreamToolPages: Record<
         "Kostenloser Stream Timer mit transparentem Hintergrund für OBS Studio, Twitch, YouTube Live und TikTok LIVE. Timer für Stream anpassen und Live-Link kopieren.",
       h1: "Stream Timer",
       heroLead:
-        "Erstelle einen transparenten Timer für Stream und Countdown für Stream in 16:9 oder vertikalem 9:16. Ideal für OBS Studio, Twitch, YouTube Live und TikTok LIVE Studio.",
+        "Erstelle einen transparenten Timer für deinen Stream oder Countdown für den Stream in 16:9 oder vertikalem 9:16. Ideal für OBS Studio, Twitch, YouTube Live und TikTok LIVE Studio.",
       showVisualSetup: false,
       setupHeading: "Stream Timer in 3 Schritten live schalten",
       setupSteps: [
@@ -655,17 +655,17 @@ export const tierAStreamToolPages: Record<
         },
         {
           title: "3. Transparent über jeder Stream-Szene nutzen",
-          body: "Dein Countdown für Stream liegt ohne Greenscreen sauber über Webcam, Gameplay oder Pausenbildschirm.",
+          body: "Dein Stream-Countdown liegt ohne Greenscreen sauber über Webcam, Gameplay oder Pausenbildschirm.",
           imageSrc: "/images/obs-step-3-transparent-live.svg",
           imageAlt: "Transparenter Stream Timer in einer Live-Szene",
         },
       ],
       bodyHeading:
-        "Ein transparenter Timer für Stream auf OBS, Twitch, YouTube und TikTok LIVE",
+        "Ein transparenter Timer für deinen Stream auf OBS, Twitch, YouTube und TikTok LIVE",
       bodyParagraphs: [
-        "Ein klarer Stream Timer hält Zuschauer bei Startbildschirmen, kurzen Pausen und Live-Challenges in deinem Kanal, weil sofort sichtbar ist, wann es weitergeht. Alle Einstellungen stecken direkt im Live-Link, sodass du den Countdown für Stream vor jeder Sendung in Sekunden anpassen kannst.",
+        "Ein klarer Stream-Timer hält Zuschauer bei Startbildschirmen, kurzen Pausen und Live-Challenges in deinem Kanal, weil sofort sichtbar ist, wann es weitergeht. Alle Einstellungen stecken direkt im Live-Link, sodass du den Countdown für den Stream vor jeder Sendung in Sekunden anpassen kannst.",
         "Ob Querformat 16:9 für OBS Studio, Twitch und YouTube Live oder Hochformat 9:16 für TikTok LIVE Studio: Mit einem Klick wechselst du zwischen 1920x1080, 1280x720 und 1080x1920, ohne Ziffern zu beschneiden oder unscharf zu skalieren.",
-        "Du kannst den Timer für Stream als klassischen Countdown, als feste Ziel-Uhrzeit für geplante Premieren oder als Stoppuhr ab 00:00 einsetzen. Und wenn du für Schnittprogramme wie Premiere Pro, DaVinci Resolve oder CapCut lieber eine Offline-Datei brauchst, wechselst du mit einem Klick in den kompletten PNG- und WebM-Generator.",
+        "Du kannst den Stream-Timer als klassischen Countdown, als feste Ziel-Uhrzeit für geplante Premieren oder als Stoppuhr ab 00:00 einsetzen. Und wenn du für Schnittprogramme wie Premiere Pro, DaVinci Resolve oder CapCut lieber eine Offline-Datei brauchst, wechselst du mit einem Klick in den kompletten PNG- und WebM-Generator.",
       ],
       faqHeading: "Häufige Fragen zum Stream Timer",
       faqItems: [
@@ -677,11 +677,11 @@ export const tierAStreamToolPages: Record<
         {
           question: "Wie erstelle ich einen vertikalen Countdown für TikTok LIVE?",
           answer:
-            "Wähle das Overlay-Design \"Vertical Stream\" oder stelle die Auflösung auf 1080x1920 (9:16), kopiere den Link und füge ihn in TikTok LIVE Studio mit Breite 1080 und Höhe 1920 als Browserquelle ein.",
+            "Wähle den Overlay-Stil \"Vertical Stream\" oder stelle die Auflösung auf 1080x1920 (9:16), kopiere den Link und füge ihn in TikTok LIVE Studio mit Breite 1080 und Höhe 1920 als Browserquelle ein.",
         },
         {
           question:
-            "Bleibt der Timer für Stream synchron, wenn ich bis zu einer Uhrzeit herunterzähle?",
+            "Bleibt der Timer für deinen Stream synchron, wenn ich bis zu einer Uhrzeit herunterzähle?",
           answer:
             "Ja. Im Modus \"Bis Uhrzeit\" speichert der Link den genauen Ziel-Zeitpunkt in deiner Zeitzone. Selbst wenn du die Quelle neu lädst, zeigt der Stream Timer sofort die exakte Restzeit.",
         },

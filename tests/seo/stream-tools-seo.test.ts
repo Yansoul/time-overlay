@@ -39,6 +39,7 @@ import { RootPage } from "@/components/site/root-page";
 import { StreamToolPage } from "@/components/site/stream-tool-page";
 import { getGuidePageContent } from "@/content/guides";
 import enRootPageContent from "@/content/root/en";
+import deRootPageContent from "@/content/root/de";
 import ruRootPageContent from "@/content/root/ru";
 import zhHansRootPageContent from "@/content/root/zh-hans";
 import { getRootPageContent } from "@/content/root";
@@ -72,7 +73,7 @@ const EXPECTED_OBS_TABLE: Record<
 > = {
   en: {
     title:
-      "OBS Countdown Timer | Transparent Overlay + Browser Source Link | Time Overlay",
+      "OBS Countdown Timer | Transparent OBS Timer Overlay | Time Overlay",
     h1: "OBS Countdown Timer",
     tier: "en",
   },
@@ -97,9 +98,9 @@ const EXPECTED_OBS_TABLE: Record<
     tier: "B",
   },
   de: {
-    title: "OBS Timer | transparenter Countdown für den Stream",
-    h1: "OBS Timer",
-    tier: "B",
+    title: "OBS Timer & OBS Countdown | Transparente Browserquelle",
+    h1: "OBS Timer & OBS Countdown",
+    tier: "A",
   },
   ja: {
     title: "OBS タイマー｜透過背景のカウントダウンをブラウザソースで",
@@ -189,9 +190,9 @@ const EXPECTED_STREAM_TABLE: Record<
     tier: "B",
   },
   de: {
-    title: "Timer für Stream | transparenter Countdown für OBS",
-    h1: "Timer für Stream",
-    tier: "B",
+    title: "Stream Timer | Transparenter Countdown für OBS & Twitch",
+    h1: "Stream Timer",
+    tier: "A",
   },
   ja: {
     title: "配信タイマー｜透過カウントダウンをOBS・TikTok LIVEに",
@@ -267,14 +268,15 @@ function collectStrings(value: unknown, pathPrefix = "root"): Array<[string, str
   return [];
 }
 
-describe("TM-4 SEO expansion: /obs-countdown-timer and /stream-timer (17-locale library, Batch 1 staged rollout)", () => {
-  it("matches exact Titles, H1s, tiers across all 34 locale configs and emits Batch 1 canonicals + bidirectional hreflang", async () => {
+describe("TM-4/TM-5 SEO expansion: /obs-countdown-timer and /stream-timer (17-locale library, 8 published locales)", () => {
+  it("matches exact Titles, H1s, tiers across all 34 locale configs and emits 8-locale canonicals + bidirectional hreflang", async () => {
     expect(enabledLocales).toHaveLength(17);
     expect(streamToolPublishedLocales).toEqual([
       "en",
       "ru",
       "es",
       "pt",
+      "de",
       "ja",
       "ko",
       "zh-hant",
@@ -355,22 +357,36 @@ describe("TM-4 SEO expansion: /obs-countdown-timer and /stream-timer (17-locale 
     }
   });
 
-  it("rejects /en/..., unknown locales, and unpublished Batch 2 locales on localized tool routes with notFound", async () => {
+  it("rejects /en/..., unknown locales, and all 9 unpublished locales on localized tool routes with notFound", async () => {
     await expect(
       LocalizedObsRoute({ params: Promise.resolve({ locale: "en" }) }),
     ).rejects.toThrow("notFound");
     await expect(
       LocalizedStreamRoute({ params: Promise.resolve({ locale: "xx" }) }),
     ).rejects.toThrow("notFound");
-    await expect(
-      LocalizedObsRoute({ params: Promise.resolve({ locale: "fi" }) }),
-    ).rejects.toThrow("notFound");
-    await expect(
-      LocalizedStreamRoute({ params: Promise.resolve({ locale: "hi" }) }),
-    ).rejects.toThrow("notFound");
+
+    const unpublishedLocales = [
+      "sv",
+      "zh-hans",
+      "nl",
+      "fr",
+      "fi",
+      "cs",
+      "hi",
+      "ar",
+      "th",
+    ] as const;
+    for (const locale of unpublishedLocales) {
+      await expect(
+        LocalizedObsRoute({ params: Promise.resolve({ locale }) }),
+      ).rejects.toThrow("notFound");
+      await expect(
+        LocalizedStreamRoute({ params: Promise.resolve({ locale }) }),
+      ).rejects.toThrow("notFound");
+    }
   });
 
-  it("lists all 14 Batch 1 stream tool URLs in sitemap with complete bidirectional hreflang alternates", () => {
+  it("lists all 16 published stream tool URLs in sitemap with complete bidirectional hreflang alternates", () => {
     const entries = buildSitemapEntries();
     const obsEntries = entries.filter((entry) =>
       /\/obs-countdown-timer$/.test(entry.url),
@@ -407,12 +423,18 @@ describe("TM-4 SEO expansion: /obs-countdown-timer and /stream-timer (17-locale 
     }
   });
 
-  it("regression lock: preserves English homepage Title/H1 and Russian homepage Title/H1 untouched", () => {
+  it("regression lock: preserves English, German, and Russian homepage Title/H1 untouched", () => {
     expect(enRootPageContent.metadata.title).toBe(
       "Countdown Timer Overlay Generator — Transparent Timer | Time Overlay",
     );
     expect(enRootPageContent.generatorHero.heading).toBe(
       "Build a transparent timer overlay, preview the countdown, then export it for your video edit.",
+    );
+    expect(deRootPageContent.metadata.title).toBe(
+      "Countdown-Overlay-Timer für Videos und Livestreams",
+    );
+    expect(deRootPageContent.generatorHero.heading).toBe(
+      "Lege die Dauer fest, prüfe den Frame in der Vorschau und exportiere dann dein Timer-Asset.",
     );
     expect(ruRootPageContent.metadata.title).toBe(
       "Генератор таймера-оверлея с обратным отсчётом для видео и стримов",
@@ -437,7 +459,7 @@ describe("TM-4 SEO expansion: /obs-countdown-timer and /stream-timer (17-locale 
       ruMarkup.indexOf('href="/ru/obs-countdown-timer"'),
     );
 
-    for (const locale of ["en", "es", "ja", "ar", "zh-hans"] as const) {
+    for (const locale of ["en", "de", "es", "ja", "ar", "zh-hans"] as const) {
       const content = await getRootPageContent(locale);
       const markup = renderToStaticMarkup(
         React.createElement(RootPage, { locale, content }),
@@ -449,6 +471,15 @@ describe("TM-4 SEO expansion: /obs-countdown-timer and /stream-timer (17-locale 
         `href="${buildStreamToolPath("/stream-timer", locale)}"`,
       );
     }
+
+    const deMarkup = renderToStaticMarkup(
+      React.createElement(RootPage, {
+        locale: "de",
+        content: deRootPageContent,
+      }),
+    );
+    expect(deMarkup).toContain('href="/de/obs-countdown-timer"');
+    expect(deMarkup).toContain('href="/de/stream-timer"');
   });
 
   it("repositions /guides/add-countdown-to-obs as a 3-step tutorial with top tool link and links /guides/transparent-overlay-for-twitch to /stream-timer", () => {
@@ -516,6 +547,8 @@ describe("TM-4 SEO expansion: /obs-countdown-timer and /stream-timer (17-locale 
       }),
     );
     expect(obsHtml).toContain(">OBS Countdown Timer</h1>");
+    expect(obsHtml).toContain("OBS timer");
+    expect(obsHtml).toContain("timer for OBS");
     expect(obsHtml).toContain('"@type":"SoftwareApplication"');
     expect(obsHtml).toContain('"@type":"HowTo"');
     expect(obsHtml).toContain('"@type":"FAQPage"');
@@ -525,6 +558,31 @@ describe("TM-4 SEO expansion: /obs-countdown-timer and /stream-timer (17-locale 
     expect(obsHtml).toContain("STEP 03 | TRANSPARENT LIVE OVERLAY IN OBS");
     expect(obsHtml).toContain('href="/stream-timer"');
     expect(obsHtml).toContain('href="/guides/add-countdown-to-obs"');
+
+    // German OBS & Stream pages render localized German SVG text, FAQ JSON-LD, and mutual links.
+    const deObsHtml = renderToStaticMarkup(
+      React.createElement(StreamToolPage, {
+        locale: "de",
+        page: getStreamToolPageCopy("de", "obs"),
+        chrome: deRootPageContent,
+      }),
+    );
+    expect(deObsHtml).toContain(">OBS Timer &amp; OBS Countdown</h1>");
+    expect(deObsHtml).toContain("SCHRITT 01 | LIVE-LINK KOPIEREN");
+    expect(deObsHtml).toContain('"@type":"FAQPage"');
+    expect(deObsHtml).toContain('href="/de/stream-timer"');
+    expect(deObsHtml).not.toContain("STEP 01 | TIME OVERLAY LIVE LINK");
+
+    const deStreamHtml = renderToStaticMarkup(
+      React.createElement(StreamToolPage, {
+        locale: "de",
+        page: getStreamToolPageCopy("de", "stream"),
+        chrome: deRootPageContent,
+      }),
+    );
+    expect(deStreamHtml).toContain(">Stream Timer</h1>");
+    expect(deStreamHtml).toContain('"@type":"FAQPage"');
+    expect(deStreamHtml).toContain('href="/de/obs-countdown-timer"');
 
     // Localized OBS pages render localized inline SVG text with zero English SVG leakage.
     const jaObsHtml = renderToStaticMarkup(

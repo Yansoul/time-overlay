@@ -1,99 +1,11 @@
 import type { StreamToolPageCopy } from "@/content/stream-tools/types";
 
-export type TierBLocale = "de" | "sv" | "zh-hans" | "nl" | "fr";
+export type TierBLocale = "sv" | "zh-hans" | "nl" | "fr";
 
 export const tierBStreamToolPages: Record<
   TierBLocale,
   { obs: StreamToolPageCopy; stream: StreamToolPageCopy }
 > = {
-  de: {
-    obs: {
-      kind: "obs",
-      path: "/obs-countdown-timer",
-      tier: "B",
-      defaultTemplateId: "obs-starting-soon",
-      title: "OBS Timer | transparenter Countdown für den Stream",
-      description:
-        "Erstelle in Sekunden einen transparenten OBS Timer als Browserquelle. Dauer wählen, Link kopieren und ohne Greenscreen direkt in OBS Studio einbinden.",
-      h1: "OBS Timer",
-      heroLead:
-        "Dauer wählen, transparente Vorschau prüfen und den Browser-Quellen-Link direkt in OBS Studio einfügen. Kein Videoexport und kein Chroma Key nötig.",
-      showVisualSetup: true,
-      setupHeading: "In 3 Schritten als OBS Browserquelle einbinden",
-      setupSteps: [
-        {
-          title: "1. Dauer wählen und Link kopieren",
-          body: "Wähle 2m, 5m, 10m, 15m oder eine eigene Zeit. Stil und transparenter Hintergrund bleiben direkt im Link gespeichert.",
-          imageSrc: "/images/obs-step-1-copy-link.svg",
-          imageAlt: "OBS Timer Vorschau und Link-Kopierleiste",
-        },
-        {
-          title: "2. Browserquelle in OBS Studio hinzufügen",
-          body: "Klicke unter Quellen auf +, wähle Browser, füge die URL ein und stelle Breite und Höhe auf deine Szene ein (z. B. 1920 x 1080).",
-          imageSrc: "/images/obs-step-2-browser-source.svg",
-          imageAlt: "OBS Browserquellen-Einstellungen mit URL und 1920x1080",
-        },
-        {
-          title: "3. Direkt transparent live gehen",
-          body: "Der Countdown liegt sauber ohne schwarzen Hintergrund über deiner Szene. Aktiviere das automatische Aktualisieren beim Szenenwechsel für frische Starts.",
-          imageSrc: "/images/obs-step-3-transparent-live.svg",
-          imageAlt: "Transparenter Countdown über einer OBS Stream-Szene",
-        },
-      ],
-      bodyHeading: "Transparenter Timer für OBS ohne Plugin",
-      bodyParagraphs: [
-        "Dieser OBS Timer läuft direkt als Browserquelle in OBS Studio und spart dir den Export einzelner Videodateien. Ob 5-Minuten-Startbildschirm, Pause oder Countdown bis zu einer festen Uhrzeit: Der Countdown für OBS rendert mit echtem transparentem Hintergrund, bleibt bei Stream-Bitraten scharf lesbar und startet auf Wunsch bei jedem Szenenwechsel automatisch neu.",
-      ],
-      relatedHeading: "Weitere Tools für deinen Stream",
-      otherToolLabel: "Timer für Stream (OBS, Twitch & TikTok LIVE)",
-      guideLabel: "OBS Browser-Quellen-Anleitung ansehen",
-      guideSlug: "add-countdown-to-obs",
-      homeLabel: "Kompletten PNG- und WebM-Generator öffnen",
-    },
-    stream: {
-      kind: "stream",
-      path: "/stream-timer",
-      tier: "B",
-      defaultTemplateId: "twitch-neon",
-      title: "Timer für Stream | transparenter Countdown für OBS",
-      description:
-        "Kostenloser Timer für Stream mit transparentem Hintergrund für OBS Studio, Twitch, YouTube Live und TikTok LIVE. Link kopieren und sofort live schalten.",
-      h1: "Timer für Stream",
-      heroLead:
-        "Transparentes Countdown-Overlay für OBS Studio, Twitch, YouTube Live und TikTok LIVE. Wähle 16:9 oder 9:16 und kopiere deinen Live-Link.",
-      showVisualSetup: false,
-      setupHeading: "In 3 Schritten im Stream einrichten",
-      setupSteps: [
-        {
-          title: "1. Format und Zeit wählen",
-          body: "Nutze 1920x1080 für Twitch und YouTube oder Vertical Stream (1080x1920) für TikTok LIVE.",
-          imageSrc: "/images/obs-step-1-copy-link.svg",
-          imageAlt: "Stream-Timer konfigurieren und Link kopieren",
-        },
-        {
-          title: "2. Link als Browserquelle einfügen",
-          body: "Füge die kopierte URL in OBS, Streamlabs oder TikTok LIVE Studio als Browserquelle hinzu.",
-          imageSrc: "/images/obs-step-2-browser-source.svg",
-          imageAlt: "Browserquelle mit Live-Timer-Link einrichten",
-        },
-        {
-          title: "3. Transparent über jeder Szene nutzen",
-          body: "Der Timer liegt ohne Greenscreen sauber über Webcam, Gameplay oder Pausenbildschirm.",
-          imageSrc: "/images/obs-step-3-transparent-live.svg",
-          imageAlt: "Transparenter Stream-Timer in einer Live-Szene",
-        },
-      ],
-      bodyHeading: "Flexibler Countdown für Stream-Szenen",
-      bodyParagraphs: [
-        "Mit diesem Timer für Stream erstellst du im Handumdrehen einen klaren Countdown für Stream-Starts, Pausen oder Challenges auf Twitch, YouTube und TikTok LIVE. Alle Einstellungen sitzen im Browser-Quellen-Link, sodass dein Stream-Timer ohne Anmeldung, ohne Chroma Key und im passenden 16:9- oder 9:16-Format sofort einsatzbereit ist.",
-      ],
-      relatedHeading: "Weitere Tools und Anleitungen",
-      otherToolLabel: "OBS Timer (3-Schritte-Setup für OBS)",
-      guideLabel: "Twitch-Overlay-Guide lesen",
-      guideSlug: "transparent-overlay-for-twitch",
-      homeLabel: "Kompletten PNG- und WebM-Generator öffnen",
-    },
-  },
   sv: {
     obs: {
       kind: "obs",

@@ -23,7 +23,7 @@ export const streamToolPagesByLocale: Record<
   pt: tierAStreamToolPages.pt,
   ru: tierAStreamToolPages.ru,
   fr: tierBStreamToolPages.fr,
-  de: tierBStreamToolPages.de,
+  de: tierAStreamToolPages.de,
   ko: tierAStreamToolPages.ko,
   ja: tierAStreamToolPages.ja,
   fi: tierCStreamToolPages.fi,

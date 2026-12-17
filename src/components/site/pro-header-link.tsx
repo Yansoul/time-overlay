@@ -38,7 +38,7 @@ export function ProHeaderLink({ locale }: ProHeaderLinkProps) {
 
   if (status === "pro") {
     return (
-      <span className="inline-flex items-center border border-primary/60 bg-primary/10 px-2 py-0.5 font-mono text-[10px] uppercase tracking-[0.2em] text-primary">
+      <span className="inline-flex h-8 items-center whitespace-nowrap border border-primary/60 bg-primary/10 px-2 font-mono text-[10px] uppercase tracking-[0.2em] text-primary">
         {copy.proBadgeLabel}
       </span>
     );
@@ -53,7 +53,7 @@ export function ProHeaderLink({ locale }: ProHeaderLinkProps) {
           source: getProUpsellSource() ?? "header",
         })
       }
-      className="inline-flex min-h-8 items-center border border-primary/60 bg-primary/10 px-2 py-0.5 font-mono text-[10px] uppercase tracking-[0.2em] text-primary transition-colors hover:bg-primary/20"
+      className="inline-flex h-8 items-center whitespace-nowrap border border-primary/60 bg-primary/10 px-2 font-mono text-[10px] uppercase tracking-[0.2em] text-primary transition-colors hover:bg-primary/20"
     >
       {copy.headerUpgradeLabel}
     </Link>

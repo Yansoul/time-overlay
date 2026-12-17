@@ -84,7 +84,9 @@ export function SiteHeader({
                     </Link>
                   </div>
                 ))}
-                <ProHeaderLink locale={locale} />
+                <span className="inline-flex h-8 w-[10.5rem] shrink-0 items-center justify-start sm:justify-end">
+                  <ProHeaderLink locale={locale} />
+                </span>
               </nav>
             </div>
           </div>

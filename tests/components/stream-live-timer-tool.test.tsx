@@ -157,6 +157,51 @@ describe("StreamLiveTimerTool", () => {
     });
   });
 
+  it("attributes live_link_copied accurately on /de/obs-countdown-timer and /de/stream-timer", async () => {
+    for (const { pagePath, defaultTemplateId } of [
+      {
+        pagePath: "/de/obs-countdown-timer",
+        defaultTemplateId: "obs-starting-soon" as const,
+      },
+      {
+        pagePath: "/de/stream-timer",
+        defaultTemplateId: "twitch-neon" as const,
+      },
+    ]) {
+      vi.mocked(window.pvuv!).mockClear();
+      window.history.replaceState({}, "", pagePath);
+      await act(async () => {
+        root.render(
+          <StreamLiveTimerTool
+            key={pagePath}
+            locale="de"
+            pagePath={pagePath}
+            defaultTemplateId={defaultTemplateId}
+            labels={getStreamToolUiLabels("de")}
+          />,
+        );
+      });
+
+      await act(async () => {
+        copyButton().click();
+      });
+
+      const pvuvCalls = vi
+        .mocked(window.pvuv!)
+        .mock.calls.filter(
+          ([kind, event]) => kind === "event" && event === "live_link_copied",
+        );
+      expect(pvuvCalls).toHaveLength(1);
+      expect(pvuvCalls[0][2]).toMatchObject({
+        mode: "countdown",
+        durationSeconds: 300,
+        templateId: defaultTemplateId,
+        sourcePath: pagePath,
+        linkId: expect.stringMatching(/^[0-9a-f]{32}$/),
+      });
+    }
+  });
+
   it("isolates canvas dimensions in LTR <bdi> for Arabic RTL and keeps template selector 2-column", async () => {
     window.history.replaceState({}, "", "/ar/obs-countdown-timer");
     await act(async () => {

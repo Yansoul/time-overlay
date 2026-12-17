@@ -17,7 +17,12 @@ import {
   defaultLocale,
   type EnabledLocale,
 } from "@/lib/i18n";
-import { COMPARE_SLUGS, GUIDE_SLUGS, siteConfig } from "@/lib/site";
+import {
+  COMPARE_SLUGS,
+  GUIDE_SLUGS,
+  siteConfig,
+  streamToolPublishedLocales,
+} from "@/lib/site";
 import { buildStreamToolPath } from "@/lib/site-navigation";
 
 const llmsRootContent = {
@@ -59,6 +64,16 @@ export function buildLlmsTxt(locale: EnabledLocale = defaultLocale): string {
   const guideContent = getGuideLocaleContent(locale);
   const obsTool = getStreamToolPageCopy(locale, "obs");
   const streamTool = getStreamToolPageCopy(locale, "stream");
+  const localizedStreamToolLines = streamToolPublishedLocales
+    .filter((publishedLocale) => publishedLocale !== defaultLocale)
+    .flatMap((publishedLocale) => {
+      const locObs = getStreamToolPageCopy(publishedLocale, "obs");
+      const locStream = getStreamToolPageCopy(publishedLocale, "stream");
+      return [
+        `- [${locObs.h1} (${publishedLocale})](${abs(buildLocalizedPath("/obs-countdown-timer", publishedLocale))}): ${locObs.description}`,
+        `- [${locStream.h1} (${publishedLocale})](${abs(buildLocalizedPath("/stream-timer", publishedLocale))}): ${locStream.description}`,
+      ];
+    });
 
   const lines: string[] = [
     `# ${siteConfig.name}`,
@@ -82,6 +97,11 @@ export function buildLlmsTxt(locale: EnabledLocale = defaultLocale): string {
       const guide = guideContent.guides[slug];
       return `- [${guide.title}](${abs(localized(`/guides/${slug}`))}): ${guide.description} Markdown: ${abs(localizedMarkdown(`/guides/${slug}`))}`;
     }),
+    "",
+    locale === "zh-hans"
+      ? "## 多语言直播计时器"
+      : "## Localized streaming timers",
+    ...localizedStreamToolLines,
     "",
     locale === "zh-hans" ? "## 舞台同步控场计时器" : "## Live synced stage timers",
     ...STAGE_TOOL_SLUGS.map((slug) => {

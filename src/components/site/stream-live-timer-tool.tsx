@@ -649,6 +649,8 @@ export function StreamLiveTimerTool({
               <div className="relative max-w-full" style={previewFrameStyle}>
                 <canvas
                   ref={canvasRef}
+                  width={effectiveSettings.canvas.width}
+                  height={effectiveSettings.canvas.height}
                   dir="ltr"
                   onClick={() => setIsPlaying((playing) => !playing)}
                   role="button"

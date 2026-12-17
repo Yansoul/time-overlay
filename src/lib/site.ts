@@ -245,16 +245,17 @@ export const STREAM_TOOL_PATHS = [
   "/stream-timer",
 ] as const;
 
-export const STREAM_TOOLS_REVIEWED_AT = "2026-12-14";
+export const STREAM_TOOLS_REVIEWED_AT = "2026-12-17";
 
-// Staged SEO rollout (Batch 1: English + 6 Tier A locales with native streamer
-// copy). Remaining 10 Tier B/C locales stay prepared in src/content/stream-tools
-// for Batch 2 once GSC confirms healthy Batch 1 indexing.
+// Staged SEO rollout: Batch 1 (English + 6 Tier A locales) plus early DE
+// promotion (8 published locales = 16 tool pages). Remaining 9 locales stay
+// prepared in src/content/stream-tools and return 404 until the 2027-01-04 review.
 export const streamToolPublishedLocales = [
   "en",
   "ru",
   "es",
   "pt",
+  "de",
   "ja",
   "ko",
   "zh-hant",

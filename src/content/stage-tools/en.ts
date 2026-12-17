@@ -32,9 +32,9 @@ export const stageToolUiCopy = {
   shareSubtitle:
     "Open the Display link on your stage monitor or OBS, then control it live from your phone.",
   displayLinkLabel: "Display Link (Fullscreen Stage Monitor)",
-  obsLinkLabel: "OBS Transparent (1920x1080 Browser Source)",
+  obsLinkLabel: "OBS transparent (1920x1080)",
   controlLinkLabel: "Control Link (Private Remote Access)",
-  controlMaskHint: "Hidden from screen recording. Copy or open directly below.",
+  controlMaskHint: "Hidden from screen recording. Use Copy or Remote above.",
   copyButton: "Copy",
   copiedButton: "Copied",
   openDisplayButton: "Open Display",

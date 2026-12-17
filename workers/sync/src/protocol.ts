@@ -139,7 +139,7 @@ export function computeRemainingMs(
     state.status === "running"
       ? state.remainingMsAtAnchor - Math.max(0, nowServerMs - state.anchorServerMs)
       : state.remainingMsAtAnchor;
-  return state.overtimeEnabled ? raw : Math.max(0, raw);
+  return state.overtimeEnabled ? Math.max(-MAX_OVERTIME_MS, raw) : Math.max(0, raw);
 }
 
 export function clampRemainingMs(

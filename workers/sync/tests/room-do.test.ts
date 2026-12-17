@@ -13,6 +13,7 @@ import { SyncRoomDO } from "../src/room-do";
 class FakeWebSocket {
   sent: string[] = [];
   closed: { code?: number; reason?: string } | null = null;
+  readyState = 1; // WebSocket.OPEN
   private attachment: unknown = null;
   acceptCalled = false;
 
@@ -21,13 +22,18 @@ class FakeWebSocket {
   }
 
   send(data: string): void {
-    if (this.closed) {
+    if (this.closed || this.readyState !== 1) {
       throw new Error("closed");
     }
     this.sent.push(data);
   }
 
   close(code?: number, reason?: string): void {
+    // Mirror real workerd: reserved close codes like 1005/1006 throw.
+    if (code !== undefined && code !== 1000 && (code < 3000 || code > 4999)) {
+      throw new RangeError(`Invalid close code ${code}`);
+    }
+    this.readyState = 3;
     this.closed = { code, reason };
   }
 
@@ -364,10 +370,15 @@ describe("SyncRoomDO", () => {
     const overflowDisplay = await connectWs("display");
     expect(overflowDisplay.status).toBe(429);
 
-    // Controllers still have reserved slots (7 more up to 8 total)
+    // Controllers still have reserved slots (7 more authenticated up to 8 total)
     for (let i = 1; i < MAX_CONTROLLER_SOCKETS; i += 1) {
       const res = await connectWs("controller");
       expect(res.status).toBe(101);
+      const ctrlWs = fake.getAcceptedSockets().at(-1)!.ws;
+      await room.webSocketMessage(
+        ctrlWs as unknown as WebSocket,
+        JSON.stringify({ type: "auth", token }),
+      );
     }
     const overflowCtrl = await connectWs("controller");
     expect(overflowCtrl.status).toBe(429);
@@ -381,6 +392,138 @@ describe("SyncRoomDO", () => {
     // Closing a display updates controller presence to 31
     await room.webSocketClose(firstDisplay as unknown as WebSocket, 1000, "done");
     expect(ctrlServer.sent.at(-1)).toContain('"displays":31');
+  });
+
+  it("[P0-1] prevents TOCTOU lost updates under concurrent Promise.all commands (+1m/+1m and start/set_message)", async () => {
+    const clock = { now: 2_000_000 };
+    const { room, token } = await initRoom(clock, { durationSeconds: 60 });
+
+    const cmd = (payload: Record<string, unknown>) =>
+      room.fetch(
+        new Request("https://sync-do.internal/internal/command", {
+          method: "POST",
+          headers: { Authorization: `Bearer ${token}` },
+          body: JSON.stringify(payload),
+        }),
+      );
+
+    // Concurrent +1m and +1m must accumulate to +120s (180s total) across two revisions
+    const [r1, r2] = await Promise.all([
+      cmd({ type: "adjust_time", deltaSeconds: 60 }),
+      cmd({ type: "adjust_time", deltaSeconds: 60 }),
+    ]);
+    expect(r1.status).toBe(200);
+    expect(r2.status).toBe(200);
+    const snapAfterAdjust = (await (
+      await room.fetch(new Request("https://sync-do.internal/internal/snapshot"))
+    ).json()) as { state: RoomSnapshot };
+    expect(snapAfterAdjust.state.remainingMsAtAnchor).toBe(180_000);
+    expect(snapAfterAdjust.state.revision).toBe(3);
+
+    // Concurrent start + set_message must keep status="running" AND preserve message
+    const [r3, r4] = await Promise.all([
+      cmd({ type: "start" }),
+      cmd({ type: "set_message", text: "Speak louder" }),
+    ]);
+    expect(r3.status).toBe(200);
+    expect(r4.status).toBe(200);
+    const snapAfterStartMsg = (await (
+      await room.fetch(new Request("https://sync-do.internal/internal/snapshot"))
+    ).json()) as { state: RoomSnapshot };
+    expect(snapAfterStartMsg.state.status).toBe("running");
+    expect(snapAfterStartMsg.state.message).toBe("Speak louder");
+    expect(snapAfterStartMsg.state.revision).toBe(5);
+  });
+
+  it("[P1-2] evicts unauthenticated controller sockets when full so a legitimate controller can connect and auth", async () => {
+    const clock = { now: 3_000_000 };
+    const { fake, room, token } = await initRoom(clock);
+
+    // Fill all 8 controller slots with unauthenticated sockets
+    for (let i = 0; i < MAX_CONTROLLER_SOCKETS; i += 1) {
+      clock.now += 1000;
+      const res = await room.fetch(
+        new Request("https://sync-do.internal/internal/ws?role=controller", {
+          headers: { Upgrade: "websocket" },
+        }),
+      );
+      expect(res.status).toBe(101);
+    }
+
+    // 9th legitimate controller evicts oldest unauthed socket and authenticates cleanly
+    clock.now += 15_000;
+    const ninth = await room.fetch(
+      new Request("https://sync-do.internal/internal/ws?role=controller", {
+        headers: { Upgrade: "websocket" },
+      }),
+    );
+    expect(ninth.status).toBe(101);
+    expect(fake.getAcceptedSockets()[0].ws.closed).toEqual({
+      code: 4001,
+      reason: "auth_timeout",
+    });
+
+    const ninthServer = fake.getAcceptedSockets().at(-1)!.ws;
+    await room.webSocketMessage(
+      ninthServer as unknown as WebSocket,
+      JSON.stringify({ type: "auth", token }),
+    );
+    expect(ninthServer.sent.some((m) => m.includes('"type":"auth_ok"'))).toBe(true);
+  });
+
+  it("[P1-3] handles reserved close code 1006 and CLOSING readyState accurately when computing presence", async () => {
+    const clock = { now: 4_000_000 };
+    const { fake, room, token } = await initRoom(clock);
+
+    await room.fetch(
+      new Request("https://sync-do.internal/internal/ws?role=controller", {
+        headers: { Upgrade: "websocket" },
+      }),
+    );
+    const ctrlWs = fake.getAcceptedSockets()[0].ws;
+    await room.webSocketMessage(
+      ctrlWs as unknown as WebSocket,
+      JSON.stringify({ type: "auth", token }),
+    );
+
+    await room.fetch(
+      new Request("https://sync-do.internal/internal/ws?role=display", {
+        headers: { Upgrade: "websocket" },
+      }),
+    );
+    const displayWs = fake.getAcceptedSockets()[1].ws;
+    expect(ctrlWs.sent.at(-1)).toContain('"displays":1');
+
+    // Simulate abnormal network drop: readyState=CLOSING (2) + reserved close code 1006
+    displayWs.readyState = 2;
+    await room.webSocketClose(displayWs as unknown as WebSocket, 1006, "abnormal");
+    expect(displayWs.closed).toEqual({ code: 1000, reason: "closed" });
+    expect(ctrlWs.sent.at(-1)).toContain('"displays":0');
+  });
+
+  it("[P2-3] re-anchors at 00:00 when enabling overtime after running past zero with overtime disabled", async () => {
+    const clock = { now: 6_000_000 };
+    const { room, token } = await initRoom(clock, {
+      durationSeconds: 30,
+      overtimeEnabled: false,
+    });
+    const cmd = (payload: Record<string, unknown>) =>
+      room.fetch(
+        new Request("https://sync-do.internal/internal/command", {
+          method: "POST",
+          headers: { Authorization: `Bearer ${token}` },
+          body: JSON.stringify(payload),
+        }),
+      );
+
+    await cmd({ type: "start" });
+    // Advance 5 minutes past zero while overtimeEnabled is false
+    clock.now += 330_000;
+    const res = await cmd({ type: "update_settings", overtimeEnabled: true });
+    const body = (await res.json()) as { state: RoomSnapshot };
+    expect(body.state.overtimeEnabled).toBe(true);
+    expect(body.state.remainingMsAtAnchor).toBe(0);
+    expect(body.state.anchorServerMs).toBe(clock.now);
   });
 
   it("enforces 7-day sliding TTL + 30-day absolute cap and deletes storage on alarm()", async () => {

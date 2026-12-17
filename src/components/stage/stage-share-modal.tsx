@@ -112,15 +112,17 @@ export function StageShareModal({
         }
       }}
     >
-      <div className="cyber-panel cyber-chamfer relative w-full max-w-2xl border border-primary/50 p-5 sm:p-6">
+      <div className="cyber-panel cyber-chamfer relative flex max-h-[90dvh] w-full max-w-3xl flex-col border border-primary/50">
         <button
           type="button"
           onClick={onClose}
           aria-label={stageToolUiCopy.closeModalLabel}
-          className="absolute top-3.5 right-3.5 flex size-8 items-center justify-center text-muted-foreground transition-colors hover:text-foreground"
+          className="absolute top-3.5 right-3.5 z-10 flex size-8 items-center justify-center text-muted-foreground transition-colors hover:text-foreground"
         >
           <X className="size-4" />
         </button>
+
+        <div className="min-h-0 overflow-y-auto p-5 sm:p-6">
 
         <div className="pr-8">
           <p className="font-mono text-[10px] uppercase tracking-[0.28em] text-primary">
@@ -134,7 +136,7 @@ export function StageShareModal({
           </p>
         </div>
 
-        <div className="mt-4 grid gap-4 md:grid-cols-[minmax(0,1fr)_196px] md:items-start">
+        <div className="mt-4 grid gap-4 md:grid-cols-[minmax(0,1fr)_204px] md:items-start">
           {/* Left column: Display, OBS Transparent, and Masked Control Links */}
           <div className="flex min-w-0 flex-col gap-3">
             {/* 1. Display Link */}
@@ -149,6 +151,7 @@ export function StageShareModal({
                 <input
                   readOnly
                   dir="ltr"
+                  data-clarity-mask="true"
                   aria-label={stageToolUiCopy.displayLinkLabel}
                   value={displayUrl}
                   onFocus={(e) => e.currentTarget.select()}
@@ -286,6 +289,7 @@ export function StageShareModal({
         <p className="mt-3 border-t border-border/60 pt-2.5 text-xs text-muted-foreground">
           {stageToolUiCopy.saveLinksNotice}
         </p>
+        </div>
       </div>
     </div>
   );

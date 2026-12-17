@@ -125,4 +125,32 @@ describe("Worker HTTP entry", () => {
     expect(res.status).toBe(404);
     expect(idFromName).not.toHaveBeenCalled();
   });
+
+  it("[P1-1] cancels chunked ReadableStream without Content-Length once exceeding 4096 bytes and returns 413", async () => {
+    const { env, stubFetch } = createMockEnv();
+    let chunksPulled = 0;
+    const hugeStream = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        chunksPulled += 1;
+        controller.enqueue(new Uint8Array(2048).fill(65));
+        if (chunksPulled >= 100) {
+          controller.close();
+        }
+      },
+    });
+
+    const req = new Request(
+      "https://sync.timeoverlay.co/api/rooms/AAAAAAAAAAAAAAAAAAAAAA/command",
+      {
+        method: "POST",
+        headers: { Origin: "https://timeoverlay.co" },
+        body: hugeStream,
+        duplex: "half",
+      } as RequestInit,
+    );
+    const res = await handleWorkerRequest(req, env);
+    expect(res.status).toBe(413);
+    expect(chunksPulled).toBeLessThan(10);
+    expect(stubFetch).not.toHaveBeenCalled();
+  });
 });

@@ -17,6 +17,7 @@ import {
 
 import { StageShareModal } from "@/components/stage/stage-share-modal";
 import { Button } from "@/components/ui/button";
+import { stageToolPages } from "@/content/stage-tools/en";
 import { detectClientEnvironment } from "@/lib/analytics/environment";
 import { siteConfig } from "@/lib/site";
 import {
@@ -25,10 +26,13 @@ import {
   SyncApiError,
 } from "@/lib/sync/api";
 import {
+  computeDisplayRenderKey,
   computeProgressRatio,
   computeRemainingMs,
   formatStageCountdown,
+  formatWarningAlertLabel,
   getStageTimerPhase,
+  selectNewerRoomState,
   SyncClock,
 } from "@/lib/sync/clock";
 import { computeSyncRoomRef } from "@/lib/sync/room-ref";
@@ -50,7 +54,12 @@ type SyncControllerScreenProps = {
   roomId: string;
 };
 
-const QUICK_CUES = ["2 min left", "Wrap up now", "Q&A next"] as const;
+const QUICK_CUES_BY_THEME: Record<StageThemeId, readonly string[]> = {
+  "stage-dark": stageToolPages["stage-timer"].preset.quickCues,
+  "broadcast-slate": stageToolPages["event-timer"].preset.quickCues,
+  "clean-minimal": stageToolPages["presentation-timer"].preset.quickCues,
+  "stage-green": stageToolPages["speaker-timer"].preset.quickCues,
+};
 
 const WARNING_OPTIONS = [
   { label: "Off", seconds: 0 },
@@ -86,9 +95,34 @@ export function SyncControllerScreen({ roomId }: SyncControllerScreenProps) {
 
   const clockRef = useRef<SyncClock | null>(null);
   const snapshotRef = useRef<RoomSnapshot | null>(null);
+  const lastRenderKeyRef = useRef<string | null>(null);
   const roomRefPromiseRef = useRef<Promise<string | null> | null>(null);
   const openedTrackedRef = useRef(false);
   const resetConfirmTimerRef = useRef<number | null>(null);
+
+  const applyRoomState = useCallback((incoming: RoomSnapshot, serverNowMs: number): boolean => {
+    const resolved = selectNewerRoomState(snapshotRef.current, incoming);
+    if (resolved !== incoming) {
+      return false;
+    }
+    snapshotRef.current = resolved;
+    setSnapshot(resolved);
+    const nextRemaining = computeRemainingMs(
+      resolved,
+      clockRef.current?.nowServerMs() ?? serverNowMs,
+    );
+    lastRenderKeyRef.current = computeDisplayRenderKey(
+      nextRemaining,
+      resolved.durationMs,
+      resolved.warningSeconds,
+      resolved.overtimeEnabled,
+    );
+    setRemainingMs(nextRemaining);
+    setDurationMinutesDraft(
+      String(Math.max(1, Math.round(resolved.durationMs / 60_000))),
+    );
+    return true;
+  }, []);
 
   useEffect(() => {
     startSyncAnalytics();
@@ -110,12 +144,13 @@ export function SyncControllerScreen({ roomId }: SyncControllerScreenProps) {
       role: "controller",
       controlToken,
       callbacks: {
-        onSnapshot: (state, serverNowMs, reqStart, resEnd) => {
-          clock.observe(serverNowMs, reqStart, resEnd);
-          snapshotRef.current = state;
-          setSnapshot(state);
-          setRemainingMs(computeRemainingMs(state, clock.nowServerMs()));
-          setDurationMinutesDraft(String(Math.max(1, Math.round(state.durationMs / 60_000))));
+        onSnapshot: (state, serverNowMs, rtt) => {
+          if (rtt) {
+            clock.observe(serverNowMs, rtt.requestStartPerfMs, rtt.responsePerfMs);
+          } else {
+            clock.seedIfUnanchored(serverNowMs);
+          }
+          applyRoomState(state, serverNowMs);
 
           if (!openedTrackedRef.current) {
             openedTrackedRef.current = true;
@@ -151,16 +186,27 @@ export function SyncControllerScreen({ roomId }: SyncControllerScreenProps) {
     return () => {
       client.stop();
     };
-  }, [controlToken, roomId, tokenReady]);
+  }, [applyRoomState, controlToken, roomId, tokenReady]);
 
-  // Smooth local countdown mirror
+  // Smooth local countdown mirror; only triggers React state update on visible
+  // digits, phase, or 0.1% progress bar change to conserve mobile battery.
   useEffect(() => {
     let rafId = 0;
     const loop = () => {
       const state = snapshotRef.current;
       const clock = clockRef.current;
       if (state && clock) {
-        setRemainingMs(computeRemainingMs(state, clock.nowServerMs()));
+        const nextRemaining = computeRemainingMs(state, clock.nowServerMs());
+        const nextKey = computeDisplayRenderKey(
+          nextRemaining,
+          state.durationMs,
+          state.warningSeconds,
+          state.overtimeEnabled,
+        );
+        if (nextKey !== lastRenderKeyRef.current) {
+          lastRenderKeyRef.current = nextKey;
+          setRemainingMs(nextRemaining);
+        }
       }
       rafId = window.requestAnimationFrame(loop);
     };
@@ -208,15 +254,8 @@ export function SyncControllerScreen({ roomId }: SyncControllerScreenProps) {
           requestStartPerfMs,
           responsePerfMs,
         );
-        snapshotRef.current = data.state;
-        setSnapshot(data.state);
+        applyRoomState(data.state, data.serverNowMs);
         setPresence(data.presence);
-        setRemainingMs(
-          computeRemainingMs(
-            data.state,
-            clockRef.current?.nowServerMs() ?? data.serverNowMs,
-          ),
-        );
 
         if (!data.deduped) {
           const roomRef = await (roomRefPromiseRef.current ??
@@ -240,7 +279,7 @@ export function SyncControllerScreen({ roomId }: SyncControllerScreenProps) {
         setBusyAction(null);
       }
     },
-    [controlToken, roomId],
+    [applyRoomState, controlToken, roomId],
   );
 
   const handleResetTap = () => {
@@ -434,11 +473,7 @@ export function SyncControllerScreen({ roomId }: SyncControllerScreenProps) {
         <section className="cyber-panel border border-border/80 bg-black px-4 py-4 text-center">
           <div className="flex items-center justify-between font-mono text-[10px] uppercase tracking-[0.22em] text-muted-foreground">
             <span>{snapshot.status}</span>
-            <span>
-              {snapshot.warningSeconds > 0
-                ? `Alert ${Math.round(snapshot.warningSeconds / 60)}m`
-                : "Alert Off"}
-            </span>
+            <span>{formatWarningAlertLabel(snapshot.warningSeconds)}</span>
           </div>
 
           <div
@@ -580,7 +615,7 @@ export function SyncControllerScreen({ roomId }: SyncControllerScreenProps) {
           </div>
 
           <div className="mt-2 flex flex-wrap gap-1.5">
-            {QUICK_CUES.map((cue) => (
+            {(QUICK_CUES_BY_THEME[snapshot.theme] ?? QUICK_CUES_BY_THEME["stage-dark"]).map((cue) => (
               <button
                 key={cue}
                 type="button"
@@ -598,7 +633,7 @@ export function SyncControllerScreen({ roomId }: SyncControllerScreenProps) {
               maxLength={120}
               value={cueInput}
               onChange={(e) => setCueInput(e.target.value)}
-              placeholder="Send cue to stage screen..."
+              placeholder="Type a stage cue..."
               aria-label="Stage cue message"
               data-testid="controller-cue-input"
               className="h-10 min-w-0 flex-1 rounded-none border border-border/80 bg-background px-3 text-sm text-foreground outline-none focus:border-tertiary"

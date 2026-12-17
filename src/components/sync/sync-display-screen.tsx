@@ -8,7 +8,12 @@ import { StageTimerDisplayView } from "@/components/sync/stage-timer-display-vie
 import { Button } from "@/components/ui/button";
 import { detectClientEnvironment } from "@/lib/analytics/environment";
 import { detectLiveClient } from "@/lib/live/live-analytics";
-import { computeRemainingMs, SyncClock } from "@/lib/sync/clock";
+import {
+  computeDisplayRenderKey,
+  computeRemainingMs,
+  selectNewerRoomState,
+  SyncClock,
+} from "@/lib/sync/clock";
 import { computeSyncRoomRef } from "@/lib/sync/room-ref";
 import { startSyncAnalytics, trackSyncEvent } from "@/lib/sync/sync-analytics";
 import type { RoomSnapshot } from "@/lib/sync/types";
@@ -38,6 +43,7 @@ export function SyncDisplayScreen({ roomId, mode }: SyncDisplayScreenProps) {
 
   const clockRef = useRef<SyncClock | null>(null);
   const snapshotRef = useRef<RoomSnapshot | null>(null);
+  const lastRenderKeyRef = useRef<string | null>(null);
   const openedTrackedRef = useRef(false);
   const hudTimerRef = useRef<number | null>(null);
 
@@ -51,11 +57,26 @@ export function SyncDisplayScreen({ roomId, mode }: SyncDisplayScreenProps) {
       roomId,
       role: "display",
       callbacks: {
-        onSnapshot: (state, serverNowMs, reqStart, resEnd) => {
-          clock.observe(serverNowMs, reqStart, resEnd);
-          snapshotRef.current = state;
-          setSnapshot(state);
-          setRemainingMs(computeRemainingMs(state, clock.nowServerMs()));
+        onSnapshot: (state, serverNowMs, rtt) => {
+          if (rtt) {
+            clock.observe(serverNowMs, rtt.requestStartPerfMs, rtt.responsePerfMs);
+          } else {
+            clock.seedIfUnanchored(serverNowMs);
+          }
+          const resolved = selectNewerRoomState(snapshotRef.current, state);
+          if (resolved !== state) {
+            return;
+          }
+          snapshotRef.current = resolved;
+          setSnapshot(resolved);
+          const nextRemaining = computeRemainingMs(resolved, clock.nowServerMs());
+          lastRenderKeyRef.current = computeDisplayRenderKey(
+            nextRemaining,
+            resolved.durationMs,
+            resolved.warningSeconds,
+            resolved.overtimeEnabled,
+          );
+          setRemainingMs(nextRemaining);
 
           if (!openedTrackedRef.current) {
             openedTrackedRef.current = true;
@@ -89,14 +110,25 @@ export function SyncDisplayScreen({ roomId, mode }: SyncDisplayScreenProps) {
     };
   }, [mode, roomId]);
 
-  // Smooth local ticking driven purely by calibrated monotonic clock (zero server tick broadcast).
+  // Smooth local ticking driven by calibrated monotonic clock; only commits
+  // React state when visible digits, phase, or 0.1% progress bar change.
   useEffect(() => {
     let rafId = 0;
     const loop = () => {
       const state = snapshotRef.current;
       const clock = clockRef.current;
       if (state && clock) {
-        setRemainingMs(computeRemainingMs(state, clock.nowServerMs()));
+        const nextRemaining = computeRemainingMs(state, clock.nowServerMs());
+        const nextKey = computeDisplayRenderKey(
+          nextRemaining,
+          state.durationMs,
+          state.warningSeconds,
+          state.overtimeEnabled,
+        );
+        if (nextKey !== lastRenderKeyRef.current) {
+          lastRenderKeyRef.current = nextKey;
+          setRemainingMs(nextRemaining);
+        }
       }
       rafId = window.requestAnimationFrame(loop);
     };
@@ -169,12 +201,19 @@ export function SyncDisplayScreen({ roomId, mode }: SyncDisplayScreenProps) {
     const acquire = async () => {
       try {
         if ("wakeLock" in navigator && document.visibilityState === "visible") {
-          sentinel = await navigator.wakeLock.request("screen");
-          if (!cancelled) {
-            setWakeLockHeld(true);
+          const nextSentinel = await navigator.wakeLock.request("screen");
+          if (cancelled) {
+            void nextSentinel.release().catch(() => undefined);
+            return;
           }
-          sentinel.addEventListener("release", () => {
-            if (!cancelled) {
+          if (sentinel && sentinel !== nextSentinel) {
+            void sentinel.release().catch(() => undefined);
+          }
+          sentinel = nextSentinel;
+          setWakeLockHeld(true);
+          nextSentinel.addEventListener("release", () => {
+            if (!cancelled && sentinel === nextSentinel) {
+              sentinel = null;
               setWakeLockHeld(false);
             }
           });

@@ -3,12 +3,16 @@ import type { RoomPresence, RoomSnapshot } from "./types";
 
 export type SyncConnectionState = "connecting" | "live" | "reconnecting" | "offline";
 
+export type SyncRttMeasurement = {
+  requestStartPerfMs: number;
+  responsePerfMs: number;
+};
+
 export type SyncWsClientCallbacks = {
   onSnapshot: (
     state: RoomSnapshot,
     serverNowMs: number,
-    requestStartPerfMs: number,
-    responsePerfMs: number,
+    rtt: SyncRttMeasurement | null,
   ) => void;
   onPresence?: (presence: RoomPresence) => void;
   onConnectionChange: (state: SyncConnectionState) => void;
@@ -62,14 +66,13 @@ export function createSyncWsClient(options: SyncWsClientOptions): {
   const applySnapshot = (
     state: RoomSnapshot,
     serverNowMs: number,
-    requestStartPerfMs: number,
-    responsePerfMs: number,
+    rtt: SyncRttMeasurement | null,
   ) => {
     if (state.revision < highestRevision) {
       return;
     }
     highestRevision = state.revision;
-    callbacks.onSnapshot(state, serverNowMs, requestStartPerfMs, responsePerfMs);
+    callbacks.onSnapshot(state, serverNowMs, rtt);
   };
 
   const pullSnapshot = async () => {
@@ -82,7 +85,10 @@ export function createSyncWsClient(options: SyncWsClientOptions): {
       if (disposed) {
         return;
       }
-      applySnapshot(data.state, data.serverNowMs, requestStartPerfMs, responsePerfMs);
+      applySnapshot(data.state, data.serverNowMs, {
+        requestStartPerfMs,
+        responsePerfMs,
+      });
       callbacks.onPresence?.(data.presence);
     } catch (error) {
       if (disposed) {
@@ -212,7 +218,9 @@ export function createSyncWsClient(options: SyncWsClientOptions): {
         const state = msg.state as RoomSnapshot;
         const serverNowMs = Number(msg.serverNowMs);
         if (state && Number.isFinite(serverNowMs)) {
-          applySnapshot(state, serverNowMs, receivedPerfMs, receivedPerfMs);
+          // Unidirectional WS pushes carry no RTT measurement; pass null so
+          // SyncClock only seeds if unanchored and never poisons bestRttMs.
+          applySnapshot(state, serverNowMs, null);
         }
         return;
       }

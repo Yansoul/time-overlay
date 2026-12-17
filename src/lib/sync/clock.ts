@@ -4,6 +4,7 @@ export type StageTimerPhase = "normal" | "warning" | "overtime" | "ended";
 
 const MAX_ACCEPTED_RTT_MS = 1_500;
 const STALE_SAMPLE_MS = 60_000;
+export const MAX_OVERTIME_MS = 3_600_000;
 
 /**
  * Monotonic NTP-lite clock calibrator.
@@ -17,6 +18,19 @@ export class SyncClock {
   private lastSamplePerfMs = 0;
 
   constructor(private readonly perfNow: () => number = () => performance.now()) {}
+
+  /**
+   * Fallback seed for unidirectional WS pushes (which carry no RTT measurement).
+   * Only initializes the anchor if unanchored and NEVER mutates bestRttMs so the
+   * first real RTT sample (HTTP snapshot or WS sync_pong) immediately takes over.
+   */
+  seedIfUnanchored(serverNowMs: number, observedPerfMs = this.perfNow()): void {
+    if (this.anchorPerfMs !== null && this.anchorServerMs !== null) {
+      return;
+    }
+    this.anchorPerfMs = observedPerfMs;
+    this.anchorServerMs = serverNowMs;
+  }
 
   observe(serverNowMs: number, requestStartPerfMs: number, responsePerfMs = this.perfNow()): void {
     const rttMs = Math.max(0, responsePerfMs - requestStartPerfMs);
@@ -34,7 +48,9 @@ export class SyncClock {
       return;
     }
 
-    const sampleStale = responsePerfMs - this.lastSamplePerfMs > STALE_SAMPLE_MS;
+    const sampleStale =
+      this.lastSamplePerfMs === 0 ||
+      responsePerfMs - this.lastSamplePerfMs > STALE_SAMPLE_MS;
     if (sampleStale || rttMs <= this.bestRttMs + 25) {
       this.anchorPerfMs = responsePerfMs;
       this.anchorServerMs = estimatedServerAtResponse;
@@ -62,7 +78,7 @@ export function computeRemainingMs(
     state.status === "running"
       ? state.remainingMsAtAnchor - Math.max(0, nowServerMs - state.anchorServerMs)
       : state.remainingMsAtAnchor;
-  return state.overtimeEnabled ? raw : Math.max(0, raw);
+  return state.overtimeEnabled ? Math.max(-MAX_OVERTIME_MS, raw) : Math.max(0, raw);
 }
 
 export function getStageTimerPhase(
@@ -118,4 +134,47 @@ export function computeProgressRatio(
     return 0;
   }
   return Math.max(0, Math.min(1, remainingMs / durationMs));
+}
+
+export function formatWarningAlertLabel(warningSeconds: number): string {
+  if (warningSeconds <= 0) {
+    return "Alert Off";
+  }
+  if (warningSeconds < 60) {
+    return `Alert ${warningSeconds}s`;
+  }
+  const minutes = Math.floor(warningSeconds / 60);
+  const remSeconds = warningSeconds % 60;
+  return remSeconds === 0
+    ? `Alert ${minutes}m`
+    : `Alert ${minutes}m ${remSeconds}s`;
+}
+
+/**
+ * Coarse visual render key so running timers only trigger React state updates
+ * when displayed digits, color phase, or 0.1% progress bar actually change.
+ */
+export function computeDisplayRenderKey(
+  remainingMs: number,
+  durationMs: number,
+  warningSeconds: number,
+  overtimeEnabled: boolean,
+): string {
+  const formatted = formatStageCountdown(remainingMs);
+  const phase = getStageTimerPhase(remainingMs, warningSeconds, overtimeEnabled);
+  const progressStep = Math.round(computeProgressRatio(remainingMs, durationMs) * 1000);
+  return `${formatted}|${phase}|${progressStep}`;
+}
+
+/**
+ * Monotonic revision guard shared across HTTP command responses and WS pushes.
+ */
+export function selectNewerRoomState(
+  current: RoomSnapshot | null,
+  incoming: RoomSnapshot,
+): RoomSnapshot {
+  if (current && incoming.revision < current.revision) {
+    return current;
+  }
+  return incoming;
 }

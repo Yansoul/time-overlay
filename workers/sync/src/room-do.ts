@@ -53,6 +53,30 @@ const DEDUP_MAX_ENTRIES = 64;
 const DEDUP_TTL_MS = 60_000;
 const COMMAND_BUCKET_CAPACITY = 20;
 const COMMAND_BUCKET_REFILL_PER_SEC = 5;
+const CONTROLLER_AUTH_GRACE_MS = 10_000;
+const WS_READY_STATE_OPEN = 1;
+const MAX_CLOSE_REASON_BYTES = 123;
+
+function isSocketOpen(ws: WebSocket): boolean {
+  const readyState = (ws as { readyState?: unknown }).readyState;
+  return typeof readyState === "number" ? readyState === WS_READY_STATE_OPEN : true;
+}
+
+function safeCloseWebSocket(ws: WebSocket, code: number, reason: string): void {
+  const validCode = code === 1000 || (code >= 3000 && code <= 4999);
+  const validReason =
+    typeof reason === "string" &&
+    new TextEncoder().encode(reason).byteLength <= MAX_CLOSE_REASON_BYTES;
+  try {
+    if (validCode && validReason) {
+      ws.close(code, reason);
+    } else {
+      ws.close(1000, "closed");
+    }
+  } catch {
+    // Already closed or unable to close.
+  }
+}
 
 const INIT_SQL = `
 CREATE TABLE IF NOT EXISTS room_state (
@@ -222,10 +246,15 @@ export class SyncRoomDO {
     this.lastScheduledAlarmMs = expiresAt;
   }
 
-  private getPresence(): RoomPresence {
-    const displays = this.ctx.getWebSockets("display").length;
+  private getOpenWebSockets(tag?: SocketRole, excludeWs?: WebSocket): WebSocket[] {
+    const all = tag ? this.ctx.getWebSockets(tag) : this.ctx.getWebSockets();
+    return all.filter((ws) => ws !== excludeWs && isSocketOpen(ws));
+  }
+
+  private getPresence(excludeWs?: WebSocket): RoomPresence {
+    const displays = this.getOpenWebSockets("display", excludeWs).length;
     let controllers = 0;
-    for (const ws of this.ctx.getWebSockets("controller")) {
+    for (const ws of this.getOpenWebSockets("controller", excludeWs)) {
       const attachment = this.readAttachment(ws);
       if (attachment?.authed) {
         controllers += 1;
@@ -285,14 +314,14 @@ export class SyncRoomDO {
     }
   }
 
-  private broadcastPresenceToControllers(): void {
-    const presence = this.getPresence();
+  private broadcastPresenceToControllers(excludeWs?: WebSocket): void {
+    const presence = this.getPresence(excludeWs);
     const serialized = JSON.stringify({
       type: "presence",
       displays: presence.displays,
       controllers: presence.controllers,
     } satisfies ServerWsMessage);
-    for (const ws of this.ctx.getWebSockets("controller")) {
+    for (const ws of this.getOpenWebSockets("controller", excludeWs)) {
       const attachment = this.readAttachment(ws);
       if (!attachment?.authed) {
         continue;
@@ -517,6 +546,17 @@ export class SyncRoomDO {
             nextAnchor = nowMs;
             nextRemaining = 0;
           }
+        } else if (
+          nextOvertime &&
+          !current.overtimeEnabled &&
+          current.status === "running"
+        ) {
+          const unclampedRemaining =
+            current.remainingMsAtAnchor - Math.max(0, nowMs - current.anchorServerMs);
+          if (unclampedRemaining < 0) {
+            nextAnchor = nowMs;
+            nextRemaining = 0;
+          }
         }
 
         return {
@@ -548,7 +588,7 @@ export class SyncRoomDO {
     }
 
     if (request.method === "POST" && url.pathname === "/internal/command") {
-      return this.handleCommand(request, nowMs);
+      return this.handleCommand(request);
     }
 
     if (request.method === "GET" && url.pathname === "/internal/ws") {
@@ -631,18 +671,25 @@ export class SyncRoomDO {
     });
   }
 
-  private async handleCommand(request: Request, nowMs: number): Promise<Response> {
-    const row = await this.readLiveRoomOrNull(nowMs);
+  private async handleCommand(request: Request): Promise<Response> {
+    // Perform all non-storage async work BEFORE entering the synchronous
+    // SQLite read-modify-write critical section to eliminate TOCTOU races.
+    const token = extractBearerToken(request.headers.get("Authorization"));
+    const tokenHashPromise = token ? sha256Hex(token) : Promise.resolve(null);
+    const [tokenHash, text] = await Promise.all([tokenHashPromise, request.text()]);
+
+    // --- Synchronous critical section (zero awaits between read & write) ---
+    const nowMs = this.now();
+    const row = this.readRoomRow();
     if (!row) {
       return internalJson({ error: "room_not_found" }, 404);
     }
-
-    const token = extractBearerToken(request.headers.get("Authorization"));
-    if (!token) {
-      return internalJson({ error: "unauthorized" }, 401);
+    if (nowMs >= row.expires_at) {
+      await this.expireRoom();
+      return internalJson({ error: "room_not_found" }, 404);
     }
-    const tokenHash = await sha256Hex(token);
-    if (!timingSafeEqualHex(tokenHash, row.control_token_hash)) {
+
+    if (!tokenHash || !timingSafeEqualHex(tokenHash, row.control_token_hash)) {
       return internalJson({ error: "unauthorized" }, 401);
     }
 
@@ -650,7 +697,6 @@ export class SyncRoomDO {
       return internalJson({ error: "rate_limited" }, 429, { "Retry-After": "1" });
     }
 
-    const text = await request.text();
     if (new TextEncoder().encode(text).byteLength > MAX_REQUEST_BODY_BYTES) {
       return internalJson({ error: "payload_too_large" }, 413);
     }
@@ -697,13 +743,18 @@ export class SyncRoomDO {
 
     if (changed) {
       this.writeRoomRow(next, row.control_token_hash);
-      await this.scheduleAlarmIfNeeded(next.expiresAt);
       this.broadcastState(next, nowMs);
+    }
+    const presence = this.getPresence();
+    // --- End synchronous critical section ---
+
+    if (changed) {
+      await this.scheduleAlarmIfNeeded(next.expiresAt);
     }
 
     return internalJson({
       state: changed ? next : current,
-      presence: this.getPresence(),
+      presence,
       serverNowMs: nowMs,
       deduped: false,
     });
@@ -726,13 +777,49 @@ export class SyncRoomDO {
     const roleParam = url.searchParams.get("role");
     const role: SocketRole = roleParam === "controller" ? "controller" : "display";
 
-    const currentDisplays = this.ctx.getWebSockets("display").length;
-    const currentControllers = this.ctx.getWebSockets("controller").length;
-    if (role === "display" && currentDisplays >= MAX_DISPLAY_SOCKETS) {
-      return internalJson({ error: "room_full" }, 429);
-    }
-    if (role === "controller" && currentControllers >= MAX_CONTROLLER_SOCKETS) {
-      return internalJson({ error: "room_full" }, 429);
+    if (role === "display") {
+      const currentDisplays = this.getOpenWebSockets("display").length;
+      if (currentDisplays >= MAX_DISPLAY_SOCKETS) {
+        return internalJson({ error: "room_full" }, 429);
+      }
+    } else {
+      const openControllers = this.getOpenWebSockets("controller");
+      if (openControllers.length >= MAX_CONTROLLER_SOCKETS) {
+        const unauthed = openControllers
+          .map((ws) => ({ ws, attachment: this.readAttachment(ws) }))
+          .filter((entry) => !entry.attachment?.authed)
+          .sort(
+            (a, b) =>
+              (a.attachment?.connectedAt ?? 0) - (b.attachment?.connectedAt ?? 0),
+          );
+
+        const evicted = new Set<WebSocket>();
+        // Evict stale unauthenticated sockets (>10s) first.
+        for (const entry of unauthed) {
+          if (nowMs - (entry.attachment?.connectedAt ?? 0) >= CONTROLLER_AUTH_GRACE_MS) {
+            safeCloseWebSocket(entry.ws, 4001, "auth_timeout");
+            evicted.add(entry.ws);
+          }
+        }
+        // If still full and any unauthenticated controller exists, evict the oldest one.
+        if (
+          openControllers.length - evicted.size >= MAX_CONTROLLER_SOCKETS &&
+          unauthed.length > evicted.size
+        ) {
+          const oldest = unauthed.find((entry) => !evicted.has(entry.ws));
+          if (oldest) {
+            safeCloseWebSocket(oldest.ws, 4001, "auth_timeout");
+            evicted.add(oldest.ws);
+          }
+        }
+
+        const remaining = openControllers.filter(
+          (ws) => !evicted.has(ws) && isSocketOpen(ws),
+        ).length;
+        if (remaining >= MAX_CONTROLLER_SOCKETS) {
+          return internalJson({ error: "room_full" }, 429);
+        }
+      }
     }
 
     const pair = new WebSocketPair();
@@ -857,21 +944,21 @@ export class SyncRoomDO {
     code: number,
     reason: string,
   ): Promise<void> {
-    try {
-      ws.close(code, reason);
-    } catch {
-      // Already closed.
+    const attachment = this.readAttachment(ws);
+    safeCloseWebSocket(ws, code, reason);
+    if (attachment?.role === "controller" && !attachment.authed) {
+      return;
     }
-    this.broadcastPresenceToControllers();
+    this.broadcastPresenceToControllers(ws);
   }
 
   async webSocketError(ws: WebSocket): Promise<void> {
-    try {
-      ws.close(1011, "socket_error");
-    } catch {
-      // Ignore.
+    const attachment = this.readAttachment(ws);
+    safeCloseWebSocket(ws, 1000, "closed");
+    if (attachment?.role === "controller" && !attachment.authed) {
+      return;
     }
-    this.broadcastPresenceToControllers();
+    this.broadcastPresenceToControllers(ws);
   }
 
   async alarm(): Promise<void> {

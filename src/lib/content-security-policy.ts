@@ -37,7 +37,15 @@ export function buildContentSecurityPolicy(nonce: string): string {
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' https: data: blob:",
     "font-src 'self' data:",
-    "connect-src 'self' https: wss:",
+    [
+      "connect-src",
+      "'self'",
+      "https:",
+      "wss:",
+      ...(isDevelopment
+        ? ["http://127.0.0.1:*", "ws://127.0.0.1:*", "http://localhost:*", "ws://localhost:*"]
+        : []),
+    ].join(" "),
     "media-src 'self' data: blob:",
     "worker-src 'self' blob:",
     "child-src 'self' blob:",
@@ -47,6 +55,6 @@ export function buildContentSecurityPolicy(nonce: string): string {
     "form-action 'self'",
     "frame-ancestors 'none'",
     "manifest-src 'self'",
-    "upgrade-insecure-requests",
+    ...(isDevelopment ? [] : ["upgrade-insecure-requests"]),
   ].join("; ");
 }

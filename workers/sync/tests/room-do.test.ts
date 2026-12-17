@@ -1,0 +1,423 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { generateControlToken, generateRoomId, sha256Hex } from "../src/crypto";
+import {
+  INACTIVITY_TTL_MS,
+  MAX_CONTROLLER_SOCKETS,
+  MAX_DISPLAY_SOCKETS,
+  MAX_LIFETIME_MS,
+  type RoomSnapshot,
+} from "../src/protocol";
+import { SyncRoomDO } from "../src/room-do";
+
+class FakeWebSocket {
+  sent: string[] = [];
+  closed: { code?: number; reason?: string } | null = null;
+  private attachment: unknown = null;
+  acceptCalled = false;
+
+  accept(): void {
+    this.acceptCalled = true;
+  }
+
+  send(data: string): void {
+    if (this.closed) {
+      throw new Error("closed");
+    }
+    this.sent.push(data);
+  }
+
+  close(code?: number, reason?: string): void {
+    this.closed = { code, reason };
+  }
+
+  serializeAttachment(value: unknown): void {
+    this.attachment = structuredClone(value);
+  }
+
+  deserializeAttachment(): unknown {
+    return structuredClone(this.attachment);
+  }
+}
+
+class FakeWebSocketPair {
+  0: FakeWebSocket;
+  1: FakeWebSocket;
+
+  constructor() {
+    this[0] = new FakeWebSocket();
+    this[1] = new FakeWebSocket();
+  }
+}
+
+class FakeWebSocketRequestResponsePair {
+  constructor(
+    public readonly request: string,
+    public readonly response: string,
+  ) {}
+}
+
+function createFakeDoState() {
+  let tableCreated = false;
+  let storedRow: Record<string, unknown> | null = null;
+  let alarmAt: number | null = null;
+  let writeCount = 0;
+  let deleteAllCalls = 0;
+  let autoResponsePair: FakeWebSocketRequestResponsePair | null = null;
+
+  const sockets: Array<{ ws: FakeWebSocket; tags: string[] }> = [];
+
+  const sql = {
+    exec(query: string, ...bindings: unknown[]) {
+      const normalized = query.trim().toUpperCase();
+      if (normalized.startsWith("SELECT NAME FROM SQLITE_MASTER")) {
+        return {
+          toArray: () => (tableCreated ? [{ name: "room_state" }] : []),
+        };
+      }
+      if (normalized.startsWith("CREATE TABLE")) {
+        tableCreated = true;
+        writeCount += 1;
+        return { toArray: () => [] };
+      }
+      if (normalized.startsWith("SELECT * FROM ROOM_STATE")) {
+        return {
+          toArray: () => (storedRow ? [{ ...storedRow }] : []),
+        };
+      }
+      if (normalized.startsWith("INSERT INTO ROOM_STATE")) {
+        writeCount += 1;
+        storedRow = {
+          id: 1,
+          room_id: bindings[0],
+          control_token_hash: bindings[1],
+          status: bindings[2],
+          duration_ms: bindings[3],
+          anchor_server_ms: bindings[4],
+          remaining_ms_at_anchor: bindings[5],
+          warning_seconds: bindings[6],
+          overtime_enabled: bindings[7],
+          theme: bindings[8],
+          message: bindings[9],
+          message_visible: bindings[10],
+          message_updated_at: bindings[11],
+          revision: bindings[12],
+          created_at: bindings[13],
+          last_activity_at: bindings[14],
+          expires_at: bindings[15],
+        };
+        return { toArray: () => [] };
+      }
+      throw new Error(`Unexpected SQL in test harness: ${query}`);
+    },
+  };
+
+  const ctx = {
+    storage: {
+      sql,
+      async setAlarm(scheduledTime: number) {
+        alarmAt = scheduledTime;
+      },
+      async deleteAll() {
+        deleteAllCalls += 1;
+        tableCreated = false;
+        storedRow = null;
+        alarmAt = null;
+      },
+    },
+    acceptWebSocket(ws: FakeWebSocket, tags: string[] = []) {
+      sockets.push({ ws, tags });
+    },
+    getWebSockets(tag?: string) {
+      return sockets
+        .filter((entry) => !entry.ws.closed && (!tag || entry.tags.includes(tag)))
+        .map((entry) => entry.ws);
+    },
+    setWebSocketAutoResponse(pair: FakeWebSocketRequestResponsePair) {
+      autoResponsePair = pair;
+    },
+  };
+
+  return {
+    ctx: ctx as unknown as DurableObjectState,
+    getStoredRow: () => storedRow,
+    getAlarmAt: () => alarmAt,
+    getWriteCount: () => writeCount,
+    getDeleteAllCalls: () => deleteAllCalls,
+    getAutoResponsePair: () => autoResponsePair,
+    getAcceptedSockets: () => sockets,
+  };
+}
+
+describe("SyncRoomDO", () => {
+  const originalWsPair = (globalThis as Record<string, unknown>).WebSocketPair;
+  const originalAutoPair = (globalThis as Record<string, unknown>)
+    .WebSocketRequestResponsePair;
+  const originalResponse = globalThis.Response;
+
+  beforeEach(() => {
+    (globalThis as Record<string, unknown>).WebSocketPair = FakeWebSocketPair;
+    (globalThis as Record<string, unknown>).WebSocketRequestResponsePair =
+      FakeWebSocketRequestResponsePair;
+    // Node's native Response rejects status 101; allow 101 for Workers WS upgrade tests.
+    class WorkersResponse extends originalResponse {
+      readonly webSocket: WebSocket | null = null;
+      constructor(
+        body?: BodyInit | null,
+        init?: ResponseInit & { webSocket?: WebSocket | null },
+      ) {
+        if (init?.status === 101) {
+          super(null, { status: 200 });
+          Object.defineProperty(this, "status", { value: 101 });
+          this.webSocket = init.webSocket ?? null;
+          return;
+        }
+        super(body, init);
+      }
+    }
+    globalThis.Response = WorkersResponse as typeof Response;
+  });
+
+  afterEach(() => {
+    (globalThis as Record<string, unknown>).WebSocketPair = originalWsPair;
+    (globalThis as Record<string, unknown>).WebSocketRequestResponsePair =
+      originalAutoPair;
+    globalThis.Response = originalResponse;
+    vi.restoreAllMocks();
+  });
+
+  async function initRoom(
+    clock: { now: number },
+    config: Record<string, unknown> = {},
+  ) {
+    const fake = createFakeDoState();
+    const roomId = generateRoomId();
+    const token = generateControlToken();
+    const tokenHash = await sha256Hex(token);
+    const room = new SyncRoomDO(fake.ctx, {}, () => clock.now);
+    const res = await room.fetch(
+      new Request("https://sync-do.internal/internal/init", {
+        method: "POST",
+        body: JSON.stringify({ roomId, controlTokenHash: tokenHash, config }),
+      }),
+    );
+    expect(res.status).toBe(201);
+    return { fake, room, roomId, token, tokenHash };
+  }
+
+  it("configures WebSocket Hibernation auto-response ping -> pong and never writes on 404 snapshot", async () => {
+    const fake = createFakeDoState();
+    const room = new SyncRoomDO(fake.ctx, {}, () => 1_700_000_000_000);
+    expect(fake.getAutoResponsePair()).toEqual({
+      request: "ping",
+      response: "pong",
+    });
+
+    const missing = await room.fetch(
+      new Request("https://sync-do.internal/internal/snapshot"),
+    );
+    expect(missing.status).toBe(404);
+    expect(fake.getWriteCount()).toBe(0);
+    expect(fake.getAlarmAt()).toBeNull();
+  });
+
+  it("stores only controlToken SHA-256 hash and enforces auth on commands", async () => {
+    const clock = { now: 1_700_000_000_000 };
+    const { fake, room, token, tokenHash } = await initRoom(clock);
+
+    expect(fake.getStoredRow()?.control_token_hash).toBe(tokenHash);
+    expect(JSON.stringify(fake.getStoredRow())).not.toContain(token);
+
+    const noAuth = await room.fetch(
+      new Request("https://sync-do.internal/internal/command", {
+        method: "POST",
+        body: JSON.stringify({ type: "start" }),
+      }),
+    );
+    expect(noAuth.status).toBe(401);
+
+    const badAuth = await room.fetch(
+      new Request("https://sync-do.internal/internal/command", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${generateControlToken()}` },
+        body: JSON.stringify({ type: "start" }),
+      }),
+    );
+    expect(badAuth.status).toBe(401);
+  });
+
+  it("executes full state machine: start, adjust_time while running, overtime, pause, set_message, reset clearing message", async () => {
+    const clock = { now: 1_000_000 };
+    const { room, token } = await initRoom(clock, {
+      durationSeconds: 60,
+      warningSeconds: 20,
+      overtimeEnabled: true,
+      initialMessage: "Get ready",
+    });
+
+    const sendCmd = async (payload: Record<string, unknown>) =>
+      room.fetch(
+        new Request("https://sync-do.internal/internal/command", {
+          method: "POST",
+          headers: { Authorization: `Bearer ${token}` },
+          body: JSON.stringify(payload),
+        }),
+      );
+
+    // Start at t = 1_000_000
+    let res = await sendCmd({ type: "start" });
+    let body = (await res.json()) as { state: RoomSnapshot };
+    expect(body.state.status).toBe("running");
+    expect(body.state.revision).toBe(2);
+
+    // Advance 30s, then +60s while still running
+    clock.now += 30_000;
+    res = await sendCmd({
+      type: "adjust_time",
+      deltaSeconds: 60,
+      commandId: "cmd_1234567890abcdef",
+    });
+    body = (await res.json()) as { state: RoomSnapshot };
+    expect(body.state.status).toBe("running");
+    expect(body.state.remainingMsAtAnchor).toBe(90_000);
+    expect(body.state.revision).toBe(3);
+
+    // Duplicate commandId must NOT add another 60s
+    const dupRes = await sendCmd({
+      type: "adjust_time",
+      deltaSeconds: 60,
+      commandId: "cmd_1234567890abcdef",
+    });
+    const dupBody = (await dupRes.json()) as {
+      state: RoomSnapshot;
+      deduped: boolean;
+    };
+    expect(dupBody.deduped).toBe(true);
+    expect(dupBody.state.remainingMsAtAnchor).toBe(90_000);
+    expect(dupBody.state.revision).toBe(3);
+
+    // Optimistic concurrency conflict returns 409
+    const conflict = await sendCmd({
+      type: "set_message",
+      text: "Wrap up",
+      expectedRevision: 1,
+    });
+    expect(conflict.status).toBe(409);
+
+    // Advance 100s (10s overtime), pause freezes -10_000ms
+    clock.now += 100_000;
+    res = await sendCmd({ type: "pause" });
+    body = (await res.json()) as { state: RoomSnapshot };
+    expect(body.state.status).toBe("paused");
+    expect(body.state.remainingMsAtAnchor).toBe(-10_000);
+
+    // Send message then reset (default clears message)
+    await sendCmd({ type: "set_message", text: "2 min to Q&A" });
+    res = await sendCmd({ type: "reset" });
+    body = (await res.json()) as { state: RoomSnapshot };
+    expect(body.state.status).toBe("idle");
+    expect(body.state.remainingMsAtAnchor).toBe(60_000);
+    expect(body.state.message).toBe("");
+    expect(body.state.messageVisible).toBe(false);
+
+    // Reset with clearMessage: false keeps cue
+    await sendCmd({ type: "set_message", text: "Keep this cue" });
+    res = await sendCmd({ type: "reset", clearMessage: false });
+    body = (await res.json()) as { state: RoomSnapshot };
+    expect(body.state.message).toBe("Keep this cue");
+    expect(body.state.messageVisible).toBe(true);
+  });
+
+  it("uses ctx.acceptWebSocket (never server.accept), enforces 32 display + 8 controller caps, and broadcasts presence only to authed controllers", async () => {
+    const clock = { now: 5_000_000 };
+    const { fake, room, token } = await initRoom(clock);
+
+    const connectWs = (role: "display" | "controller") =>
+      room.fetch(
+        new Request(`https://sync-do.internal/internal/ws?role=${role}`, {
+          headers: { Upgrade: "websocket" },
+        }),
+      );
+
+    // Connect 1 controller and authenticate over WSS frame
+    const ctrlRes = await connectWs("controller");
+    expect(ctrlRes.status).toBe(101);
+    const ctrlServer = fake.getAcceptedSockets()[0].ws;
+    expect(ctrlServer.acceptCalled).toBe(false);
+
+    // Reject oversized frame
+    await room.webSocketMessage(ctrlServer as unknown as WebSocket, "x".repeat(3000));
+    expect(ctrlServer.sent.at(-1)).toContain("frame_too_large");
+
+    // Authenticate controller
+    await room.webSocketMessage(
+      ctrlServer as unknown as WebSocket,
+      JSON.stringify({ type: "auth", token }),
+    );
+    expect(ctrlServer.sent.some((m) => m.includes('"type":"auth_ok"'))).toBe(true);
+
+    // Connect 32 displays -> all succeed, 33rd returns 429
+    for (let i = 0; i < MAX_DISPLAY_SOCKETS; i += 1) {
+      const res = await connectWs("display");
+      expect(res.status).toBe(101);
+    }
+    const overflowDisplay = await connectWs("display");
+    expect(overflowDisplay.status).toBe(429);
+
+    // Controllers still have reserved slots (7 more up to 8 total)
+    for (let i = 1; i < MAX_CONTROLLER_SOCKETS; i += 1) {
+      const res = await connectWs("controller");
+      expect(res.status).toBe(101);
+    }
+    const overflowCtrl = await connectWs("controller");
+    expect(overflowCtrl.status).toBe(429);
+
+    // Display sockets never receive presence spam
+    const firstDisplay = fake.getAcceptedSockets()[1].ws;
+    expect(firstDisplay.sent.some((m) => m.includes('"type":"presence"'))).toBe(false);
+    // Authed controller received presence updates with displays=32
+    expect(ctrlServer.sent.at(-1)).toContain('"displays":32');
+
+    // Closing a display updates controller presence to 31
+    await room.webSocketClose(firstDisplay as unknown as WebSocket, 1000, "done");
+    expect(ctrlServer.sent.at(-1)).toContain('"displays":31');
+  });
+
+  it("enforces 7-day sliding TTL + 30-day absolute cap and deletes storage on alarm()", async () => {
+    const day = 24 * 60 * 60 * 1000;
+    const start = 10_000_000;
+    const clock = { now: start };
+    const { fake, room, token } = await initRoom(clock);
+
+    expect(fake.getAlarmAt()).toBe(start + INACTIVITY_TTL_MS);
+
+    // Keep room active every 5 days until day 25, where 25 + 7 > 30 so it caps at day 30
+    for (const activeDay of [5, 10, 15, 20, 25]) {
+      clock.now = start + activeDay * day;
+      const cmdRes = await room.fetch(
+        new Request("https://sync-do.internal/internal/command", {
+          method: "POST",
+          headers: { Authorization: `Bearer ${token}` },
+          body: JSON.stringify({ type: "set_message", text: `Day ${activeDay}` }),
+        }),
+      );
+      expect(cmdRes.status).toBe(200);
+    }
+    expect(fake.getAlarmAt()).toBe(start + MAX_LIFETIME_MS);
+
+    // Firing alarm early reschedules without deleting
+    clock.now = start + 29 * day;
+    await room.alarm();
+    expect(fake.getDeleteAllCalls()).toBe(0);
+
+    // Firing alarm at expiry deletes all storage and room returns 404
+    clock.now = start + MAX_LIFETIME_MS;
+    await room.alarm();
+    expect(fake.getDeleteAllCalls()).toBe(1);
+
+    const after = await room.fetch(
+      new Request("https://sync-do.internal/internal/snapshot"),
+    );
+    expect(after.status).toBe(404);
+  });
+});

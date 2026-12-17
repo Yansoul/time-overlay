@@ -11,6 +11,7 @@ const eslintConfig = defineConfig([
     ".next/**",
     ".vercel/**",
     ".worktrees/**",
+    "workers/**",
     "out/**",
     "build/**",
     "next-env.d.ts",

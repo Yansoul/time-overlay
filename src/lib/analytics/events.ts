@@ -50,7 +50,9 @@ export type AnalyticsEventName =
   | "presenter_waitlist_submitted"
   | "presenter_waitlist_joined"
   | "presenter_waitlist_failed"
-  | "email_captured";
+  | "email_captured"
+  | "sync_room_created"
+  | "sync_link_copied";
 
 /** Events Google Analytics has no use for. They go to pvuv only. */
 export type PvuvOnlyEventName =

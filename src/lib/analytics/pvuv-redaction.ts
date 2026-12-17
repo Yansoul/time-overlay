@@ -18,21 +18,39 @@ const URL_START = /^https?:\/\//i;
 // A URL inside other text, such as an error message.
 const EMBEDDED_URL_QUERY = /(https?:\/\/[^\s?#"'<>]*)[?#][^\s"'<>)]*/gi;
 // f.js reports the last path segment of an error's file. For an inline script
-// that is the page itself: "live?v=1&...".
+// that is the page itself: "live?v=1&..." or "<roomId>#<controlToken>".
 const LIVE_SEGMENT_QUERY = /\blive[?#][^\s"'<>)]*/g;
+const SYNC_ROOM_PATH = /^(\/sync\/(?:control|display))\/[^/]+/;
+const SYNC_API_ROOM_PATH = /^(\/api\/rooms)\/[^/]+/;
+const SYNC_INLINE_SEGMENT = /\b(control|display)\/[^\s"'<>?#)]*(?:[?#][^\s"'<>)]*)?/g;
+const HASH_SECRET_SEGMENT = /\b[A-Za-z0-9_-]{16,}[?#][^\s"'<>)]*/g;
 
-/** A URL keeps only its origin and path. Other text loses link queries and secrets. */
+function normalizePathname(pathname: string): string {
+  if (SYNC_ROOM_PATH.test(pathname)) {
+    return pathname.replace(SYNC_ROOM_PATH, "$1/:room");
+  }
+  if (SYNC_API_ROOM_PATH.test(pathname)) {
+    return pathname.replace(SYNC_API_ROOM_PATH, "$1/:room");
+  }
+  return pathname;
+}
+
+/** A URL keeps only its origin and redacted path. Other text loses link queries and secrets. */
 export function redactPvuvText(text: string): string {
   if (URL_START.test(text)) {
     try {
       const url = new URL(text);
-      return redactSecrets(url.origin + url.pathname);
+      return redactSecrets(url.origin + normalizePathname(url.pathname));
     } catch {
       // Not a URL after all; clean it as text.
     }
   }
   return redactSecrets(
-    text.replace(EMBEDDED_URL_QUERY, "$1").replace(LIVE_SEGMENT_QUERY, "live"),
+    text
+      .replace(EMBEDDED_URL_QUERY, "$1")
+      .replace(LIVE_SEGMENT_QUERY, "live")
+      .replace(SYNC_INLINE_SEGMENT, "$1/:room")
+      .replace(HASH_SECRET_SEGMENT, ":room"),
   );
 }
 

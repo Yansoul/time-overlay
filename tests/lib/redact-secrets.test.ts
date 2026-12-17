@@ -24,6 +24,22 @@ describe("redactSecrets", () => {
     [`https://x.test/?next=%2Flive%3Flicense%3D${LICENSE}%26lid%3D1`, undefined],
     [`invalid token ${LICENSE}`, "invalid token redacted"],
     ["https://x.test/?license=old-style", "https://x.test/?license=redacted"],
+    [
+      "https://timeoverlay.co/sync/control/k9M2xP7qR4sT8vW1yZ3aBc#SECRETTOKENVALUE1234567890abcdef",
+      "https://timeoverlay.co/sync/control/:room",
+    ],
+    [
+      "https://timeoverlay.co/sync/display/k9M2xP7qR4sT8vW1yZ3aBc?mode=transparent",
+      "https://timeoverlay.co/sync/display/:room",
+    ],
+    [
+      "https://sync.timeoverlay.co/api/rooms/k9M2xP7qR4sT8vW1yZ3aBc/command",
+      "https://sync.timeoverlay.co/api/rooms/:room",
+    ],
+    [
+      "Authorization: Bearer abcdefghijklmnopqrstuvwxyz0123456789",
+      "Authorization: Bearer redacted",
+    ],
   ])("cleans %s", (input, expected) => {
     const result = redactSecrets(input);
     expect(result).not.toContain(LICENSE);

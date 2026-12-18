@@ -449,7 +449,7 @@ export function PopupTimerStudio({
         </div>
       ) : (
         /* Instant Zero-Friction Ready Stage */
-        <div className="cyber-panel overflow-hidden border border-border/80 p-5 sm:p-7">
+        <div className="cyber-panel overflow-hidden border border-border/80 p-4 sm:p-7">
           {/* Top segmented mode switcher + skin quick swatches */}
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div
@@ -530,7 +530,7 @@ export function PopupTimerStudio({
           </div>
 
           {/* WYSIWYG Floating Mini Preview Stage (click digits to edit inline) */}
-          <div className="mt-5 flex flex-col items-center">
+          <div className="mt-4 flex flex-col items-center sm:mt-5">
             <div
               data-testid="popup-wysiwyg-preview"
               style={{
@@ -538,7 +538,7 @@ export function PopupTimerStudio({
                 color: activePalette.text,
                 borderColor: activePalette.border,
               }}
-              className="relative flex w-full max-w-xl flex-col items-center justify-center overflow-hidden border px-6 py-9 shadow-[0_24px_64px_rgba(0,0,0,0.45)] transition-colors duration-300 sm:py-11"
+              className="relative flex w-full max-w-xl flex-col items-center justify-center overflow-hidden border px-5 py-6 shadow-[0_24px_64px_rgba(0,0,0,0.45)] transition-colors duration-300 sm:px-6 sm:py-11"
             >
               <span
                 style={{ color: activePalette.mutedText }}
@@ -643,7 +643,7 @@ export function PopupTimerStudio({
 
           {/* One-handed Quick Duration Pills + Recent Custom Durations */}
           {host.state.mode === "countdown" ? (
-            <div className="mt-5 flex flex-col items-center gap-2.5">
+            <div className="mt-4 flex flex-col items-center gap-2 sm:mt-5 sm:gap-2.5">
               <div
                 role="group"
                 aria-label={labels.presetsLabel}
@@ -698,7 +698,7 @@ export function PopupTimerStudio({
           ) : null}
 
           {/* Primary High-Weight CTA + Lightweight Independent Window Entry */}
-          <div className="mt-6 flex flex-col items-center gap-3">
+          <div className="mt-4 flex flex-col items-center gap-2.5 sm:mt-6 sm:gap-3">
             <div className="flex w-full max-w-md flex-col items-center gap-2.5 sm:flex-row sm:justify-center">
               <Button
                 type="button"

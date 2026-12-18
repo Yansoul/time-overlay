@@ -82,12 +82,17 @@ export function probePopupCapabilities(
   }
 
   const clientEnv = detectClientEnvironment();
+  const uaMobile =
+    typeof navigator !== "undefined" &&
+    typeof navigator.userAgent === "string" &&
+    /Mobi|iPhone|iPod|iPad|Android/i.test(navigator.userAgent);
   const coarseMobile =
     typeof window.matchMedia === "function" &&
     window.matchMedia("(max-width: 768px) and (pointer: coarse)").matches;
   const isMobile =
     clientEnv.deviceType === "mobile" ||
     clientEnv.deviceType === "tablet" ||
+    uaMobile ||
     coarseMobile;
 
   const win = window as WindowWithDocumentPip;

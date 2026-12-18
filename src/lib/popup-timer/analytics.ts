@@ -54,7 +54,7 @@ export function startPopupWindowAnalytics(): void {
   }
   windowAnalyticsStarted = true;
   try {
-    installPvuvRedaction(window, { dropPageviews: true });
+    installPvuvRedaction(window, { allowedEventPrefix: "popup_" });
     const script = document.createElement("script");
     script.src = PVUV_SCRIPT_SRC;
     script.async = true;

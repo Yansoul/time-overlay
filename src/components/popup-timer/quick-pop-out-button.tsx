@@ -57,6 +57,9 @@ export function QuickPopOutButton({
           data-testid={`quick-pop-out-${sourcePage}`}
           aria-label={labels.quickPopOutAria}
           title={labels.quickPopOutAria}
+          onPointerEnter={host.prewarmVideoPipNow}
+          onFocus={host.prewarmVideoPipNow}
+          onTouchStart={host.prewarmVideoPipNow}
           onClick={handleClick}
           className={`inline-flex h-8 items-center gap-1.5 border border-border/80 bg-background/85 px-2.5 font-mono text-[10px] uppercase tracking-[0.18em] text-foreground backdrop-blur-md transition-colors hover:border-primary/80 hover:text-primary focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary/70 ${
             isActive ? "border-primary/80 text-primary" : ""

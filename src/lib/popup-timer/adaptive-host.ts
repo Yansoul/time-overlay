@@ -554,12 +554,12 @@ export function createPrewarmedVideoPipRig(): PrewarmedVideoPipRig {
 
 /**
  * Verifies that WebKit actually entered `picture-in-picture` presentation mode
- * within `timeoutMs` (default 300ms). WebKit silently no-ops instead of throwing
+ * within `timeoutMs` (default 700ms). WebKit silently no-ops instead of throwing
  * when the video element is not ready or user activation was lost.
  */
 export function verifyWebkitPipEntry(
   video: WebKitPipVideoElement,
-  timeoutMs = 300,
+  timeoutMs = 700,
 ): Promise<boolean> {
   if (video.webkitPresentationMode === "picture-in-picture") {
     return Promise.resolve(true);
@@ -752,9 +752,16 @@ export async function startVideoPipSession(
 
       const entered = await verifyWebkitPipEntry(
         video,
-        options.webkitVerifyTimeoutMs ?? 300,
+        options.webkitVerifyTimeoutMs ?? 700,
       );
       if (!entered) {
+        // Explicitly reset to inline so slow devices cannot pop a delayed ghost
+        // PiP after we already fell back to another tier.
+        try {
+          video.webkitSetPresentationMode?.("inline");
+        } catch {
+          // Ignore inline reset errors.
+        }
         throw new Error("video_pip_entry_unconfirmed");
       }
     } else {
@@ -767,9 +774,14 @@ export async function startVideoPipSession(
         video.webkitSetPresentationMode!("picture-in-picture");
         const entered = await verifyWebkitPipEntry(
           video,
-          options.webkitVerifyTimeoutMs ?? 300,
+          options.webkitVerifyTimeoutMs ?? 700,
         );
         if (!entered) {
+          try {
+            video.webkitSetPresentationMode?.("inline");
+          } catch {
+            // Ignore inline reset errors.
+          }
           throw new Error("video_pip_entry_unconfirmed");
         }
       } else {

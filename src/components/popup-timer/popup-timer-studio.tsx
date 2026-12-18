@@ -66,6 +66,7 @@ export function PopupTimerStudio({
     },
     labels,
     locale,
+    prewarmVideoPip: true,
   });
 
   const [autoStart, setAutoStart] = useState(true);

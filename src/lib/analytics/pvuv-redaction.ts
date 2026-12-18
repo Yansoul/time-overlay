@@ -71,11 +71,15 @@ function redactValue(value: unknown): unknown {
 
 export type PvuvRedactionOptions = {
   /**
-   * Drop automatic `pageview` entries while keeping explicit custom events
-   * (used by utility windows such as `/popup-timer/window` so opening a popup
-   * never inflates pageview totals or pollutes page breakdowns).
+   * Drop automatic `pageview` entries while keeping explicit custom events.
    */
   dropPageviews?: boolean;
+  /**
+   * Strict allowlist mode: keep ONLY events whose `e` name starts with this
+   * prefix (e.g. `"popup_"` on `/popup-timer/window`), automatically filtering
+   * out `pageview`, `page_leave`, and all other automatic `f.js` events.
+   */
+  allowedEventPrefix?: string;
 };
 
 function isPageviewEntry(value: unknown): boolean {
@@ -84,6 +88,16 @@ function isPageviewEntry(value: unknown): boolean {
     typeof value === "object" &&
     "e" in value &&
     (value as { e?: unknown }).e === "pageview"
+  );
+}
+
+function matchesAllowedPrefix(value: unknown, prefix: string): boolean {
+  return (
+    value !== null &&
+    typeof value === "object" &&
+    "e" in value &&
+    typeof (value as { e?: unknown }).e === "string" &&
+    ((value as { e: string }).e).startsWith(prefix)
   );
 }
 
@@ -97,15 +111,25 @@ export function redactPvuvBody(
   }
   try {
     const cleaned = redactValue(JSON.parse(body));
-    if (options.dropPageviews) {
+    const shouldKeep = (item: unknown): boolean => {
+      if (options.allowedEventPrefix) {
+        return matchesAllowedPrefix(item, options.allowedEventPrefix);
+      }
+      if (options.dropPageviews) {
+        return !isPageviewEntry(item);
+      }
+      return true;
+    };
+
+    if (options.allowedEventPrefix || options.dropPageviews) {
       if (Array.isArray(cleaned)) {
-        const kept = cleaned.filter((item) => !isPageviewEntry(item));
+        const kept = cleaned.filter(shouldKeep);
         if (kept.length === 0) {
           return null;
         }
         return JSON.stringify(kept);
       }
-      if (isPageviewEntry(cleaned)) {
+      if (!shouldKeep(cleaned)) {
         return null;
       }
     }

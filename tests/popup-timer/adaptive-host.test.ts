@@ -238,18 +238,26 @@ describe("Web Worker heartbeat, MediaSession, and beforeunload lifecycle", () =>
     expect(fakeTarget.removeEventListener).toHaveBeenCalledTimes(1);
   });
 
-  it("verifies real WebKit Video PiP entry and rejects silent no-ops", async () => {
+  it("verifies real WebKit Video PiP entry with 700ms default timeout and rejects silent no-ops", async () => {
     vi.useFakeTimers();
 
     const noopVideo = document.createElement("video") as WebKitPipVideoElement;
     noopVideo.webkitPresentationMode = "inline";
-    const noopPromise = verifyWebkitPipEntry(noopVideo, 300);
-    vi.advanceTimersByTime(310);
+    let settled = false;
+    const noopPromise = verifyWebkitPipEntry(noopVideo).then((res) => {
+      settled = true;
+      return res;
+    });
+    vi.advanceTimersByTime(400);
+    await Promise.resolve();
+    expect(settled).toBe(false);
+
+    vi.advanceTimersByTime(320);
     await expect(noopPromise).resolves.toBe(false);
 
     const enteringVideo = document.createElement("video") as WebKitPipVideoElement;
     enteringVideo.webkitPresentationMode = "inline";
-    const enterPromise = verifyWebkitPipEntry(enteringVideo, 300);
+    const enterPromise = verifyWebkitPipEntry(enteringVideo);
     enteringVideo.webkitPresentationMode = "picture-in-picture";
     enteringVideo.dispatchEvent(new Event("webkitpresentationmodechanged"));
     await expect(enterPromise).resolves.toBe(true);
@@ -388,14 +396,20 @@ describe("PVUV popup_* analytics namespace and QA isolation", () => {
     expect(document.head.querySelectorAll("script").length).toBe(scriptsBefore);
   });
 
-  it("drops automatic pageviews on /popup-timer/window while keeping redacted popup_* events", () => {
-    const onlyPageview = JSON.stringify([
+  it("allowlists only popup_* events on /popup-timer/window, dropping pageview and page_leave", () => {
+    const onlyAutoEvents = JSON.stringify([
       {
         e: "pageview",
         u: "https://timeoverlay.co/popup-timer/window?ch=secret123&mode=countdown",
       },
+      {
+        e: "page_leave",
+        u: "https://timeoverlay.co/popup-timer/window?ch=secret123",
+      },
     ]);
-    expect(redactPvuvBody(onlyPageview, { dropPageviews: true })).toBeNull();
+    expect(
+      redactPvuvBody(onlyAutoEvents, { allowedEventPrefix: "popup_" }),
+    ).toBeNull();
 
     const mixedBatch = JSON.stringify([
       {
@@ -403,17 +417,36 @@ describe("PVUV popup_* analytics namespace and QA isolation", () => {
         u: "https://timeoverlay.co/popup-timer/window?ch=secret123",
       },
       {
+        e: "page_leave",
+        u: "https://timeoverlay.co/popup-timer/window?ch=secret123",
+      },
+      {
+        e: "popup_control_used",
+        u: "https://timeoverlay.co/popup-timer/window?ch=secret123&sec=300",
+        p: { popupAction: "pause", popupRenderMode: "window_open" },
+      },
+      {
         e: "popup_completed",
         u: "https://timeoverlay.co/popup-timer/window?ch=secret123&sec=300",
-        p: { popupRenderMode: "window_open", popupTimerMode: "countdown", popupDurationSec: 300 },
+        p: {
+          popupRenderMode: "window_open",
+          popupTimerMode: "countdown",
+          popupDurationSec: 300,
+        },
       },
     ]);
-    const cleaned = redactPvuvBody(mixedBatch, { dropPageviews: true });
+    const cleaned = redactPvuvBody(mixedBatch, {
+      allowedEventPrefix: "popup_",
+    });
     expect(cleaned).not.toBeNull();
     const parsed = JSON.parse(cleaned!);
-    expect(parsed).toHaveLength(1);
-    expect(parsed[0].e).toBe("popup_completed");
+    expect(parsed).toHaveLength(2);
+    expect(parsed.map((item: { e: string }) => item.e)).toEqual([
+      "popup_control_used",
+      "popup_completed",
+    ]);
     expect(parsed[0].u).toBe("https://timeoverlay.co/popup-timer/window");
+    expect(parsed[1].u).toBe("https://timeoverlay.co/popup-timer/window");
     expect(cleaned).not.toContain("secret123");
   });
 });

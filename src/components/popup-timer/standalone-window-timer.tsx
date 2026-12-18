@@ -37,6 +37,7 @@ export function StandaloneWindowTimer() {
     createPopupTimerState({ ...DEFAULT_POPUP_CONFIG, autoStart: false }),
   );
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
+  const [pulseActive, setPulseActive] = useState(false);
   const [audioUnlocked, setAudioUnlocked] = useState(false);
   const [motherOnline, setMotherOnline] = useState(false);
 
@@ -131,9 +132,23 @@ export function StandaloneWindowTimer() {
       channel.postHello();
     }
 
-    // Unlock Web Audio on the very first interaction inside the standalone window.
+    // Unlock Web Audio on the very first interaction inside the standalone window,
+    // and remove the listeners as soon as unlock succeeds.
+    const removeGestureListeners = () => {
+      window.removeEventListener("pointerdown", onFirstGesture);
+      window.removeEventListener("keydown", onFirstGesture);
+    };
     const onFirstGesture = () => {
       unlockAudioNow();
+      if (audioUnlockedRef.current || audioRef.current?.isUnlocked()) {
+        removeGestureListeners();
+      } else {
+        window.setTimeout(() => {
+          if (audioUnlockedRef.current || audioRef.current?.isUnlocked()) {
+            removeGestureListeners();
+          }
+        }, 80);
+      }
     };
     window.addEventListener("pointerdown", onFirstGesture, { passive: true });
     window.addEventListener("keydown", onFirstGesture, { passive: true });
@@ -144,8 +159,7 @@ export function StandaloneWindowTimer() {
     window.addEventListener("pagehide", onUnload);
 
     return () => {
-      window.removeEventListener("pointerdown", onFirstGesture);
-      window.removeEventListener("keydown", onFirstGesture);
+      removeGestureListeners();
       window.removeEventListener("pagehide", onUnload);
       broadcastRef.current?.close();
       broadcastRef.current = null;
@@ -166,8 +180,23 @@ export function StandaloneWindowTimer() {
   );
 
   useEffect(() => {
-    const needsTick =
-      state.status === "running" || state.visualPulseUntilMs > nowMs;
+    const remainingPulseMs = state.visualPulseUntilMs - Date.now();
+    if (remainingPulseMs <= 0) {
+      setPulseActive(false);
+      return;
+    }
+    setPulseActive(true);
+    const id = window.setTimeout(() => {
+      setPulseActive(false);
+      setNowMs(Date.now());
+    }, remainingPulseMs + 20);
+    return () => {
+      window.clearTimeout(id);
+    };
+  }, [state.visualPulseUntilMs]);
+
+  useEffect(() => {
+    const needsTick = state.status === "running" || pulseActive;
     if (!needsTick) {
       return;
     }
@@ -206,7 +235,7 @@ export function StandaloneWindowTimer() {
     return () => {
       window.clearInterval(id);
     };
-  }, [ensureAudio, nowMs, state.status, state.visualPulseUntilMs]);
+  }, [ensureAudio, pulseActive, state.status]);
 
   const snapshot = useMemo(
     () => computePopupSnapshot(state, nowMs),

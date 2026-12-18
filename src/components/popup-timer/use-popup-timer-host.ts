@@ -64,12 +64,19 @@ type UsePopupTimerHostOptions = {
   initialConfig?: Partial<PopupTimerConfig>;
   labels: PopupTimerUiLabels;
   locale?: EnabledLocale;
+  /**
+   * Whether to proactively pre-warm the hidden Video PiP canvas+video rig on
+   * mount (true for `/popup-timer` Studio; false for QuickPopOutButton on
+   * existing pages, which calls `prewarmVideoPipNow()` lazily on hover/focus/touch).
+   */
+  prewarmVideoPip?: boolean;
 };
 
 export function usePopupTimerHost({
   initialConfig,
   labels,
   locale = "en",
+  prewarmVideoPip = false,
 }: UsePopupTimerHostOptions) {
   const [state, setState] = useState<PopupTimerState>(() =>
     createPopupTimerState({
@@ -79,6 +86,7 @@ export function usePopupTimerHost({
     }),
   );
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
+  const [pulseActive, setPulseActive] = useState(false);
   const [activeRenderMode, setActiveRenderMode] =
     useState<PopupRenderMode | null>(null);
   const [pipContainer, setPipContainer] = useState<HTMLElement | null>(null);
@@ -112,14 +120,25 @@ export function usePopupTimerHost({
   );
   const senderIdRef = useRef<string>(createPopupChannelId());
 
-  // Probe capabilities on mount and pre-warm Video PiP rig on Safari / mobile
-  // so webkitSetPresentationMode can run synchronously on user click.
+  const prewarmVideoPipNow = useCallback(() => {
+    const caps = probePopupCapabilities();
+    if (caps.supportsDocumentPip || !caps.supportsVideoPip) {
+      return;
+    }
+    if (!prewarmedRigRef.current) {
+      prewarmedRigRef.current = createPrewarmedVideoPipRig();
+    }
+    prewarmedRigRef.current.prepare();
+  }, []);
+
+  // Probe capabilities on mount; only proactively pre-warm Video PiP when
+  // opted in (Studio page), avoiding hidden canvas/video creation on legacy pages.
   useEffect(() => {
     const caps = probePopupCapabilities();
     setCapabilities(caps);
     setNowMs(Date.now());
 
-    if (!caps.supportsDocumentPip && caps.supportsVideoPip) {
+    if (prewarmVideoPip && !caps.supportsDocumentPip && caps.supportsVideoPip) {
       const rig = createPrewarmedVideoPipRig();
       prewarmedRigRef.current = rig;
       rig.prepare();
@@ -141,7 +160,7 @@ export function usePopupTimerHost({
       };
     }
     return undefined;
-  }, []);
+  }, [prewarmVideoPip]);
 
   const ensureAudio = useCallback(() => {
     audioRef.current ??= new PopupAudioSynthesizer();
@@ -177,7 +196,18 @@ export function usePopupTimerHost({
   }, []);
 
   const teardownActiveSession = useCallback(
-    async (closeExternalWindow = true) => {
+    async (
+      options:
+        | boolean
+        | { closePip?: boolean; closeIndependentWindow?: boolean } = true,
+    ) => {
+      const closePip =
+        typeof options === "boolean" ? options : (options.closePip ?? true);
+      const closeIndependentWindow =
+        typeof options === "boolean"
+          ? options
+          : (options.closeIndependentWindow ?? true);
+
       detachBeforeUnload();
       releaseWakeLock();
 
@@ -185,7 +215,7 @@ export function usePopupTimerHost({
         const win = pipWindowRef.current;
         pipWindowRef.current = null;
         setPipContainer(null);
-        if (closeExternalWindow) {
+        if (closePip) {
           try {
             win.close();
           } catch {
@@ -203,7 +233,7 @@ export function usePopupTimerHost({
       if (independentWinRef.current) {
         const win = independentWinRef.current;
         independentWinRef.current = null;
-        if (closeExternalWindow) {
+        if (closeIndependentWindow) {
           try {
             if (!win.closed) {
               win.close();
@@ -214,13 +244,15 @@ export function usePopupTimerHost({
         }
       }
 
-      closeBroadcast(!closeExternalWindow);
+      closeBroadcast(!closeIndependentWindow);
       setActiveRenderMode(null);
     },
     [closeBroadcast, detachBeforeUnload, releaseWakeLock],
   );
 
-  // Notify standalone window if mother tab closes so it knows to handle audio itself.
+  // On SPA unmount or pagehide, close mother-dependent PiP sessions cleanly,
+  // but NEVER close an independent `window_open` timer (notify `mother_closed`
+  // so it continues running standalone).
   useEffect(() => {
     const onPageHide = () => {
       broadcastRef.current?.postMotherClosed();
@@ -228,7 +260,10 @@ export function usePopupTimerHost({
     window.addEventListener("pagehide", onPageHide);
     return () => {
       window.removeEventListener("pagehide", onPageHide);
-      void teardownActiveSession(true);
+      void teardownActiveSession({
+        closePip: true,
+        closeIndependentWindow: false,
+      });
       prewarmedRigRef.current?.dispose();
       prewarmedRigRef.current = null;
       audioRef.current?.dispose();
@@ -282,11 +317,32 @@ export function usePopupTimerHost({
     [ensureAudio],
   );
 
-  // Wall-clock refresh loop: uses a Blob Web Worker heartbeat while Document PiP
-  // is active so backgrounded tabs (>5m intensive throttling) never stall updates.
+  const handleCompletionCheckRef = useRef(handleCompletionCheck);
+  handleCompletionCheckRef.current = handleCompletionCheck;
+
+  // Separate pulse-active timer so the main tick/Worker heartbeat effect NEVER
+  // depends on `nowMs` (preventing Worker recreation on every tick).
   useEffect(() => {
-    const needsTick =
-      state.status === "running" || state.visualPulseUntilMs > nowMs;
+    const remainingPulseMs = state.visualPulseUntilMs - Date.now();
+    if (remainingPulseMs <= 0) {
+      setPulseActive(false);
+      return;
+    }
+    setPulseActive(true);
+    const id = window.setTimeout(() => {
+      setPulseActive(false);
+      setNowMs(Date.now());
+    }, remainingPulseMs + 20);
+    return () => {
+      window.clearTimeout(id);
+    };
+  }, [state.visualPulseUntilMs]);
+
+  // Wall-clock refresh loop: uses a single persistent Blob Web Worker heartbeat
+  // while Document PiP is active so backgrounded tabs (>5m intensive throttling)
+  // never stall updates and never recreate Workers per tick.
+  useEffect(() => {
+    const needsTick = state.status === "running" || pulseActive;
     if (!needsTick) {
       return;
     }
@@ -294,7 +350,7 @@ export function usePopupTimerHost({
     const onTick = () => {
       const tickNow = Date.now();
       setNowMs(tickNow);
-      handleCompletionCheck(tickNow);
+      handleCompletionCheckRef.current(tickNow);
     };
 
     if (activeRenderMode === "doc_pip") {
@@ -309,13 +365,7 @@ export function usePopupTimerHost({
     return () => {
       window.clearInterval(id);
     };
-  }, [
-    activeRenderMode,
-    handleCompletionCheck,
-    nowMs,
-    state.status,
-    state.visualPulseUntilMs,
-  ]);
+  }, [activeRenderMode, pulseActive, state.status]);
 
   // Monitor independent window closure
   useEffect(() => {
@@ -777,6 +827,7 @@ export function usePopupTimerHost({
     wakeLockActive,
     popupBlocked,
     clearPopupBlocked,
+    prewarmVideoPipNow,
     launch,
     launchMobileVideoPip,
     closeFloating,

@@ -111,13 +111,14 @@ describe("localized SEO helpers", () => {
 
   it("emits localized homepage, stream tools, trust, guide, and comparison entries", () => {
     const entries = buildSitemapEntries();
-    // homepage × 17 locales + 2 stream tool pages × published locales (Batch 1: EN + 6 Tier A)
+    // homepage × 17 locales + /popup-timer × 17 locales + 2 stream tool pages × published locales
     // + /pro sales page × 17 locales
     // + (5 supporting + 6 guides + 1 comparison) × 2 locales
     // + 1 English-only product page (/presenter-timer) and its 4 topic pages
     // + 4 English-only live synced stage timer pages.
     expect(entries.length).toBe(
       17 +
+        17 +
         streamToolPublishedLocales.length * 2 +
         17 +
         (5 + 6 + 1) * 2 +
@@ -213,7 +214,7 @@ describe("localized SEO helpers", () => {
       rules: {
         userAgent: "*",
         allow: "/",
-        disallow: ["/sync/"],
+        disallow: ["/sync/", "/popup-timer/window"],
       },
     });
   });

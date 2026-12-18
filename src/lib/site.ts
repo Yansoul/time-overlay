@@ -154,8 +154,18 @@ type StageToolRouteDefinition = {
   readonly lastReviewed: string;
 };
 
+// Dedicated 17-locale always-on-top floating popup timer page.
+type PopupToolRouteDefinition = {
+  readonly href: "/popup-timer";
+  readonly changeFrequency: "weekly";
+  readonly priority: 0.9;
+  readonly locales: readonly AppLocale[];
+  readonly lastReviewed: string;
+};
+
 type PublicRouteDefinition =
   | HomepageRouteDefinition
+  | PopupToolRouteDefinition
   | StreamToolRouteDefinition
   | StageToolRouteDefinition
   | GuideRouteDefinition
@@ -297,8 +307,21 @@ const stageToolRoutes: readonly StageToolRouteDefinition[] =
     lastReviewed: STAGE_TOOLS_REVIEWED_AT,
   }));
 
+export const POPUP_TIMER_PATH = "/popup-timer" as const;
+export const POPUP_TIMER_WINDOW_PATH = "/popup-timer/window" as const;
+export const POPUP_TIMER_REVIEWED_AT = "2026-12-18";
+
+const popupToolRoute: PopupToolRouteDefinition = {
+  href: POPUP_TIMER_PATH,
+  changeFrequency: "weekly",
+  priority: 0.9,
+  locales: enabledLocales,
+  lastReviewed: POPUP_TIMER_REVIEWED_AT,
+};
+
 export const publicRouteDefinitions: readonly PublicRouteDefinition[] = [
   homepageRoute,
+  popupToolRoute,
   ...streamToolRoutes,
   proRoute,
   ...supportingRoutes,
@@ -472,7 +495,7 @@ export function buildRobotsDefinition(): MetadataRoute.Robots {
     rules: {
       userAgent: "*",
       allow: "/",
-      disallow: ["/sync/"],
+      disallow: ["/sync/", POPUP_TIMER_WINDOW_PATH],
     },
     sitemap: new URL("/sitemap.xml", siteConfig.url).toString(),
     host: siteConfig.url,

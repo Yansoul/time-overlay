@@ -4,8 +4,10 @@ import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 
 import { Pause, Play, ScanLine, RotateCcw } from "lucide-react";
 
+import { QuickPopOutButton } from "@/components/popup-timer/quick-pop-out-button";
 import { Button } from "@/components/ui/button";
 import type { RootPageContent } from "@/content/root/types";
+import type { EnabledLocale } from "@/lib/i18n";
 import {
   advancePreviewPlayback,
   clampPreviewElapsedSeconds,
@@ -25,12 +27,14 @@ type PreviewPanelProps = {
   settings: GeneratorSettings;
   ui: RootPageContent["generatorUi"]["previewPanel"];
   onToggleSafeArea: () => void;
+  locale?: EnabledLocale;
 };
 
 export function PreviewPanel({
   settings,
   ui,
   onToggleSafeArea,
+  locale = "en",
 }: PreviewPanelProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const rafRef = useRef<number | null>(null);
@@ -236,6 +240,36 @@ export function PreviewPanel({
 
       <div className="space-y-4 px-5 py-5">
         <div className="relative flex min-h-72 items-center justify-center overflow-hidden border border-border/80 bg-[linear-gradient(180deg,rgba(8,11,16,0.96),rgba(9,10,14,0.98))] p-3 sm:p-4">
+          <QuickPopOutButton
+            locale={locale}
+            sourcePage="home"
+            className="absolute right-2.5 top-2.5 z-20"
+            getLaunchConfig={() => {
+              const remaining = Math.max(
+                1,
+                Math.round(
+                  getRemainingDurationSeconds(
+                    settings.timer.durationSeconds,
+                    elapsedSeconds,
+                  ),
+                ),
+              );
+              const useRemaining =
+                elapsedSeconds > 0 && remaining < settings.timer.durationSeconds;
+              return {
+                mode: "countdown",
+                durationSec: useRemaining
+                  ? remaining
+                  : Math.max(1, Math.round(settings.timer.durationSeconds)),
+                theme:
+                  settings.canvas.backgroundMode === "solid" &&
+                  settings.canvas.backgroundColor.toLowerCase() === "#ffffff"
+                    ? "light"
+                    : "dark",
+                autoStart: true,
+              };
+            }}
+          />
           <div className="relative max-w-full" style={previewFrameStyle}>
             {previewFontError ? (
               <p

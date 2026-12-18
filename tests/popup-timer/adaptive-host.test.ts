@@ -1,0 +1,331 @@
+// @vitest-environment jsdom
+// @vitest-environment-options {"url":"https://timeoverlay.co/popup-timer"}
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import {
+  attachBeforeUnloadGuard,
+  bindPopupMediaSession,
+  createHeartbeatScheduler,
+  probePopupCapabilities,
+  resolveFallbackRenderMode,
+  selectPopupRenderMode,
+} from "@/lib/popup-timer/adaptive-host";
+import {
+  isPopupQaSession,
+  trackPopupCompleted,
+  trackPopupControlUsed,
+  trackPopupLaunched,
+  trackPopupPresetSaved,
+} from "@/lib/popup-timer/analytics";
+
+describe("4-tier adaptive capability probing and fallback", () => {
+  it("selects doc_pip on desktop Chromium, video_pip on desktop Safari, window_open on Firefox, and mobile_fullscreen on mobile", () => {
+    const desktopChrome = probePopupCapabilities({
+      userAgent:
+        "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36",
+      hasDocumentPip: true,
+      hasStandardVideoPip: true,
+      hasCanvasCaptureStream: true,
+    });
+    expect(selectPopupRenderMode(desktopChrome)).toBe("doc_pip");
+    expect(
+      selectPopupRenderMode(desktopChrome, { preferIndependentWindow: true }),
+    ).toBe("window_open");
+
+    const desktopSafari = probePopupCapabilities({
+      userAgent:
+        "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_7) AppleWebKit/605.1.15 Version/18.0 Safari/605.1.15",
+      hasDocumentPip: false,
+      hasWebkitVideoPip: true,
+      hasCanvasCaptureStream: true,
+    });
+    expect(selectPopupRenderMode(desktopSafari)).toBe("video_pip");
+
+    const desktopFirefox = probePopupCapabilities({
+      userAgent:
+        "Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:132.0) Gecko/20100101 Firefox/132.0",
+      hasDocumentPip: false,
+      hasStandardVideoPip: false,
+      hasWebkitVideoPip: false,
+      hasCanvasCaptureStream: true,
+    });
+    expect(selectPopupRenderMode(desktopFirefox)).toBe("window_open");
+
+    const iphoneSafari = probePopupCapabilities({
+      userAgent:
+        "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148 Safari/604.1",
+      hasDocumentPip: false,
+      hasWebkitVideoPip: true,
+      hasCanvasCaptureStream: true,
+    });
+    expect(iphoneSafari.isMobile).toBe(true);
+    expect(iphoneSafari.supportsVideoPip).toBe(true);
+    expect(selectPopupRenderMode(iphoneSafari)).toBe("mobile_fullscreen");
+  });
+
+  it("degrades seamlessly when a higher tier fails", () => {
+    const withVideoPip = probePopupCapabilities({
+      hasDocumentPip: true,
+      hasStandardVideoPip: true,
+      hasCanvasCaptureStream: true,
+    });
+    const withoutVideoPip = probePopupCapabilities({
+      hasDocumentPip: true,
+      hasStandardVideoPip: false,
+      hasCanvasCaptureStream: false,
+    });
+    const mobile = probePopupCapabilities({
+      isCoarseMobileViewport: true,
+      hasWebkitVideoPip: true,
+      hasCanvasCaptureStream: true,
+    });
+
+    expect(resolveFallbackRenderMode("doc_pip", withVideoPip)).toBe("video_pip");
+    expect(resolveFallbackRenderMode("doc_pip", withoutVideoPip)).toBe(
+      "window_open",
+    );
+    expect(resolveFallbackRenderMode("video_pip", withVideoPip)).toBe(
+      "window_open",
+    );
+    expect(resolveFallbackRenderMode("video_pip", mobile)).toBe(
+      "mobile_fullscreen",
+    );
+  });
+});
+
+describe("Web Worker heartbeat, MediaSession, and beforeunload lifecycle", () => {
+  it("uses an inline Blob Web Worker when available and revokes + terminates cleanly", () => {
+    const onTick = vi.fn();
+    const holder: { onMessage: ((ev: MessageEvent) => void) | null } = {
+      onMessage: null,
+    };
+    const postMessage = vi.fn();
+    const terminate = vi.fn();
+
+    class FakeWorker {
+      public onmessage: ((ev: MessageEvent) => void) | null = null;
+      public onerror: (() => void) | null = null;
+      constructor(public url: string) {}
+      postMessage(msg: unknown) {
+        postMessage(msg);
+        holder.onMessage = this.onmessage;
+      }
+      terminate() {
+        terminate();
+      }
+    }
+
+    const createObjectURL = vi.fn(() => "blob:mock-worker");
+    const revokeObjectURL = vi.fn();
+
+    const scheduler = createHeartbeatScheduler(onTick, 220, {
+      WorkerCtor: FakeWorker as unknown as typeof Worker,
+      BlobCtor: Blob,
+      createObjectURL,
+      revokeObjectURL,
+    });
+
+    scheduler.start();
+    expect(scheduler.isUsingWorker()).toBe(true);
+    expect(postMessage).toHaveBeenCalledWith({ type: "start", intervalMs: 220 });
+
+    holder.onMessage?.({ data: "tick" } as MessageEvent);
+    expect(onTick).toHaveBeenCalledTimes(1);
+
+    scheduler.stop();
+    expect(postMessage).toHaveBeenCalledWith({ type: "stop" });
+    expect(terminate).toHaveBeenCalledTimes(1);
+    expect(revokeObjectURL).toHaveBeenCalledWith("blob:mock-worker");
+    expect(scheduler.isUsingWorker()).toBe(false);
+  });
+
+  it("falls back to setInterval when Worker construction fails", () => {
+    vi.useFakeTimers();
+    const onTick = vi.fn();
+    const ThrowingWorker = class {
+      constructor() {
+        throw new Error("worker blocked");
+      }
+    };
+
+    const scheduler = createHeartbeatScheduler(onTick, 200, {
+      WorkerCtor: ThrowingWorker as unknown as typeof Worker,
+      BlobCtor: Blob,
+      createObjectURL: () => "blob:unused",
+      revokeObjectURL: () => undefined,
+    });
+
+    scheduler.start();
+    expect(scheduler.isUsingWorker()).toBe(false);
+    vi.advanceTimersByTime(650);
+    expect(onTick).toHaveBeenCalledTimes(3);
+
+    scheduler.stop();
+    vi.advanceTimersByTime(600);
+    expect(onTick).toHaveBeenCalledTimes(3);
+    vi.useRealTimers();
+  });
+
+  it("binds and cleans up MediaSession play/pause handlers", () => {
+    const handlers = new Map<string, (() => void) | null>();
+    const fakeMediaSession = {
+      metadata: null as unknown,
+      playbackState: "none" as MediaSessionPlaybackState,
+      setActionHandler: vi.fn(
+        (action: MediaSessionAction, handler: (() => void) | null) => {
+          handlers.set(action, handler);
+        },
+      ),
+    };
+
+    const onPlay = vi.fn();
+    const onPause = vi.fn();
+
+    const binding = bindPopupMediaSession(
+      { onPlay, onPause },
+      "Pop Up Timer",
+      { mediaSession: fakeMediaSession as unknown as MediaSession },
+    );
+
+    binding.updatePlaybackState("running");
+    expect(fakeMediaSession.playbackState).toBe("playing");
+    handlers.get("pause")?.();
+    expect(onPause).toHaveBeenCalledTimes(1);
+
+    binding.updatePlaybackState("paused");
+    expect(fakeMediaSession.playbackState).toBe("paused");
+    handlers.get("play")?.();
+    expect(onPlay).toHaveBeenCalledTimes(1);
+
+    binding.cleanup();
+    expect(handlers.get("play")).toBeNull();
+    expect(handlers.get("pause")).toBeNull();
+    expect(fakeMediaSession.playbackState).toBe("none");
+  });
+
+  it("attaches beforeunload only while active and removes it immediately on detach", () => {
+    const listeners = new Set<EventListener>();
+    const fakeTarget = {
+      addEventListener: vi.fn((_type: string, fn: EventListener) => {
+        listeners.add(fn);
+      }),
+      removeEventListener: vi.fn((_type: string, fn: EventListener) => {
+        listeners.delete(fn);
+      }),
+    };
+
+    const detach = attachBeforeUnloadGuard(
+      fakeTarget as unknown as Pick<Window, "addEventListener" | "removeEventListener">,
+    );
+    expect(listeners.size).toBe(1);
+
+    const preventDefault = vi.fn();
+    const event = { preventDefault, returnValue: undefined } as unknown as BeforeUnloadEvent;
+    for (const fn of listeners) {
+      fn(event);
+    }
+    expect(preventDefault).toHaveBeenCalledTimes(1);
+
+    detach();
+    detach(); // idempotent
+    expect(listeners.size).toBe(0);
+    expect(fakeTarget.removeEventListener).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("PVUV popup_* analytics namespace and QA isolation", () => {
+  beforeEach(() => {
+    vi.stubEnv("NODE_ENV", "production");
+    window.pvuv = vi.fn<(...args: unknown[]) => void>();
+    window.gtag = vi.fn<(...args: unknown[]) => void>();
+    window.history.replaceState(null, "", "/popup-timer");
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.restoreAllMocks();
+    delete window.pvuv;
+    delete window.gtag;
+  });
+
+  it("emits strictly namespaced popup* attributes for all 4 events", () => {
+    trackPopupLaunched({
+      popupRenderMode: "doc_pip",
+      popupTimerMode: "countdown",
+      popupDurationSec: 600,
+      popupSourcePage: "popup-timer",
+      popupLaunchTrigger: "preset",
+    });
+    expect(window.pvuv).toHaveBeenLastCalledWith("event", "popup_launched", {
+      popupRenderMode: "doc_pip",
+      popupTimerMode: "countdown",
+      popupDurationSec: 600,
+      popupSourcePage: "popup-timer",
+      popupLaunchTrigger: "preset",
+    });
+
+    // Stopwatch duration always records 0
+    trackPopupLaunched({
+      popupRenderMode: "video_pip",
+      popupTimerMode: "stopwatch",
+      popupDurationSec: 999,
+      popupSourcePage: "obs-countdown-timer",
+      popupLaunchTrigger: "quick_button",
+    });
+    expect(window.pvuv).toHaveBeenLastCalledWith("event", "popup_launched", {
+      popupRenderMode: "video_pip",
+      popupTimerMode: "stopwatch",
+      popupDurationSec: 0,
+      popupSourcePage: "obs-countdown-timer",
+      popupLaunchTrigger: "quick_button",
+    });
+
+    trackPopupControlUsed({
+      popupAction: "add_1m",
+      popupRenderMode: "doc_pip",
+    });
+    expect(window.pvuv).toHaveBeenLastCalledWith("event", "popup_control_used", {
+      popupAction: "add_1m",
+      popupRenderMode: "doc_pip",
+    });
+
+    trackPopupCompleted({
+      popupRenderMode: "mobile_fullscreen",
+      popupTimerMode: "countdown",
+      popupDurationSec: 300,
+    });
+    expect(window.pvuv).toHaveBeenLastCalledWith("event", "popup_completed", {
+      popupRenderMode: "mobile_fullscreen",
+      popupTimerMode: "countdown",
+      popupDurationSec: 300,
+    });
+
+    trackPopupPresetSaved({ popupSaveKind: "link" });
+    expect(window.pvuv).toHaveBeenLastCalledWith("event", "popup_preset_saved", {
+      popupSaveKind: "link",
+    });
+  });
+
+  it("suppresses popup_* telemetry during ?qa=1 sessions", () => {
+    expect(isPopupQaSession("?qa=1")).toBe(true);
+    expect(isPopupQaSession("?mode=countdown")).toBe(false);
+
+    window.history.replaceState(null, "", "/popup-timer?qa=1");
+    trackPopupLaunched({
+      popupRenderMode: "doc_pip",
+      popupTimerMode: "countdown",
+      popupDurationSec: 600,
+      popupSourcePage: "popup-timer",
+      popupLaunchTrigger: "preset",
+    });
+    trackPopupControlUsed({ popupAction: "pause", popupRenderMode: "doc_pip" });
+    trackPopupCompleted({
+      popupRenderMode: "doc_pip",
+      popupTimerMode: "countdown",
+      popupDurationSec: 600,
+    });
+    trackPopupPresetSaved({ popupSaveKind: "bookmark" });
+
+    expect(window.pvuv).not.toHaveBeenCalled();
+  });
+});

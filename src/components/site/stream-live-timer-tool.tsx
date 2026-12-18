@@ -26,6 +26,7 @@ import {
   newFeedbackCard,
   type FeedbackCardState,
 } from "@/components/generator/live-link-feedback";
+import { QuickPopOutButton } from "@/components/popup-timer/quick-pop-out-button";
 import { Button } from "@/components/ui/button";
 import { getLiveLinkCopy } from "@/content/live-link";
 import type { StreamToolUiLabels } from "@/content/stream-tools/types";
@@ -646,6 +647,36 @@ export function StreamLiveTimerTool({
                   : undefined
               }
             >
+              <QuickPopOutButton
+                locale={locale}
+                sourcePage={
+                  pagePath.endsWith("/stream-timer")
+                    ? "stream-timer"
+                    : "obs-countdown-timer"
+                }
+                className="absolute right-2.5 top-2.5 z-20"
+                getLaunchConfig={() => {
+                  const remaining = Math.max(
+                    1,
+                    Math.round(
+                      getRemainingDurationSeconds(
+                        previewDurationSeconds,
+                        elapsedSeconds,
+                      ),
+                    ),
+                  );
+                  const useRemaining =
+                    mode !== "countup" &&
+                    elapsedSeconds > 0 &&
+                    remaining < previewDurationSeconds;
+                  return {
+                    mode: mode === "countup" ? "stopwatch" : "countdown",
+                    durationSec: useRemaining ? remaining : previewDurationSeconds,
+                    theme: "dark",
+                    autoStart: true,
+                  };
+                }}
+              />
               <div className="relative max-w-full" style={previewFrameStyle}>
                 <canvas
                   ref={canvasRef}

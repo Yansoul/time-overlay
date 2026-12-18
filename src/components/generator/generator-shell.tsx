@@ -1,5 +1,6 @@
 "use client";
 
+import { isEnabledLocale } from "@/lib/i18n";
 import { quoteAnalytics } from "@/lib/pro/regional-pricing";
 
 import {
@@ -2932,6 +2933,7 @@ export function GeneratorShell({ hero, ui }: GeneratorShellProps) {
                 settings={deferredSettings}
                 ui={ui.previewPanel}
                 onToggleSafeArea={handleToggleSafeArea}
+                locale={isEnabledLocale(liveLinkLocale) ? liveLinkLocale : "en"}
               />
             </div>
             <div className="xl:col-start-1 xl:row-start-1">

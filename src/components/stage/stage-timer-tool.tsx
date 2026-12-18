@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Loader2, Pause, Play, Radio, RotateCcw } from "lucide-react";
 
+import { QuickPopOutButton } from "@/components/popup-timer/quick-pop-out-button";
 import { StageShareModal } from "@/components/stage/stage-share-modal";
 import { StageTimerDisplayView } from "@/components/sync/stage-timer-display-view";
 import { Button } from "@/components/ui/button";
@@ -188,6 +189,33 @@ export function StageTimerTool({ slug, preset }: StageTimerToolProps) {
           <div className="p-3.5 sm:p-4">
             {/* Fixed aspect ratio prevents layout shift across SSR & hydration */}
             <div className="relative aspect-[16/9] min-h-[210px] w-full overflow-hidden border border-border/80 bg-black sm:min-h-[290px]">
+              <QuickPopOutButton
+                locale="en"
+                sourcePage={slug}
+                className="absolute right-2.5 top-2.5 z-20"
+                getLaunchConfig={() => {
+                  const activeRemainingSec =
+                    previewMode === "live" && elapsedMs > 0
+                      ? Math.max(1, Math.round(previewRemainingMs / 1000))
+                      : Math.max(1, Math.round(durationMs / 1000));
+                  const mappedTheme =
+                    theme === "clean-minimal"
+                      ? "light"
+                      : theme === "stage-dark"
+                        ? "stage"
+                        : theme === "stage-green"
+                          ? "focus"
+                          : "dark";
+                  return {
+                    mode: "countdown",
+                    durationSec: activeRemainingSec,
+                    theme: mappedTheme,
+                    overtimeEnabled,
+                    autoStart: true,
+                    label: cueText.trim() || undefined,
+                  };
+                }}
+              />
               <StageTimerDisplayView
                 remainingMs={previewRemainingMs}
                 durationMs={durationMs}

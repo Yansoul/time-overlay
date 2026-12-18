@@ -5,6 +5,7 @@ import { ObsStepDiagram } from "@/components/site/obs-step-diagram";
 import { SiteFooter } from "@/components/site/site-footer";
 import { SiteHeader } from "@/components/site/site-header";
 import { StreamLiveTimerTool } from "@/components/site/stream-live-timer-tool";
+import { getPopupHomepageCardCopy } from "@/content/popup-timer";
 import type { RootPageContent } from "@/content/root/types";
 import {
   getStreamToolUiLabels,
@@ -49,6 +50,8 @@ export function StreamToolPage({ locale, page, chrome }: StreamToolPageProps) {
   const otherToolPath =
     page.kind === "obs" ? "/stream-timer" : "/obs-countdown-timer";
   const otherToolHref = buildStreamToolPath(otherToolPath, locale);
+  const popupTimerHref = buildLocalizedPath("/popup-timer", locale);
+  const popupCard = getPopupHomepageCardCopy(locale);
   const guideHref = buildSecondaryContentPath(`/guides/${page.guideSlug}`, locale);
   const homeHref = buildLocalizedPath("/", locale);
   const hasVisibleSetupSteps = page.setupSteps.length > 0;
@@ -269,12 +272,21 @@ export function StreamToolPage({ locale, page, chrome }: StreamToolPageProps) {
             <h2 className="text-lg font-semibold tracking-tight text-foreground sm:text-xl">
               {page.relatedHeading}
             </h2>
-            <div className="grid gap-3 md:grid-cols-3">
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
               <Link
                 href={otherToolHref}
                 className="cyber-panel-muted cyber-chamfer flex items-center justify-between gap-3 px-4 py-4 text-sm font-medium text-foreground transition-colors hover:border-primary/60 hover:text-primary"
               >
                 <span>{page.otherToolLabel}</span>
+                <span aria-hidden="true" className="font-mono text-xs text-primary">
+                  &gt;
+                </span>
+              </Link>
+              <Link
+                href={popupTimerHref}
+                className="cyber-panel-muted cyber-chamfer flex items-center justify-between gap-3 px-4 py-4 text-sm font-medium text-foreground transition-colors hover:border-primary/60 hover:text-primary"
+              >
+                <span>{popupCard.title}</span>
                 <span aria-hidden="true" className="font-mono text-xs text-primary">
                   &gt;
                 </span>

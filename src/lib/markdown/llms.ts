@@ -10,6 +10,7 @@ import enRootPageContent from "@/content/root/en";
 import zhHansRootPageContent from "@/content/root/zh-hans";
 import enProPageContent from "@/content/pro-page/en";
 import zhHansProPageContent from "@/content/pro-page/zh-hans";
+import { getPopupTimerPageCopy } from "@/content/popup-timer";
 import { getStreamToolPageCopy } from "@/content/stream-tools";
 import { STAGE_TOOL_SLUGS, stageToolPages } from "@/content/stage-tools/en";
 import {
@@ -62,6 +63,7 @@ export function buildLlmsTxt(locale: EnabledLocale = defaultLocale): string {
   const compare = getComparePageContent(locale);
   const compareSlug = COMPARE_SLUGS[0];
   const guideContent = getGuideLocaleContent(locale);
+  const popupTool = getPopupTimerPageCopy(locale);
   const obsTool = getStreamToolPageCopy(locale, "obs");
   const streamTool = getStreamToolPageCopy(locale, "stream");
   const localizedStreamToolLines = streamToolPublishedLocales
@@ -82,6 +84,7 @@ export function buildLlmsTxt(locale: EnabledLocale = defaultLocale): string {
     "",
     locale === "zh-hans" ? "## 核心页面" : "## Core pages",
     `- [${siteConfig.name} generator](${abs(localized("/"))}): ${root.metadata.description} Markdown: ${abs(localizedMarkdown("/home"))}`,
+    `- [${popupTool.h1}](${abs(localized("/popup-timer"))}): ${popupTool.description}`,
     `- [${obsTool.h1}](${abs(buildStreamToolPath("/obs-countdown-timer", locale))}): ${obsTool.description}`,
     `- [${streamTool.h1}](${abs(buildStreamToolPath("/stream-timer", locale))}): ${streamTool.description}`,
     `- [Time Overlay Pro](${abs(localized("/pro"))}): ${proPageContent.metadata.description}`,

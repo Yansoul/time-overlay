@@ -97,6 +97,19 @@ const nextConfig: NextConfig = {
           },
         ],
       },
+      {
+        source: "/popup-timer/window",
+        headers: [
+          {
+            key: "X-Robots-Tag",
+            value: "noindex, nofollow",
+          },
+          {
+            key: "Cache-Control",
+            value: "no-store",
+          },
+        ],
+      },
     ];
   },
   async redirects() {

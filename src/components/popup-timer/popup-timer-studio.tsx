@@ -834,23 +834,27 @@ export function PopupTimerStudio({
         : null}
 
       {/* Tier 4: Mobile Fullscreen Focus View + Wake Lock + Optional Video PiP */}
-      {host.activeRenderMode === "mobile_fullscreen" ? (
-        <FloatingTimerSurface
-          state={host.state}
-          snapshot={host.snapshot}
-          labels={labels}
-          variant="mobile-fullscreen"
-          onTogglePlayPause={host.togglePlayPause}
-          onAddOneMinute={host.addOneMinute}
-          onReset={host.reset}
-          onToggleSound={host.toggleSound}
-          onCycleTheme={host.cycleTheme}
-          onClose={host.closeFloating}
-          onEnterMobilePip={host.launchMobileVideoPip}
-          showMobilePipButton={host.capabilities.supportsVideoPip}
-          wakeLockActive={host.wakeLockActive}
-        />
-      ) : null}
+      {host.activeRenderMode === "mobile_fullscreen" &&
+      typeof document !== "undefined"
+        ? createPortal(
+            <FloatingTimerSurface
+              state={host.state}
+              snapshot={host.snapshot}
+              labels={labels}
+              variant="mobile-fullscreen"
+              onTogglePlayPause={host.togglePlayPause}
+              onAddOneMinute={host.addOneMinute}
+              onReset={host.reset}
+              onToggleSound={host.toggleSound}
+              onCycleTheme={host.cycleTheme}
+              onClose={host.closeFloating}
+              onEnterMobilePip={host.launchMobileVideoPip}
+              showMobilePipButton={host.capabilities.supportsVideoPip}
+              wakeLockActive={host.wakeLockActive}
+            />,
+            document.body,
+          )
+        : null}
     </div>
   );
 }

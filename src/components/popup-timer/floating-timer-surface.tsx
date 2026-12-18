@@ -166,8 +166,10 @@ export function FloatingTimerSurface({
           ? `inset 0 0 0 4px ${palette.pulseColor}`
           : "none",
       }}
-      className={`relative flex select-none flex-col items-center justify-center overflow-hidden transition-colors duration-300 ${
-        isMobileFullscreen ? "fixed inset-0 z-[100] h-dvh w-screen" : "h-full min-h-screen w-full"
+      className={`flex select-none flex-col items-center justify-center overflow-hidden transition-colors duration-300 ${
+        isMobileFullscreen
+          ? "fixed inset-0 z-[100] h-dvh w-screen"
+          : "relative h-full min-h-screen w-full"
       }`}
     >
       {/* Top bar for mobile fullscreen (wake-lock indicator + close) */}

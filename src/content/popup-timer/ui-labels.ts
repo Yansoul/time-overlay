@@ -56,6 +56,9 @@ const EN_UI: PopupTimerUiLabels = {
   quickPopOutAria: "Pop out floating timer",
   popupBlockedHint:
     "Your browser blocked the mini window. Allow pop-ups for this site and click again.",
+  timerModeAriaLabel: "Timer mode",
+  floatingControlsAriaLabel: "Floating timer controls",
+  tapToEnableSoundLabel: "Click to enable completion chime",
 };
 
 export const popupTimerUiLabelsByLocale: Record<EnabledLocale, PopupTimerUiLabels> = {
@@ -112,6 +115,9 @@ export const popupTimerUiLabelsByLocale: Record<EnabledLocale, PopupTimerUiLabel
     quickPopOutLabel: "一键悬浮",
     quickPopOutAria: "弹出悬浮置顶计时器",
     popupBlockedHint: "浏览器拦截了小窗，请允许本站点弹出窗口后再点击一次。",
+    timerModeAriaLabel: "计时模式",
+    floatingControlsAriaLabel: "悬浮计时器控制栏",
+    tapToEnableSoundLabel: "点击启用到点提示音",
   },
   "zh-hant": {
     ...EN_UI,
@@ -165,6 +171,9 @@ export const popupTimerUiLabelsByLocale: Record<EnabledLocale, PopupTimerUiLabel
     quickPopOutLabel: "一鍵懸浮",
     quickPopOutAria: "彈出懸浮置頂計時器",
     popupBlockedHint: "瀏覽器封鎖了小視窗，請允許彈出視窗後再試一次。",
+    timerModeAriaLabel: "計時模式",
+    floatingControlsAriaLabel: "懸浮計時器控制列",
+    tapToEnableSoundLabel: "點擊啟用到點提示音",
   },
   ja: {
     ...EN_UI,
@@ -218,6 +227,9 @@ export const popupTimerUiLabelsByLocale: Record<EnabledLocale, PopupTimerUiLabel
     quickPopOutLabel: "ポップアウト",
     quickPopOutAria: "フローティングタイマーを起動",
     popupBlockedHint: "ポップアップがブロックされました。許可してからもう一度クリックしてください。",
+    timerModeAriaLabel: "タイマーモード",
+    floatingControlsAriaLabel: "フローティングタイマー操作",
+    tapToEnableSoundLabel: "クリックして終了チャイムを有効化",
   },
   ko: {
     ...EN_UI,
@@ -271,6 +283,9 @@ export const popupTimerUiLabelsByLocale: Record<EnabledLocale, PopupTimerUiLabel
     quickPopOutLabel: "팝업 띄우기",
     quickPopOutAria: "플로팅 팝업 타이머 열기",
     popupBlockedHint: "브라우저가 팝업 창을 차단했습니다. 허용 후 다시 눌러주세요.",
+    timerModeAriaLabel: "타이머 모드",
+    floatingControlsAriaLabel: "플로팅 타이머 컨트롤",
+    tapToEnableSoundLabel: "클릭하여 종료 알림음 켜기",
   },
   es: {
     ...EN_UI,
@@ -319,6 +334,9 @@ export const popupTimerUiLabelsByLocale: Record<EnabledLocale, PopupTimerUiLabel
     statusFinished: "Finalizado",
     quickPopOutLabel: "Flotante",
     quickPopOutAria: "Abrir temporizador flotante",
+    timerModeAriaLabel: "Modo de temporizador",
+    floatingControlsAriaLabel: "Controles del temporizador flotante",
+    tapToEnableSoundLabel: "Haz clic para activar el sonido",
   },
   pt: {
     ...EN_UI,
@@ -364,6 +382,9 @@ export const popupTimerUiLabelsByLocale: Record<EnabledLocale, PopupTimerUiLabel
     statusFinished: "Tempo esgotado",
     quickPopOutLabel: "Destacar",
     quickPopOutAria: "Abrir cronômetro flutuante",
+    timerModeAriaLabel: "Modo do cronômetro",
+    floatingControlsAriaLabel: "Controles do cronômetro flutuante",
+    tapToEnableSoundLabel: "Clique para ativar o alerta sonoro",
   },
   ru: {
     ...EN_UI,
@@ -409,6 +430,9 @@ export const popupTimerUiLabelsByLocale: Record<EnabledLocale, PopupTimerUiLabel
     statusFinished: "Время вышло",
     quickPopOutLabel: "Поверх окон",
     quickPopOutAria: "Открыть плавающий таймер",
+    timerModeAriaLabel: "Режим таймера",
+    floatingControlsAriaLabel: "Управление плавающим таймером",
+    tapToEnableSoundLabel: "Нажмите, чтобы включить сигнал",
   },
   fr: {
     ...EN_UI,
@@ -454,6 +478,9 @@ export const popupTimerUiLabelsByLocale: Record<EnabledLocale, PopupTimerUiLabel
     statusFinished: "Terminé",
     quickPopOutLabel: "Détacher",
     quickPopOutAria: "Détacher le minuteur flottant",
+    timerModeAriaLabel: "Mode du minuteur",
+    floatingControlsAriaLabel: "Commandes du minuteur flottant",
+    tapToEnableSoundLabel: "Cliquez pour activer le signal sonore",
   },
   de: {
     ...EN_UI,
@@ -499,6 +526,9 @@ export const popupTimerUiLabelsByLocale: Record<EnabledLocale, PopupTimerUiLabel
     statusFinished: "Zeit abgelaufen",
     quickPopOutLabel: "Lösen",
     quickPopOutAria: "Schwebenden Timer öffnen",
+    timerModeAriaLabel: "Timer-Modus",
+    floatingControlsAriaLabel: "Steuerung des schwebenden Timers",
+    tapToEnableSoundLabel: "Klicken, um Signalton zu aktivieren",
   },
   fi: {
     ...EN_UI,
@@ -523,6 +553,9 @@ export const popupTimerUiLabelsByLocale: Record<EnabledLocale, PopupTimerUiLabel
     copiedPresetLinkLabel: "Linkki kopioitu",
     quickPopOutLabel: "Kelluva",
     quickPopOutAria: "Avaa kelluva ajastin",
+    timerModeAriaLabel: "Ajastimen tila",
+    floatingControlsAriaLabel: "Kelluvan ajastimen ohjaimet",
+    tapToEnableSoundLabel: "Ota äänimerkki käyttöön klikkaamalla",
   },
   ar: {
     ...EN_UI,
@@ -550,6 +583,9 @@ export const popupTimerUiLabelsByLocale: Record<EnabledLocale, PopupTimerUiLabel
     mobileWakeLockActive: "الشاشة تبقى مضاءة",
     quickPopOutLabel: "عائم",
     quickPopOutAria: "فتح المؤقت العائم",
+    timerModeAriaLabel: "وضع المؤقت",
+    floatingControlsAriaLabel: "أدوات التحكم في المؤقت العائم",
+    tapToEnableSoundLabel: "انقر لتفعيل نغمة التنبيه",
   },
   th: {
     ...EN_UI,
@@ -576,6 +612,9 @@ export const popupTimerUiLabelsByLocale: Record<EnabledLocale, PopupTimerUiLabel
     mobilePipCta: "ภาพซ้อนภาพ",
     quickPopOutLabel: "ลอยหน้าจอ",
     quickPopOutAria: "เปิดหน้าต่างจับเวลาลอย",
+    timerModeAriaLabel: "โหมดจับเวลา",
+    floatingControlsAriaLabel: "ปุ่มควบคุมตัวจับเวลาลอย",
+    tapToEnableSoundLabel: "คลิกเพื่อเปิดเสียงแจ้งเตือน",
   },
   cs: {
     ...EN_UI,
@@ -600,6 +639,9 @@ export const popupTimerUiLabelsByLocale: Record<EnabledLocale, PopupTimerUiLabel
     copiedPresetLinkLabel: "Odkaz zkopírován",
     quickPopOutLabel: "Plovoucí",
     quickPopOutAria: "Otevřít plovoucí časovač",
+    timerModeAriaLabel: "Režim časovače",
+    floatingControlsAriaLabel: "Ovládání plovoucího časovače",
+    tapToEnableSoundLabel: "Kliknutím povolíte zvukový signál",
   },
   hi: {
     ...EN_UI,
@@ -626,6 +668,9 @@ export const popupTimerUiLabelsByLocale: Record<EnabledLocale, PopupTimerUiLabel
     mobilePipCta: "पिक्चर इन पिक्चर",
     quickPopOutLabel: "पॉप आउट",
     quickPopOutAria: "फ्लोटिंग टाइमर खोलें",
+    timerModeAriaLabel: "टाइमर मोड",
+    floatingControlsAriaLabel: "फ्लोटिंग टाइमर नियंत्रण",
+    tapToEnableSoundLabel: "ध्वनि चालू करने के लिए क्लिक करें",
   },
   nl: {
     ...EN_UI,
@@ -650,6 +695,9 @@ export const popupTimerUiLabelsByLocale: Record<EnabledLocale, PopupTimerUiLabel
     copiedPresetLinkLabel: "Link gekopieerd",
     quickPopOutLabel: "Zwevend",
     quickPopOutAria: "Open zwevende timer",
+    timerModeAriaLabel: "Timermodus",
+    floatingControlsAriaLabel: "Bediening zwevende timer",
+    tapToEnableSoundLabel: "Klik om eindsignaal te activeren",
   },
   sv: {
     ...EN_UI,
@@ -674,6 +722,9 @@ export const popupTimerUiLabelsByLocale: Record<EnabledLocale, PopupTimerUiLabel
     copiedPresetLinkLabel: "Länk kopierad",
     quickPopOutLabel: "Flytande",
     quickPopOutAria: "Öppna flytande timer",
+    timerModeAriaLabel: "Timerläge",
+    floatingControlsAriaLabel: "Kontroller för flytande timer",
+    tapToEnableSoundLabel: "Klicka för att aktivera ljudsignal",
   },
 };
 

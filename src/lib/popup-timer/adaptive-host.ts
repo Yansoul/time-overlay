@@ -181,8 +181,8 @@ const WORKER_HEARTBEAT_SOURCE = [
 
 /**
  * Drives periodic ticks via an inline Blob Web Worker so backgrounded tabs
- * (especially Safari Video PiP) never stall when requestAnimationFrame freezes.
- * Automatically falls back to setInterval when Worker/Blob is unavailable.
+ * (both Safari Video PiP and Chromium Document PiP) never stall when
+ * requestAnimationFrame or main-thread timers are throttled.
  */
 export function createHeartbeatScheduler(
   onTick: () => void,
@@ -212,10 +212,14 @@ export function createHeartbeatScheduler(
       : undefined);
   const setIntervalFn =
     deps.setIntervalFn ??
-    (typeof globalThis !== "undefined" ? globalThis.setInterval.bind(globalThis) : undefined);
+    (typeof globalThis !== "undefined"
+      ? globalThis.setInterval.bind(globalThis)
+      : undefined);
   const clearIntervalFn =
     deps.clearIntervalFn ??
-    (typeof globalThis !== "undefined" ? globalThis.clearInterval.bind(globalThis) : undefined);
+    (typeof globalThis !== "undefined"
+      ? globalThis.clearInterval.bind(globalThis)
+      : undefined);
 
   let worker: Worker | null = null;
   let workerUrl: string | null = null;
@@ -266,7 +270,6 @@ export function createHeartbeatScheduler(
           }
         };
         worker.onerror = () => {
-          // Fall back cleanly if the worker crashes at runtime.
           stop();
           if (setIntervalFn) {
             running = true;
@@ -354,7 +357,10 @@ export function renderPopupTimerCanvas(
   ctx.fillStyle = palette.progressTrack;
   ctx.fillRect(0, barY, width, barHeight);
 
-  const fillWidth = Math.max(0, Math.min(width, Math.round(width * snapshot.progress)));
+  const fillWidth = Math.max(
+    0,
+    Math.min(width, Math.round(width * snapshot.progress)),
+  );
   ctx.fillStyle = palette.progressFill;
   ctx.fillRect(0, barY, fillWidth, barHeight);
 
@@ -373,7 +379,8 @@ export function bindPopupMediaSession(
     onPause: () => void;
   },
   initialTitle: string,
-  nav: Pick<Navigator, "mediaSession"> | undefined = typeof navigator !== "undefined"
+  nav: Pick<Navigator, "mediaSession"> | undefined = typeof navigator !==
+  "undefined"
     ? navigator
     : undefined,
 ): MediaSessionBindings {
@@ -411,7 +418,8 @@ export function bindPopupMediaSession(
   return {
     updatePlaybackState: (status) => {
       try {
-        mediaSession.playbackState = status === "running" ? "playing" : "paused";
+        mediaSession.playbackState =
+          status === "running" ? "playing" : "paused";
       } catch {
         // Ignore playbackState write failures.
       }
@@ -429,37 +437,21 @@ export function bindPopupMediaSession(
   };
 }
 
-export type VideoPipSession = {
-  redraw: () => void;
-  close: () => Promise<void>;
+export type VideoPipRig = {
+  canvas: HTMLCanvasElement;
+  ctx: CanvasRenderingContext2D;
+  video: WebKitPipVideoElement;
+  stream: MediaStream;
 };
 
-export type StartVideoPipOptions = {
-  getState: () => PopupTimerState;
-  getStatusLabel: (state: PopupTimerState, snapshot: PopupDisplaySnapshot) => string;
-  onMediaPlay: () => void;
-  onMediaPause: () => void;
-  onTick?: (nowMs: number) => void;
-  onClose: () => void;
-  preferWebkitSync?: boolean;
+export type PrewarmedVideoPipRig = {
+  prepare: () => boolean;
+  isReady: () => boolean;
+  getRig: () => VideoPipRig | null;
+  dispose: () => void;
 };
 
-/**
- * Starts Tier 2 / Tier 4 Video PiP (2x HiDPI Canvas -> captureStream ->
- * <video muted playsinline> -> native Video PiP) with Blob Worker heartbeat and
- * MediaSession play/pause controls.
- */
-export async function startVideoPipSession(
-  options: StartVideoPipOptions,
-): Promise<VideoPipSession> {
-  const canvas = document.createElement("canvas");
-  canvas.width = VIDEO_PIP_CANVAS_WIDTH;
-  canvas.height = VIDEO_PIP_CANVAS_HEIGHT;
-  const ctx = canvas.getContext("2d");
-  if (!ctx) {
-    throw new Error("video_pip_canvas_unavailable");
-  }
-
+function createHiddenPipVideoElement(): WebKitPipVideoElement {
   const video = document.createElement("video") as WebKitPipVideoElement;
   video.muted = true;
   video.playsInline = true;
@@ -475,9 +467,192 @@ export async function startVideoPipSession(
   video.style.left = "-9999px";
   video.style.top = "-9999px";
   document.body.appendChild(video);
+  return video;
+}
+
+/**
+ * Pre-warms a hidden 2x Canvas + MediaStream + `<video muted playsinline>` rig
+ * so WebKit desktop/iOS Safari already has `loadedmetadata` (`readyState >= 1`)
+ * when the user clicks Pop Out and `webkitSetPresentationMode('picture-in-picture')`
+ * executes synchronously inside the user activation stack.
+ */
+export function createPrewarmedVideoPipRig(): PrewarmedVideoPipRig {
+  let rig: VideoPipRig | null = null;
+  let disposed = false;
+
+  const prepare = (): boolean => {
+    if (disposed || typeof document === "undefined") {
+      return false;
+    }
+    if (rig) {
+      if (rig.video.paused) {
+        void rig.video.play().catch(() => undefined);
+      }
+      return true;
+    }
+    if (
+      typeof HTMLCanvasElement === "undefined" ||
+      typeof HTMLCanvasElement.prototype.captureStream !== "function"
+    ) {
+      return false;
+    }
+
+    const canvas = document.createElement("canvas");
+    canvas.width = VIDEO_PIP_CANVAS_WIDTH;
+    canvas.height = VIDEO_PIP_CANVAS_HEIGHT;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) {
+      return false;
+    }
+
+    // Paint an initial non-blank frame so WebKit decodes a valid video track.
+    ctx.fillStyle = "#090B11";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    let stream: MediaStream | null = null;
+    try {
+      stream = canvas.captureStream(5);
+    } catch {
+      return false;
+    }
+    if (!stream) {
+      return false;
+    }
+
+    const video = createHiddenPipVideoElement();
+    video.srcObject = stream;
+    void video.play().catch(() => undefined);
+    rig = { canvas, ctx, video, stream };
+    return true;
+  };
+
+  const dispose = () => {
+    disposed = true;
+    if (!rig) {
+      return;
+    }
+    const active = rig;
+    rig = null;
+    for (const track of active.stream.getTracks()) {
+      try {
+        track.stop();
+      } catch {
+        // Ignore stop errors.
+      }
+    }
+    active.video.srcObject = null;
+    active.video.remove();
+  };
+
+  return {
+    prepare,
+    isReady: () => Boolean(rig && rig.video.readyState >= 1),
+    getRig: () => rig,
+    dispose,
+  };
+}
+
+/**
+ * Verifies that WebKit actually entered `picture-in-picture` presentation mode
+ * within `timeoutMs` (default 300ms). WebKit silently no-ops instead of throwing
+ * when the video element is not ready or user activation was lost.
+ */
+export function verifyWebkitPipEntry(
+  video: WebKitPipVideoElement,
+  timeoutMs = 300,
+): Promise<boolean> {
+  if (video.webkitPresentationMode === "picture-in-picture") {
+    return Promise.resolve(true);
+  }
+  return new Promise<boolean>((resolve) => {
+    let settled = false;
+    const finish = (ok: boolean) => {
+      if (settled) {
+        return;
+      }
+      settled = true;
+      video.removeEventListener("webkitpresentationmodechanged", onChange);
+      globalThis.clearTimeout(timerId);
+      resolve(ok);
+    };
+    const onChange = () => {
+      if (video.webkitPresentationMode === "picture-in-picture") {
+        finish(true);
+      }
+    };
+    video.addEventListener("webkitpresentationmodechanged", onChange);
+    const timerId = globalThis.setTimeout(() => {
+      finish(video.webkitPresentationMode === "picture-in-picture");
+    }, timeoutMs);
+  });
+}
+
+export type VideoPipSession = {
+  redraw: () => void;
+  close: () => Promise<void>;
+};
+
+export type StartVideoPipOptions = {
+  getState: () => PopupTimerState;
+  getStatusLabel: (
+    state: PopupTimerState,
+    snapshot: PopupDisplaySnapshot,
+  ) => string;
+  onMediaPlay: () => void;
+  onMediaPause: () => void;
+  onTick?: (nowMs: number) => void;
+  onClose: () => void;
+  preferWebkitSync?: boolean;
+  prewarmed?: PrewarmedVideoPipRig | null;
+  webkitVerifyTimeoutMs?: number;
+};
+
+/**
+ * Starts Tier 2 / Tier 4 Video PiP (2x HiDPI Canvas -> captureStream ->
+ * <video muted playsinline> -> native Video PiP) with Blob Worker heartbeat,
+ * prewarmed rig reuse, WebKit entry confirmation, and MediaSession controls.
+ */
+export async function startVideoPipSession(
+  options: StartVideoPipOptions,
+): Promise<VideoPipSession> {
+  let ownedRig = false;
+  let rig = options.prewarmed?.getRig() ?? null;
+
+  if (!rig) {
+    const canvas = document.createElement("canvas");
+    canvas.width = VIDEO_PIP_CANVAS_WIDTH;
+    canvas.height = VIDEO_PIP_CANVAS_HEIGHT;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) {
+      throw new Error("video_pip_canvas_unavailable");
+    }
+
+    const initialState = options.getState();
+    const initialSnapshot = computePopupSnapshot(initialState, Date.now());
+    renderPopupTimerCanvas(
+      ctx,
+      initialState,
+      initialSnapshot,
+      options.getStatusLabel(initialState, initialSnapshot),
+    );
+
+    const stream =
+      typeof canvas.captureStream === "function"
+        ? canvas.captureStream(5)
+        : null;
+    if (!stream) {
+      throw new Error("video_pip_stream_unavailable");
+    }
+
+    const video = createHiddenPipVideoElement();
+    video.srcObject = stream;
+    rig = { canvas, ctx, video, stream };
+    ownedRig = true;
+  }
+
+  const { ctx, video, stream } = rig;
 
   let closed = false;
-  let stream: MediaStream | null = null;
 
   const redraw = () => {
     if (closed) {
@@ -510,7 +685,7 @@ export async function startVideoPipSession(
     "Pop Up Timer",
   );
 
-  // Paint initial frame BEFORE attaching stream so Safari never opens a black PiP.
+  // Paint current timer frame BEFORE entering PiP so the first frame is crisp.
   const initialState = options.getState();
   const initialSnapshot = computePopupSnapshot(initialState, Date.now());
   renderPopupTimerCanvas(
@@ -521,23 +696,11 @@ export async function startVideoPipSession(
   );
   mediaSession.updatePlaybackState(initialState.status);
 
-  stream =
-    typeof canvas.captureStream === "function"
-      ? canvas.captureStream(5)
-      : null;
-  if (!stream) {
-    video.remove();
-    mediaSession.cleanup();
-    throw new Error("video_pip_stream_unavailable");
-  }
-
-  video.srcObject = stream;
-
   const heartbeat = createHeartbeatScheduler(() => {
     redraw();
   }, 220);
 
-  const cleanup = () => {
+  const cleanup = (notifyClose: boolean) => {
     if (closed) {
       return;
     }
@@ -545,30 +708,31 @@ export async function startVideoPipSession(
     heartbeat.stop();
     mediaSession.cleanup();
     video.removeEventListener("leavepictureinpicture", handleLeavePip);
-    video.removeEventListener("webkitpresentationmodechanged", handleWebkitModeChange);
-    if (stream) {
+    video.removeEventListener(
+      "webkitpresentationmodechanged",
+      handleWebkitModeChange,
+    );
+    if (ownedRig) {
       for (const track of stream.getTracks()) {
         track.stop();
       }
-      stream = null;
+      video.srcObject = null;
+      video.remove();
     }
-    video.srcObject = null;
-    video.remove();
-    options.onClose();
+    if (notifyClose) {
+      options.onClose();
+    }
   };
 
   const handleLeavePip = () => {
-    cleanup();
+    cleanup(true);
   };
 
   const handleWebkitModeChange = () => {
     if (video.webkitPresentationMode !== "picture-in-picture") {
-      cleanup();
+      cleanup(true);
     }
   };
-
-  video.addEventListener("leavepictureinpicture", handleLeavePip);
-  video.addEventListener("webkitpresentationmodechanged", handleWebkitModeChange);
 
   try {
     const canWebkitPip =
@@ -576,26 +740,52 @@ export async function startVideoPipSession(
       (typeof video.webkitSupportsPresentationMode !== "function" ||
         video.webkitSupportsPresentationMode("picture-in-picture"));
 
-    if (canWebkitPip && (options.preferWebkitSync || !document.pictureInPictureEnabled)) {
-      // Keep webkitSetPresentationMode inside the synchronous user gesture stack
-      // (mandatory on iOS Safari and Safari desktop).
-      void video.play().catch(() => undefined);
+    if (
+      canWebkitPip &&
+      (options.preferWebkitSync || !document.pictureInPictureEnabled)
+    ) {
+      // Keep webkitSetPresentationMode inside the synchronous user gesture stack.
+      if (video.paused) {
+        void video.play().catch(() => undefined);
+      }
       video.webkitSetPresentationMode!("picture-in-picture");
+
+      const entered = await verifyWebkitPipEntry(
+        video,
+        options.webkitVerifyTimeoutMs ?? 300,
+      );
+      if (!entered) {
+        throw new Error("video_pip_entry_unconfirmed");
+      }
     } else {
-      await video.play();
+      if (video.paused) {
+        await video.play();
+      }
       if (typeof video.requestPictureInPicture === "function") {
         await video.requestPictureInPicture();
       } else if (canWebkitPip) {
         video.webkitSetPresentationMode!("picture-in-picture");
+        const entered = await verifyWebkitPipEntry(
+          video,
+          options.webkitVerifyTimeoutMs ?? 300,
+        );
+        if (!entered) {
+          throw new Error("video_pip_entry_unconfirmed");
+        }
       } else {
         throw new Error("video_pip_not_supported");
       }
     }
   } catch (err) {
-    cleanup();
+    cleanup(false);
     throw err;
   }
 
+  video.addEventListener("leavepictureinpicture", handleLeavePip);
+  video.addEventListener(
+    "webkitpresentationmodechanged",
+    handleWebkitModeChange,
+  );
   heartbeat.start();
 
   return {
@@ -619,7 +809,7 @@ export async function startVideoPipSession(
       } catch {
         // Ignore exit failures during forced teardown.
       }
-      cleanup();
+      cleanup(true);
     },
   };
 }
@@ -670,10 +860,9 @@ export function copyStylesToPipDocument(
  * close or component unmount.
  */
 export function attachBeforeUnloadGuard(
-  target: Pick<Window, "addEventListener" | "removeEventListener"> | undefined = typeof window !==
-  "undefined"
-    ? window
-    : undefined,
+  target:
+    | Pick<Window, "addEventListener" | "removeEventListener">
+    | undefined = typeof window !== "undefined" ? window : undefined,
 ): () => void {
   if (!target) {
     return () => undefined;
@@ -695,6 +884,7 @@ export function attachBeforeUnloadGuard(
 
 export function openIndependentPopupWindow(
   url: string,
+  windowName = "timeoverlay_popup_timer",
   target: Pick<Window, "open"> | undefined = typeof window !== "undefined"
     ? window
     : undefined,
@@ -712,5 +902,5 @@ export function openIndependentPopupWindow(
     "location=no",
     "status=no",
   ].join(",");
-  return target.open(url, "timeoverlay_popup_timer", features);
+  return target.open(url, windowName, features);
 }

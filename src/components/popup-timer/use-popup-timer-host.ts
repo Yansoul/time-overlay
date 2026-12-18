@@ -4,19 +4,24 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import type { PopupTimerUiLabels } from "@/content/popup-timer/types";
 import { holdScreenWakeLock } from "@/lib/generator/export/wake-lock";
+import type { EnabledLocale } from "@/lib/i18n";
 import {
   attachBeforeUnloadGuard,
   copyStylesToPipDocument,
+  createHeartbeatScheduler,
+  createPrewarmedVideoPipRig,
   openIndependentPopupWindow,
   probePopupCapabilities,
   resolveFallbackRenderMode,
   selectPopupRenderMode,
   startVideoPipSession,
   type PopupCapabilities,
+  type PrewarmedVideoPipRig,
   type VideoPipSession,
   type WindowWithDocumentPip,
 } from "@/lib/popup-timer/adaptive-host";
 import {
+  isPopupQaSession,
   trackPopupCompleted,
   trackPopupControlUsed,
   trackPopupLaunched,
@@ -37,6 +42,7 @@ import {
   setPopupTimerDuration,
   setPopupTimerMode,
   setPopupTimerOvertime,
+  setPopupTimerSound,
   setPopupTimerTheme,
   startPopupTimer,
   togglePopupTimer,
@@ -57,11 +63,13 @@ import {
 type UsePopupTimerHostOptions = {
   initialConfig?: Partial<PopupTimerConfig>;
   labels: PopupTimerUiLabels;
+  locale?: EnabledLocale;
 };
 
 export function usePopupTimerHost({
   initialConfig,
   labels,
+  locale = "en",
 }: UsePopupTimerHostOptions) {
   const [state, setState] = useState<PopupTimerState>(() =>
     createPopupTimerState({
@@ -95,6 +103,7 @@ export function usePopupTimerHost({
   const audioRef = useRef<PopupAudioSynthesizer | null>(null);
   const pipWindowRef = useRef<Window | null>(null);
   const videoPipRef = useRef<VideoPipSession | null>(null);
+  const prewarmedRigRef = useRef<PrewarmedVideoPipRig | null>(null);
   const independentWinRef = useRef<Window | null>(null);
   const beforeUnloadDetachRef = useRef<(() => void) | null>(null);
   const wakeLockReleaseRef = useRef<(() => void) | null>(null);
@@ -103,9 +112,35 @@ export function usePopupTimerHost({
   );
   const senderIdRef = useRef<string>(createPopupChannelId());
 
+  // Probe capabilities on mount and pre-warm Video PiP rig on Safari / mobile
+  // so webkitSetPresentationMode can run synchronously on user click.
   useEffect(() => {
-    setCapabilities(probePopupCapabilities());
+    const caps = probePopupCapabilities();
+    setCapabilities(caps);
     setNowMs(Date.now());
+
+    if (!caps.supportsDocumentPip && caps.supportsVideoPip) {
+      const rig = createPrewarmedVideoPipRig();
+      prewarmedRigRef.current = rig;
+      rig.prepare();
+
+      const onFirstPointerDown = () => {
+        rig.prepare();
+      };
+      window.addEventListener("pointerdown", onFirstPointerDown, {
+        once: true,
+        passive: true,
+      });
+
+      return () => {
+        window.removeEventListener("pointerdown", onFirstPointerDown);
+        rig.dispose();
+        if (prewarmedRigRef.current === rig) {
+          prewarmedRigRef.current = null;
+        }
+      };
+    }
+    return undefined;
   }, []);
 
   const ensureAudio = useCallback(() => {
@@ -124,9 +159,21 @@ export function usePopupTimerHost({
     setWakeLockActive(false);
   }, []);
 
-  const closeBroadcast = useCallback(() => {
+  const closeBroadcast = useCallback((notifyMotherClosed = false) => {
+    if (notifyMotherClosed) {
+      broadcastRef.current?.postMotherClosed();
+    }
     broadcastRef.current?.close();
     broadcastRef.current = null;
+  }, []);
+
+  const hasActiveSession = useCallback(() => {
+    return Boolean(
+      activeRenderModeRef.current ||
+        pipWindowRef.current ||
+        videoPipRef.current ||
+        independentWinRef.current,
+    );
   }, []);
 
   const teardownActiveSession = useCallback(
@@ -167,15 +214,23 @@ export function usePopupTimerHost({
         }
       }
 
-      closeBroadcast();
+      closeBroadcast(!closeExternalWindow);
       setActiveRenderMode(null);
     },
     [closeBroadcast, detachBeforeUnload, releaseWakeLock],
   );
 
+  // Notify standalone window if mother tab closes so it knows to handle audio itself.
   useEffect(() => {
+    const onPageHide = () => {
+      broadcastRef.current?.postMotherClosed();
+    };
+    window.addEventListener("pagehide", onPageHide);
     return () => {
+      window.removeEventListener("pagehide", onPageHide);
       void teardownActiveSession(true);
+      prewarmedRigRef.current?.dispose();
+      prewarmedRigRef.current = null;
       audioRef.current?.dispose();
     };
   }, [teardownActiveSession]);
@@ -187,7 +242,7 @@ export function usePopupTimerHost({
       setState(next);
       setNowMs(Date.now());
       videoPipRef.current?.redraw();
-      broadcastRef.current?.postState(next);
+      broadcastRef.current?.postState(next, true);
       return next;
     },
     [],
@@ -203,11 +258,19 @@ export function usePopupTimerHost({
       const next = markPopupCompletedNotified(current, currentNowMs);
       stateRef.current = next;
       setState(next);
-      broadcastRef.current?.postState(next);
+
+      const mode = activeRenderModeRef.current;
+      // In `window_open` mode, the standalone window is the sole reporter of
+      // `popup_completed` and coordinates completion chime over BroadcastChannel
+      // to prevent duplicate events or double chimes.
+      if (mode === "window_open") {
+        return;
+      }
+
+      broadcastRef.current?.postState(next, true);
       if (current.soundEnabled) {
         ensureAudio().playCompletionChime();
       }
-      const mode = activeRenderModeRef.current;
       if (mode) {
         trackPopupCompleted({
           popupRenderMode: mode,
@@ -219,22 +282,40 @@ export function usePopupTimerHost({
     [ensureAudio],
   );
 
-  // Wall-clock refresh loop while timer is running or pulsing
+  // Wall-clock refresh loop: uses a Blob Web Worker heartbeat while Document PiP
+  // is active so backgrounded tabs (>5m intensive throttling) never stall updates.
   useEffect(() => {
     const needsTick =
       state.status === "running" || state.visualPulseUntilMs > nowMs;
     if (!needsTick) {
       return;
     }
-    const id = window.setInterval(() => {
+
+    const onTick = () => {
       const tickNow = Date.now();
       setNowMs(tickNow);
       handleCompletionCheck(tickNow);
-    }, 180);
+    };
+
+    if (activeRenderMode === "doc_pip") {
+      const heartbeat = createHeartbeatScheduler(onTick, 200);
+      heartbeat.start();
+      return () => {
+        heartbeat.stop();
+      };
+    }
+
+    const id = window.setInterval(onTick, 180);
     return () => {
       window.clearInterval(id);
     };
-  }, [handleCompletionCheck, nowMs, state.status, state.visualPulseUntilMs]);
+  }, [
+    activeRenderMode,
+    handleCompletionCheck,
+    nowMs,
+    state.status,
+    state.visualPulseUntilMs,
+  ]);
 
   // Monitor independent window closure
   useEffect(() => {
@@ -244,7 +325,7 @@ export function usePopupTimerHost({
     const id = window.setInterval(() => {
       if (independentWinRef.current?.closed) {
         independentWinRef.current = null;
-        closeBroadcast();
+        closeBroadcast(false);
         setActiveRenderMode(null);
       }
     }, 1000);
@@ -258,7 +339,9 @@ export function usePopupTimerHost({
       if (snap.isOvertime) return labels.statusOvertime;
       if (snap.isFinished) return labels.statusFinished;
       if (s.status === "running") {
-        return s.mode === "stopwatch" ? labels.modeStopwatch : labels.statusRunning;
+        return s.mode === "stopwatch"
+          ? labels.modeStopwatch
+          : labels.statusRunning;
       }
       if (s.status === "paused") return labels.statusPaused;
       return labels.statusReady;
@@ -297,6 +380,7 @@ export function usePopupTimerHost({
             }
           },
           preferWebkitSync,
+          prewarmed: prewarmedRigRef.current,
         });
         videoPipRef.current = session;
         return true;
@@ -321,28 +405,58 @@ export function usePopupTimerHost({
           overtimeEnabled: nextState.overtimeEnabled,
           label: nextState.label,
         },
-        { channel: channelId, source: sourcePage },
+        {
+          channel: channelId,
+          source: sourcePage,
+          locale,
+          qa: isPopupQaSession(),
+          targetEndTimeMs:
+            nextState.mode === "countdown" && nextState.status === "running"
+              ? nextState.targetEndTimeMs
+              : null,
+          startTimeMs:
+            nextState.mode === "stopwatch" && nextState.status === "running"
+              ? nextState.startTimeMs
+              : null,
+          initialElapsedMs:
+            nextState.mode === "stopwatch" ? nextState.accumulatedMs : undefined,
+          initialRemainingMs:
+            nextState.mode === "countdown" && nextState.status !== "running"
+              ? nextState.remainingMsAtPause
+              : undefined,
+        },
       );
 
-      const opened = openIndependentPopupWindow(url);
+      // Unique per-channel target name prevents multiple tabs from hijacking
+      // each other's independent window.
+      const opened = openIndependentPopupWindow(
+        url,
+        `timeoverlay_popup_${channelId}`,
+      );
       if (!opened) {
         setPopupBlocked(true);
         return false;
       }
       setPopupBlocked(false);
       independentWinRef.current = opened;
-      closeBroadcast();
+      closeBroadcast(false);
       broadcastRef.current = openPopupBroadcastChannel(
         channelId,
         senderIdRef.current,
         (msg) => {
-          if (msg.type === "state_sync") {
+          if (msg.type === "hello") {
+            broadcastRef.current?.postState(stateRef.current, true);
+          } else if (msg.type === "state_sync") {
             stateRef.current = msg.state;
             setState(msg.state);
             setNowMs(Date.now());
+          } else if (msg.type === "completion_chime") {
+            if (stateRef.current.soundEnabled) {
+              ensureAudio().playCompletionChime();
+            }
           } else if (msg.type === "window_closed") {
             independentWinRef.current = null;
-            closeBroadcast();
+            closeBroadcast(false);
             setActiveRenderMode(null);
           }
         },
@@ -350,7 +464,7 @@ export function usePopupTimerHost({
       setActiveRenderMode("window_open");
       return true;
     },
-    [closeBroadcast],
+    [closeBroadcast, ensureAudio, locale],
   );
 
   const launch = useCallback(
@@ -383,6 +497,9 @@ export function usePopupTimerHost({
             overtimeEnabled:
               options.configOverride.overtimeEnabled ?? nextState.overtimeEnabled,
             label: options.configOverride.label ?? nextState.label,
+            initialRemainingMs: options.configOverride.initialRemainingMs,
+            initialElapsedMs: options.configOverride.initialElapsedMs,
+            completedNotified: options.configOverride.completedNotified,
           },
           launchNow,
         );
@@ -393,7 +510,11 @@ export function usePopupTimerHost({
             : startPopupTimer(nextState, launchNow);
       }
 
-      await teardownActiveSession(true);
+      // Skip async teardown when idle so the user activation stack stays
+      // completely synchronous for Safari/iOS WebKit PiP and Document PiP.
+      if (hasActiveSession()) {
+        await teardownActiveSession(true);
+      }
       stateRef.current = nextState;
       setState(nextState);
       setNowMs(launchNow);
@@ -405,11 +526,11 @@ export function usePopupTimerHost({
       let actualMode: PopupRenderMode | null = null;
 
       if (chosen === "mobile_fullscreen") {
-        const release = holdScreenWakeLock();
+        setWakeLockActive(false);
+        const release = holdScreenWakeLock((active) => {
+          setWakeLockActive(active);
+        });
         wakeLockReleaseRef.current = release;
-        setWakeLockActive(
-          typeof navigator !== "undefined" && "wakeLock" in navigator,
-        );
         setActiveRenderMode("mobile_fullscreen");
         actualMode = "mobile_fullscreen";
       } else if (chosen === "doc_pip") {
@@ -459,6 +580,8 @@ export function usePopupTimerHost({
             if (!actualMode) {
               if (openWindowTierInternal(nextState, options.sourcePage)) {
                 actualMode = "window_open";
+              } else {
+                setPopupBlocked(true);
               }
             }
           }
@@ -496,6 +619,7 @@ export function usePopupTimerHost({
     [
       detachBeforeUnload,
       ensureAudio,
+      hasActiveSession,
       launchVideoPipInternal,
       openWindowTierInternal,
       teardownActiveSession,
@@ -505,6 +629,7 @@ export function usePopupTimerHost({
   const launchMobileVideoPip = useCallback(async () => {
     ensureAudio().unlock();
     const ok = await launchVideoPipInternal(true);
+    // Only leave fullscreen & release Wake Lock once PiP entry is confirmed.
     if (ok) {
       releaseWakeLock();
       beforeUnloadDetachRef.current = attachBeforeUnloadGuard();
@@ -588,6 +713,14 @@ export function usePopupTimerHost({
     }
   }, [commitState, ensureAudio]);
 
+  /** Sets sound flag cleanly without touching AudioContext (safe on SSR/mount). */
+  const setSoundEnabled = useCallback(
+    (enabled: boolean) => {
+      commitState((current) => setPopupTimerSound(current, enabled));
+    },
+    [commitState],
+  );
+
   const setDuration = useCallback(
     (durationSec: number) => {
       commitState((current) =>
@@ -626,6 +759,10 @@ export function usePopupTimerHost({
     void teardownActiveSession(true);
   }, [teardownActiveSession]);
 
+  const clearPopupBlocked = useCallback(() => {
+    setPopupBlocked(false);
+  }, []);
+
   const snapshot = useMemo(
     () => computePopupSnapshot(state, nowMs),
     [nowMs, state],
@@ -639,6 +776,7 @@ export function usePopupTimerHost({
     pipContainer,
     wakeLockActive,
     popupBlocked,
+    clearPopupBlocked,
     launch,
     launchMobileVideoPip,
     closeFloating,
@@ -649,6 +787,7 @@ export function usePopupTimerHost({
     cycleTheme,
     setTheme,
     toggleSound,
+    setSoundEnabled,
     setDuration,
     setMode,
     setOvertime,

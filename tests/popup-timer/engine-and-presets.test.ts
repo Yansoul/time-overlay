@@ -12,6 +12,7 @@ import {
   setPopupTimerDuration,
   setPopupTimerMode,
   setPopupTimerOvertime,
+  setPopupTimerSound,
   startPopupTimer,
 } from "@/lib/popup-timer/engine";
 import {
@@ -21,9 +22,13 @@ import {
   encodePopupPresetQuery,
   loadRecentPopupDurations,
   parseFreeformDurationInput,
+  safeLocalStorage,
   saveRecentPopupDuration,
 } from "@/lib/popup-timer/presets";
-import { resolvePopupThemeColors } from "@/lib/popup-timer/themes";
+import {
+  getPopupThemeBasePalette,
+  resolvePopupThemeColors,
+} from "@/lib/popup-timer/themes";
 
 describe("popup timer wall-clock engine", () => {
   it("computes countdown from targetEndTime without interval drift across long background jumps", () => {
@@ -158,14 +163,66 @@ describe("popup timer wall-clock engine", () => {
     state = cyclePopupTimerTheme(state);
     expect(state.theme).toBe("dark");
 
+    const dark = resolvePopupThemeColors("dark", "normal");
     const normal = resolvePopupThemeColors("stage", "normal");
     const warning = resolvePopupThemeColors("stage", "warning");
     const overtime = resolvePopupThemeColors("stage", "overtime");
-    expect(normal.bg).toBe("#050507");
+    const focusBase = getPopupThemeBasePalette("focus");
+    expect(normal.bg).toBe("#000000");
+    expect(normal.progressFill).toBe("#FACC15");
+    expect(normal.progressFill).not.toBe(dark.progressFill);
+    expect(focusBase.swatch).toBe("#064E3B");
+    expect(focusBase.swatch).not.toBe(dark.swatch);
     expect(warning.bg).toBe("#FFB800");
     expect(warning.text).toBe("#09090B");
     expect(overtime.bg).toBe("#DC2626");
     expect(overtime.text).toBe("#FFFFFF");
+  });
+
+  it("inherits stopwatch elapsed time, countdown overtime, and wall-clock anchors cleanly", () => {
+    const t0 = 1_700_000_000_000;
+
+    // P2-13: OBS countup inheritance keeps prior elapsed ms
+    const inheritedStopwatch = createPopupTimerState(
+      { mode: "stopwatch", autoStart: true, initialElapsedMs: 95_000 },
+      t0,
+    );
+    expect(computePopupSnapshot(inheritedStopwatch, t0 + 5_000).formatted).toBe(
+      "01:40",
+    );
+
+    // P2-13: Stage overtime inheritance keeps negative overtime without re-chiming
+    const inheritedOvertime = createPopupTimerState(
+      {
+        mode: "countdown",
+        durationSec: 300,
+        overtimeEnabled: true,
+        autoStart: true,
+        initialRemainingMs: -42_000,
+        completedNotified: true,
+      },
+      t0,
+    );
+    const overSnap = computePopupSnapshot(inheritedOvertime, t0 + 3_000);
+    expect(overSnap.isOvertime).toBe(true);
+    expect(overSnap.formatted).toBe("+00:45");
+    expect(overSnap.shouldTriggerCompletion).toBe(false);
+
+    // P2-5: Zero-drift targetEndTimeMs restoration
+    const synced = createPopupTimerState(
+      {
+        mode: "countdown",
+        durationSec: 600,
+        autoStart: true,
+        targetEndTimeMs: t0 + 125_000,
+      },
+      t0,
+    );
+    expect(computePopupSnapshot(synced, t0).formatted).toBe("02:05");
+
+    // P2-15: Pure sound setter without side effects
+    expect(setPopupTimerSound(synced, false).soundEnabled).toBe(false);
+    expect(setPopupTimerSound(synced, true).soundEnabled).toBe(true);
   });
 
   it("formats durations cleanly for MM:SS and HH:MM:SS", () => {
@@ -228,9 +285,52 @@ describe("popup timer presets, URL codec, and recent localStorage", () => {
 
     const windowUrl = buildPopupWindowUrl("https://timeoverlay.co", config, {
       channel: "chan_99",
+      locale: "ja",
+      qa: true,
+      targetEndTimeMs: 1_700_000_600_000,
     });
     expect(windowUrl).toContain("https://timeoverlay.co/popup-timer/window?");
     expect(windowUrl).toContain("ch=chan_99");
+    expect(windowUrl).toContain("locale=ja");
+    expect(windowUrl).toContain("qa=1");
+    expect(windowUrl).toContain("end=1700000600000");
+
+    const decodedWindow = decodePopupPresetQuery(new URL(windowUrl).search);
+    expect(decodedWindow).toMatchObject({
+      channel: "chan_99",
+      locale: "ja",
+      qa: true,
+      targetEndTimeMs: 1_700_000_600_000,
+    });
+
+    const nonQaWindowUrl = buildPopupWindowUrl(
+      "https://timeoverlay.co",
+      config,
+      { channel: "chan_99", qa: false },
+    );
+    expect(nonQaWindowUrl).not.toContain("qa=1");
+    expect(decodePopupPresetQuery(new URL(nonQaWindowUrl).search).qa).toBeUndefined();
+  });
+
+  it("never crashes when window.localStorage getter throws SecurityError", () => {
+    const originalWindow = globalThis.window;
+    const throwingWindow = {} as Window & typeof globalThis;
+    Object.defineProperty(throwingWindow, "localStorage", {
+      configurable: true,
+      get() {
+        throw new DOMException("The operation is insecure.", "SecurityError");
+      },
+    });
+    (globalThis as { window?: Window }).window = throwingWindow;
+    try {
+      expect(safeLocalStorage()).toBeNull();
+      expect(() => loadRecentPopupDurations()).not.toThrow();
+      expect(loadRecentPopupDurations()).toEqual([]);
+      expect(() => saveRecentPopupDuration(420)).not.toThrow();
+      expect(saveRecentPopupDuration(420)).toEqual([420]);
+    } finally {
+      (globalThis as { window?: Window }).window = originalWindow;
+    }
   });
 
   it("persists at most 3 unique MRU durations in localStorage", () => {

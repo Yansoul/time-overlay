@@ -53,19 +53,100 @@ export function createPopupTimerState(
   const soundEnabled = config.soundEnabled ?? DEFAULT_POPUP_CONFIG.soundEnabled;
   const overtimeEnabled = config.overtimeEnabled ?? DEFAULT_POPUP_CONFIG.overtimeEnabled;
   const autoStart = config.autoStart ?? false;
+  const initialRemainingMs =
+    typeof config.initialRemainingMs === "number" &&
+    Number.isFinite(config.initialRemainingMs)
+      ? overtimeEnabled
+        ? config.initialRemainingMs
+        : Math.max(0, config.initialRemainingMs)
+      : durationMs;
+  const initialElapsedMs =
+    typeof config.initialElapsedMs === "number" &&
+    Number.isFinite(config.initialElapsedMs)
+      ? Math.max(0, config.initialElapsedMs)
+      : 0;
+  const completedNotified =
+    config.completedNotified ??
+    (mode === "countdown" && initialRemainingMs <= 0);
+
+  // If explicit wall-clock anchors are supplied (e.g. standalone window handoff),
+  // restore running state directly against the exact anchor with zero drift.
+  if (
+    autoStart &&
+    mode === "countdown" &&
+    typeof config.targetEndTimeMs === "number" &&
+    Number.isFinite(config.targetEndTimeMs)
+  ) {
+    const remainingNow = config.targetEndTimeMs - nowMs;
+    if (!overtimeEnabled && remainingNow <= 0) {
+      return {
+        mode,
+        status: "finished",
+        durationMs,
+        targetEndTimeMs: null,
+        remainingMsAtPause: 0,
+        startTimeMs: null,
+        accumulatedMs: 0,
+        theme,
+        soundEnabled,
+        overtimeEnabled,
+        completedNotified: true,
+        visualPulseUntilMs: 0,
+        label: config.label,
+      };
+    }
+    return {
+      mode,
+      status: "running",
+      durationMs,
+      targetEndTimeMs: config.targetEndTimeMs,
+      remainingMsAtPause: remainingNow,
+      startTimeMs: null,
+      accumulatedMs: 0,
+      theme,
+      soundEnabled,
+      overtimeEnabled,
+      completedNotified: config.completedNotified ?? remainingNow <= 0,
+      visualPulseUntilMs: 0,
+      label: config.label,
+    };
+  }
+
+  if (
+    autoStart &&
+    mode === "stopwatch" &&
+    typeof config.startTimeMs === "number" &&
+    Number.isFinite(config.startTimeMs)
+  ) {
+    return {
+      mode,
+      status: "running",
+      durationMs,
+      targetEndTimeMs: null,
+      remainingMsAtPause: durationMs,
+      startTimeMs: config.startTimeMs,
+      accumulatedMs: initialElapsedMs,
+      theme,
+      soundEnabled,
+      overtimeEnabled,
+      completedNotified: false,
+      visualPulseUntilMs: 0,
+      label: config.label,
+    };
+  }
 
   const base: PopupTimerState = {
     mode,
     status: "idle",
     durationMs,
     targetEndTimeMs: null,
-    remainingMsAtPause: durationMs,
+    remainingMsAtPause: initialRemainingMs,
     startTimeMs: null,
-    accumulatedMs: 0,
+    accumulatedMs: initialElapsedMs,
     theme,
     soundEnabled,
     overtimeEnabled,
-    completedNotified: false,
+    completedNotified,
     visualPulseUntilMs: 0,
     label: config.label,
   };
@@ -312,6 +393,16 @@ export function cyclePopupTimerTheme(state: PopupTimerState): PopupTimerState {
 
 export function togglePopupTimerSound(state: PopupTimerState): PopupTimerState {
   return { ...state, soundEnabled: !state.soundEnabled };
+}
+
+export function setPopupTimerSound(
+  state: PopupTimerState,
+  soundEnabled: boolean,
+): PopupTimerState {
+  if (state.soundEnabled === soundEnabled) {
+    return state;
+  }
+  return { ...state, soundEnabled };
 }
 
 export function setPopupTimerOvertime(

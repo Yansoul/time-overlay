@@ -1,3 +1,4 @@
+import { isEnabledLocale, type EnabledLocale } from "@/lib/i18n";
 import { clampPopupDurationSec } from "./engine";
 import {
   DEFAULT_POPUP_CONFIG,
@@ -21,6 +22,21 @@ export const POPUP_QUICK_PRESETS = [
 export const POPUP_RECENT_STORAGE_KEY = "timeoverlay.popup.recentDurations.v1";
 export const POPUP_MAX_RECENT = 3;
 
+/**
+ * Safely reads `window.localStorage`. Accessing the getter itself can throw
+ * `SecurityError` when third-party or all site storage is disabled.
+ */
+export function safeLocalStorage(): Storage | null {
+  if (typeof window === "undefined") {
+    return null;
+  }
+  try {
+    return window.localStorage;
+  } catch {
+    return null;
+  }
+}
+
 export function formatShortDurationPill(seconds: number): string {
   const safe = clampPopupDurationSec(seconds);
   const hours = Math.floor(safe / 3600);
@@ -39,16 +55,14 @@ export function formatShortDurationPill(seconds: number): string {
 }
 
 export function loadRecentPopupDurations(
-  storage: Pick<Storage, "getItem"> | null | undefined = typeof window !==
-  "undefined"
-    ? window.localStorage
-    : null,
+  storage?: Pick<Storage, "getItem"> | null,
 ): number[] {
-  if (!storage) {
+  const resolved = storage === undefined ? safeLocalStorage() : storage;
+  if (!resolved) {
     return [];
   }
   try {
-    const raw = storage.getItem(POPUP_RECENT_STORAGE_KEY);
+    const raw = resolved.getItem(POPUP_RECENT_STORAGE_KEY);
     if (!raw) {
       return [];
     }
@@ -79,22 +93,20 @@ export function loadRecentPopupDurations(
 
 export function saveRecentPopupDuration(
   durationSec: number,
-  storage: Pick<Storage, "getItem" | "setItem"> | null | undefined = typeof window !==
-  "undefined"
-    ? window.localStorage
-    : null,
+  storage?: Pick<Storage, "getItem" | "setItem"> | null,
 ): number[] {
   const clamped = clampPopupDurationSec(durationSec);
-  const existing = loadRecentPopupDurations(storage);
+  const resolved = storage === undefined ? safeLocalStorage() : storage;
+  const existing = loadRecentPopupDurations(resolved);
   const next = [clamped, ...existing.filter((item) => item !== clamped)].slice(
     0,
     POPUP_MAX_RECENT,
   );
-  if (storage) {
+  if (resolved) {
     try {
-      storage.setItem(POPUP_RECENT_STORAGE_KEY, JSON.stringify(next));
+      resolved.setItem(POPUP_RECENT_STORAGE_KEY, JSON.stringify(next));
     } catch {
-      // Ignore storage quota / private mode failures.
+      // Ignore storage quota / private mode / SecurityError failures.
     }
   }
   return next;
@@ -167,9 +179,20 @@ export function parseFreeformDurationInput(raw: string): number | null {
   return null;
 }
 
+export type PopupWindowQueryExtras = {
+  channel?: string;
+  source?: string;
+  locale?: EnabledLocale;
+  qa?: boolean;
+  targetEndTimeMs?: number | null;
+  startTimeMs?: number | null;
+  initialElapsedMs?: number;
+  initialRemainingMs?: number;
+};
+
 export function encodePopupPresetQuery(
   config: PopupTimerConfig,
-  extra?: { channel?: string; source?: string },
+  extra?: PopupWindowQueryExtras,
 ): URLSearchParams {
   const params = new URLSearchParams();
   params.set("mode", config.mode);
@@ -183,27 +206,62 @@ export function encodePopupPresetQuery(
   if (config.label?.trim()) {
     params.set("label", config.label.trim().slice(0, 60));
   }
+  if (extra?.locale && extra.locale !== "en") {
+    params.set("locale", extra.locale);
+  }
   if (extra?.channel) {
     params.set("ch", extra.channel);
   }
   if (extra?.source) {
     params.set("src", extra.source);
   }
+  if (
+    typeof extra?.targetEndTimeMs === "number" &&
+    Number.isFinite(extra.targetEndTimeMs)
+  ) {
+    params.set("end", String(Math.round(extra.targetEndTimeMs)));
+  }
+  if (
+    typeof extra?.startTimeMs === "number" &&
+    Number.isFinite(extra.startTimeMs)
+  ) {
+    params.set("start", String(Math.round(extra.startTimeMs)));
+  }
+  if (
+    typeof extra?.initialElapsedMs === "number" &&
+    Number.isFinite(extra.initialElapsedMs) &&
+    extra.initialElapsedMs > 0
+  ) {
+    params.set("acc", String(Math.round(extra.initialElapsedMs)));
+  }
+  if (
+    typeof extra?.initialRemainingMs === "number" &&
+    Number.isFinite(extra.initialRemainingMs)
+  ) {
+    params.set("rem", String(Math.round(extra.initialRemainingMs)));
+  }
+  if (extra?.qa) {
+    params.set("qa", "1");
+  }
   return params;
 }
 
+export type DecodedPopupPresetQuery = Partial<PopupTimerConfig> & {
+  channel?: string;
+  source?: string;
+  locale?: EnabledLocale;
+  qa?: boolean;
+};
+
 export function decodePopupPresetQuery(
   input: string | URLSearchParams,
-): Partial<PopupTimerConfig> & { channel?: string; source?: string } {
+): DecodedPopupPresetQuery {
   const params =
     typeof input === "string"
       ? new URLSearchParams(input.startsWith("?") ? input.slice(1) : input)
       : input;
 
-  const result: Partial<PopupTimerConfig> & {
-    channel?: string;
-    source?: string;
-  } = {};
+  const result: DecodedPopupPresetQuery = {};
 
   const modeRaw = params.get("mode");
   if (modeRaw === "countdown" || modeRaw === "stopwatch") {
@@ -241,6 +299,11 @@ export function decodePopupPresetQuery(
     result.label = labelRaw.trim().slice(0, 60);
   }
 
+  const localeRaw = params.get("locale");
+  if (localeRaw && isEnabledLocale(localeRaw)) {
+    result.locale = localeRaw;
+  }
+
   const channelRaw = params.get("ch");
   if (channelRaw && /^[a-zA-Z0-9_-]{4,48}$/.test(channelRaw)) {
     result.channel = channelRaw;
@@ -249,6 +312,45 @@ export function decodePopupPresetQuery(
   const sourceRaw = params.get("src");
   if (sourceRaw && /^[a-z0-9-]{2,40}$/.test(sourceRaw)) {
     result.source = sourceRaw;
+  }
+
+  const endRaw = params.get("end");
+  if (endRaw && /^-?\d{10,15}$/.test(endRaw)) {
+    const parsed = Number(endRaw);
+    if (Number.isSafeInteger(parsed)) {
+      result.targetEndTimeMs = parsed;
+    }
+  }
+
+  const startRaw = params.get("start");
+  if (startRaw && /^-?\d{10,15}$/.test(startRaw)) {
+    const parsed = Number(startRaw);
+    if (Number.isSafeInteger(parsed)) {
+      result.startTimeMs = parsed;
+    }
+  }
+
+  const accRaw = params.get("acc");
+  if (accRaw && /^\d{1,10}$/.test(accRaw)) {
+    const parsed = Number(accRaw);
+    if (Number.isSafeInteger(parsed) && parsed <= POPUP_MAX_DURATION_SEC * 1000) {
+      result.initialElapsedMs = parsed;
+    }
+  }
+
+  const remRaw = params.get("rem");
+  if (remRaw && /^-?\d{1,10}$/.test(remRaw)) {
+    const parsed = Number(remRaw);
+    if (
+      Number.isSafeInteger(parsed) &&
+      Math.abs(parsed) <= POPUP_MAX_DURATION_SEC * 1000
+    ) {
+      result.initialRemainingMs = parsed;
+    }
+  }
+
+  if (params.get("qa") === "1") {
+    result.qa = true;
   }
 
   return result;
@@ -268,7 +370,7 @@ export function buildPopupPresetUrl(
 export function buildPopupWindowUrl(
   origin: string,
   config: PopupTimerConfig,
-  extra?: { channel?: string; source?: string },
+  extra?: PopupWindowQueryExtras,
 ): string {
   const cleanOrigin = origin.replace(/\/+$/, "");
   const params = encodePopupPresetQuery(

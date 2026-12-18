@@ -69,13 +69,47 @@ function redactValue(value: unknown): unknown {
   return value;
 }
 
-/** The cleaned request body, or `null` when it cannot be read and must not be sent. */
-export function redactPvuvBody(body: unknown): string | null {
+export type PvuvRedactionOptions = {
+  /**
+   * Drop automatic `pageview` entries while keeping explicit custom events
+   * (used by utility windows such as `/popup-timer/window` so opening a popup
+   * never inflates pageview totals or pollutes page breakdowns).
+   */
+  dropPageviews?: boolean;
+};
+
+function isPageviewEntry(value: unknown): boolean {
+  return (
+    value !== null &&
+    typeof value === "object" &&
+    "e" in value &&
+    (value as { e?: unknown }).e === "pageview"
+  );
+}
+
+/** The cleaned request body, or `null` when it cannot be read or has nothing to send. */
+export function redactPvuvBody(
+  body: unknown,
+  options: PvuvRedactionOptions = {},
+): string | null {
   if (typeof body !== "string") {
     return null;
   }
   try {
-    return JSON.stringify(redactValue(JSON.parse(body)));
+    const cleaned = redactValue(JSON.parse(body));
+    if (options.dropPageviews) {
+      if (Array.isArray(cleaned)) {
+        const kept = cleaned.filter((item) => !isPageviewEntry(item));
+        if (kept.length === 0) {
+          return null;
+        }
+        return JSON.stringify(kept);
+      }
+      if (isPageviewEntry(cleaned)) {
+        return null;
+      }
+    }
+    return JSON.stringify(cleaned);
   } catch {
     return null;
   }
@@ -138,7 +172,10 @@ function blockPvuvXhr(target: Window & typeof globalThis): void {
  * and blocks XMLHttpRequest to pvuv. Every other request passes through
  * untouched. Call before f.js loads.
  */
-export function installPvuvRedaction(target: Window & typeof globalThis = window): void {
+export function installPvuvRedaction(
+  target: Window & typeof globalThis = window,
+  options: PvuvRedactionOptions = {},
+): void {
   if (installed.has(target)) {
     return;
   }
@@ -151,7 +188,7 @@ export function installPvuvRedaction(target: Window & typeof globalThis = window
       if (destination.kind === "other") {
         return sendBeacon.call(navigator, url, data);
       }
-      const body = destination.sendable ? redactPvuvBody(data) : null;
+      const body = destination.sendable ? redactPvuvBody(data, options) : null;
       // `true` tells the script the beacon was queued, so it does not retry.
       return body === null ? true : sendBeacon.call(navigator, url, body);
     };
@@ -165,7 +202,10 @@ export function installPvuvRedaction(target: Window & typeof globalThis = window
     }
     // A Request object's body cannot be read synchronously, so it is not sent.
     const isRequest = typeof input === "object" && !(input instanceof URL);
-    const body = destination.sendable && !isRequest ? redactPvuvBody(init?.body) : null;
+    const body =
+      destination.sendable && !isRequest
+        ? redactPvuvBody(init?.body, options)
+        : null;
     if (body === null) {
       return Promise.resolve(new Response(null, { status: 204 }));
     }

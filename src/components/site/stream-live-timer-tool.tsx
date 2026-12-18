@@ -672,6 +672,10 @@ export function StreamLiveTimerTool({
                   return {
                     mode: mode === "countup" ? "stopwatch" : "countdown",
                     durationSec: useRemaining ? remaining : previewDurationSeconds,
+                    initialElapsedMs:
+                      mode === "countup"
+                        ? Math.max(0, Math.round(elapsedSeconds * 1000))
+                        : undefined,
                     theme: "dark",
                     autoStart: true,
                   };

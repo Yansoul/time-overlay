@@ -194,10 +194,15 @@ export function StageTimerTool({ slug, preset }: StageTimerToolProps) {
                 sourcePage={slug}
                 className="absolute right-2.5 top-2.5 z-20"
                 getLaunchConfig={() => {
+                  const fullDurationSec = Math.max(1, Math.round(durationMs / 1000));
+                  const isInOvertime =
+                    overtimeEnabled &&
+                    (previewMode === "overtime" ||
+                      (previewMode === "live" && previewRemainingMs < 0));
                   const activeRemainingSec =
                     previewMode === "live" && elapsedMs > 0
                       ? Math.max(1, Math.round(previewRemainingMs / 1000))
-                      : Math.max(1, Math.round(durationMs / 1000));
+                      : fullDurationSec;
                   const mappedTheme =
                     theme === "clean-minimal"
                       ? "light"
@@ -208,7 +213,13 @@ export function StageTimerTool({ slug, preset }: StageTimerToolProps) {
                           : "dark";
                   return {
                     mode: "countdown",
-                    durationSec: activeRemainingSec,
+                    durationSec: isInOvertime
+                      ? fullDurationSec
+                      : activeRemainingSec,
+                    initialRemainingMs: isInOvertime
+                      ? previewRemainingMs
+                      : undefined,
+                    completedNotified: isInOvertime ? true : undefined,
                     theme: mappedTheme,
                     overtimeEnabled,
                     autoStart: true,

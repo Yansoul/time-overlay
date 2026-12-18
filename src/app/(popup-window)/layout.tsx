@@ -2,11 +2,6 @@ import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import { headers } from "next/headers";
 
-import {
-  PVUV_API_ORIGIN,
-  PVUV_SCRIPT_SRC,
-  PVUV_SITE_ID,
-} from "@/lib/analytics/pvuv-config";
 import { CSP_NONCE_HEADER } from "@/lib/content-security-policy";
 
 import "../globals.css";
@@ -32,10 +27,6 @@ const geistMono = Geist_Mono({
   ],
 });
 
-const isProduction =
-  process.env.NODE_ENV === "production" &&
-  process.env.VERCEL_ENV === "production";
-
 export const metadata: Metadata = {
   title: "Pop Up Timer Window | Time Overlay",
   robots: { index: false, follow: false },
@@ -50,31 +41,21 @@ export const viewport: Viewport = {
 /**
  * Isolated minimal root layout for /popup-timer/window.
  * No navigation chrome, no footer, strict noindex/nofollow.
+ * PVUV is initialized dynamically inside StandaloneWindowTimer ONLY after
+ * installing query-stripping and pageview-dropping redaction (and skipped on
+ * ?qa=1 / non-production hosts).
  */
 export default async function PopupWindowRootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
-  const nonce = (await headers()).get(CSP_NONCE_HEADER) ?? undefined;
+  // Keep dynamic so proxy CSP nonce is attached.
+  await headers().then((h) => h.get(CSP_NONCE_HEADER));
 
   return (
     <html
       lang="en"
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
-      <head>
-        {isProduction ? (
-          <script
-            nonce={nonce}
-            defer
-            src={PVUV_SCRIPT_SRC}
-            data-site={PVUV_SITE_ID}
-            data-api={PVUV_API_ORIGIN}
-            data-spa="false"
-            data-downloads="off"
-            data-exit-intent="off"
-          />
-        ) : null}
-      </head>
       <body className="m-0 h-full overflow-hidden bg-[#090B11] p-0 text-foreground">
         {children}
       </body>

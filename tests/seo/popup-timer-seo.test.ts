@@ -254,8 +254,19 @@ describe("TM-8 SEO & copy redline guards across all 17 locales", () => {
     expect(enHtml).toContain('href="/presenter-timer"');
     expect(enHtml).toContain('href="/obs-countdown-timer"');
     expect(enHtml).toContain('href="/"');
+    // P1-5: Skin swatches carry accessible aria-label & title
+    expect(enHtml).toContain('aria-label="Stage High-Contrast"');
+    expect(enHtml).toContain('aria-label="Focus Green"');
 
-    // Non-English localized /popup-timer renders localized H1 and hreflang picker
+    // P1-3: /popup-timer/window layout does not embed static PVUV f.js script
+    const windowLayoutSrc = fs.readFileSync(
+      path.resolve(process.cwd(), "src/app/(popup-window)/layout.tsx"),
+      "utf8",
+    );
+    expect(windowLayoutSrc).not.toContain("PVUV_SCRIPT_SRC");
+    expect(windowLayoutSrc).not.toContain("pvuv.ai/f.js");
+
+    // Non-English localized /popup-timer renders localized H1, hreflang picker, and localized aria-label
     const zhHtml = renderToStaticMarkup(
       React.createElement(PopupTimerPage, {
         locale: "zh-hans",
@@ -265,6 +276,7 @@ describe("TM-8 SEO & copy redline guards across all 17 locales", () => {
     );
     expect(zhHtml).toContain(">悬浮置顶计时器</h1>");
     expect(zhHtml).toContain('href="/ja/popup-timer"');
+    expect(zhHtml).toContain('aria-label="计时模式"');
 
     const jaHtml = renderToStaticMarkup(
       React.createElement(PopupTimerPage, {

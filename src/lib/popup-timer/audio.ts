@@ -19,6 +19,10 @@ function getAudioContextCtor(): AudioContextCtor | null {
 export class PopupAudioSynthesizer {
   private ctx: AudioContext | null = null;
 
+  public isUnlocked(): boolean {
+    return Boolean(this.ctx && this.ctx.state === "running");
+  }
+
   public unlock(): boolean {
     const Ctor = getAudioContextCtor();
     if (!Ctor) {
@@ -37,7 +41,7 @@ export class PopupAudioSynthesizer {
       source.buffer = buffer;
       source.connect(this.ctx.destination);
       source.start(0);
-      return true;
+      return this.ctx.state === "running";
     } catch {
       return false;
     }

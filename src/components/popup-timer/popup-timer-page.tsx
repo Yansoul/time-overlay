@@ -123,6 +123,7 @@ export function PopupTimerPage({ locale, page, chrome }: PopupTimerPageProps) {
             <PopupTimerStudio
               labels={uiLabels}
               canonicalPath={canonicalPath}
+              locale={locale}
             />
           </div>
         </section>

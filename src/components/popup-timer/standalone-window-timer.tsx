@@ -4,7 +4,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { FloatingTimerSurface } from "@/components/popup-timer/floating-timer-surface";
 import { getPopupTimerUiLabels } from "@/content/popup-timer";
+import { getLocaleDirection, type EnabledLocale } from "@/lib/i18n";
 import {
+  startPopupWindowAnalytics,
   trackPopupCompleted,
   trackPopupControlUsed,
 } from "@/lib/popup-timer/analytics";
@@ -24,17 +26,28 @@ import {
   togglePopupTimerSound,
 } from "@/lib/popup-timer/engine";
 import { decodePopupPresetQuery } from "@/lib/popup-timer/presets";
-import { DEFAULT_POPUP_CONFIG, type PopupTimerState } from "@/lib/popup-timer/types";
+import {
+  DEFAULT_POPUP_CONFIG,
+  type PopupTimerState,
+} from "@/lib/popup-timer/types";
 
 export function StandaloneWindowTimer() {
-  const labels = getPopupTimerUiLabels("en");
+  const [locale, setLocale] = useState<EnabledLocale>("en");
   const [state, setState] = useState<PopupTimerState>(() =>
     createPopupTimerState({ ...DEFAULT_POPUP_CONFIG, autoStart: false }),
   );
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
+  const [audioUnlocked, setAudioUnlocked] = useState(false);
+  const [motherOnline, setMotherOnline] = useState(false);
+
+  const labels = useMemo(() => getPopupTimerUiLabels(locale), [locale]);
 
   const stateRef = useRef(state);
   stateRef.current = state;
+  const audioUnlockedRef = useRef(audioUnlocked);
+  audioUnlockedRef.current = audioUnlocked;
+  const motherOnlineRef = useRef(motherOnline);
+  motherOnlineRef.current = motherOnline;
 
   const audioRef = useRef<PopupAudioSynthesizer | null>(null);
   const broadcastRef = useRef<ReturnType<typeof openPopupBroadcastChannel> | null>(
@@ -47,8 +60,31 @@ export function StandaloneWindowTimer() {
     return audioRef.current;
   }, []);
 
+  const unlockAudioNow = useCallback(() => {
+    const unlocked = ensureAudio().unlock();
+    if (unlocked || ensureAudio().isUnlocked()) {
+      audioUnlockedRef.current = true;
+      setAudioUnlocked(true);
+    } else {
+      // Some browsers resume asynchronously on the first user gesture.
+      window.setTimeout(() => {
+        if (audioRef.current?.isUnlocked()) {
+          audioUnlockedRef.current = true;
+          setAudioUnlocked(true);
+        }
+      }, 60);
+    }
+  }, [ensureAudio]);
+
   useEffect(() => {
+    startPopupWindowAnalytics();
+
     const decoded = decodePopupPresetQuery(window.location.search);
+    const resolvedLocale: EnabledLocale = decoded.locale ?? "en";
+    setLocale(resolvedLocale);
+    document.documentElement.lang = resolvedLocale;
+    document.documentElement.dir = getLocaleDirection(resolvedLocale);
+
     const now = Date.now();
     const initial = createPopupTimerState(
       {
@@ -60,6 +96,10 @@ export function StandaloneWindowTimer() {
         overtimeEnabled:
           decoded.overtimeEnabled ?? DEFAULT_POPUP_CONFIG.overtimeEnabled,
         label: decoded.label,
+        targetEndTimeMs: decoded.targetEndTimeMs,
+        startTimeMs: decoded.startTimeMs,
+        initialElapsedMs: decoded.initialElapsedMs,
+        initialRemainingMs: decoded.initialRemainingMs,
       },
       now,
     );
@@ -68,18 +108,35 @@ export function StandaloneWindowTimer() {
     setNowMs(now);
 
     if (decoded.channel) {
-      broadcastRef.current = openPopupBroadcastChannel(
+      const channel = openPopupBroadcastChannel(
         decoded.channel,
         senderIdRef.current,
         (msg) => {
           if (msg.type === "state_sync") {
+            if (msg.fromMother) {
+              motherOnlineRef.current = true;
+              setMotherOnline(true);
+            }
             stateRef.current = msg.state;
             setState(msg.state);
             setNowMs(Date.now());
+          } else if (msg.type === "mother_closed") {
+            motherOnlineRef.current = false;
+            setMotherOnline(false);
           }
         },
       );
+      broadcastRef.current = channel;
+      // Immediately request mother's exact state for zero-drift handoff.
+      channel.postHello();
     }
+
+    // Unlock Web Audio on the very first interaction inside the standalone window.
+    const onFirstGesture = () => {
+      unlockAudioNow();
+    };
+    window.addEventListener("pointerdown", onFirstGesture, { passive: true });
+    window.addEventListener("keydown", onFirstGesture, { passive: true });
 
     const onUnload = () => {
       broadcastRef.current?.postClosed();
@@ -87,12 +144,14 @@ export function StandaloneWindowTimer() {
     window.addEventListener("pagehide", onUnload);
 
     return () => {
+      window.removeEventListener("pointerdown", onFirstGesture);
+      window.removeEventListener("keydown", onFirstGesture);
       window.removeEventListener("pagehide", onUnload);
       broadcastRef.current?.close();
       broadcastRef.current = null;
       audioRef.current?.dispose();
     };
-  }, []);
+  }, [unlockAudioNow]);
 
   const commit = useCallback(
     (updater: (current: PopupTimerState) => PopupTimerState) => {
@@ -100,7 +159,7 @@ export function StandaloneWindowTimer() {
       stateRef.current = next;
       setState(next);
       setNowMs(Date.now());
-      broadcastRef.current?.postState(next);
+      broadcastRef.current?.postState(next, false);
       return next;
     },
     [],
@@ -121,10 +180,22 @@ export function StandaloneWindowTimer() {
         const next = markPopupCompletedNotified(current, tickNow);
         stateRef.current = next;
         setState(next);
-        broadcastRef.current?.postState(next);
+        broadcastRef.current?.postState(next, false);
+
         if (current.soundEnabled) {
-          ensureAudio().playCompletionChime();
+          // Single-chime coordination: if this window has unlocked audio, play
+          // locally; otherwise ask the online mother tab (unlocked on Pop Out)
+          // to play the chime cleanly without ever double-chiming.
+          if (audioUnlockedRef.current || audioRef.current?.isUnlocked()) {
+            ensureAudio().playCompletionChime();
+          } else if (motherOnlineRef.current && broadcastRef.current) {
+            broadcastRef.current.postCompletionChime();
+          } else {
+            ensureAudio().playCompletionChime();
+          }
         }
+
+        // Standalone window is the sole reporter of popup_completed for window_open.
         trackPopupCompleted({
           popupRenderMode: "window_open",
           popupTimerMode: current.mode,
@@ -146,14 +217,25 @@ export function StandaloneWindowTimer() {
     document.title = `${snapshot.formatted} | Pop Up Timer`;
   }, [snapshot.formatted]);
 
+  // Show subtle prompt when countdown is running with sound enabled, window
+  // audio is still suspended, and mother tab is closed/not connected.
+  const showEnableSoundPrompt =
+    state.mode === "countdown" &&
+    state.status === "running" &&
+    state.soundEnabled &&
+    !audioUnlocked &&
+    !motherOnline;
+
   return (
     <FloatingTimerSurface
       state={state}
       snapshot={snapshot}
       labels={labels}
       variant="standalone"
+      showEnableSoundPrompt={showEnableSoundPrompt}
+      onEnableSound={unlockAudioNow}
       onTogglePlayPause={() => {
-        ensureAudio().unlock();
+        unlockAudioNow();
         const wasRunning = stateRef.current.status === "running";
         commit((current) => togglePopupTimer(current, Date.now()));
         trackPopupControlUsed({
@@ -162,7 +244,7 @@ export function StandaloneWindowTimer() {
         });
       }}
       onAddOneMinute={() => {
-        ensureAudio().unlock();
+        unlockAudioNow();
         commit((current) => addPopupTimerMinute(current, Date.now()));
         trackPopupControlUsed({
           popupAction: "add_1m",
@@ -170,7 +252,7 @@ export function StandaloneWindowTimer() {
         });
       }}
       onReset={() => {
-        ensureAudio().unlock();
+        unlockAudioNow();
         commit((current) => resetPopupTimer(current, Date.now(), false));
         trackPopupControlUsed({
           popupAction: "reset",
@@ -178,7 +260,7 @@ export function StandaloneWindowTimer() {
         });
       }}
       onToggleSound={() => {
-        ensureAudio().unlock();
+        unlockAudioNow();
         commit((current) => togglePopupTimerSound(current));
         trackPopupControlUsed({
           popupAction: "mute",

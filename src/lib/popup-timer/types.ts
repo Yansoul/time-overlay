@@ -42,6 +42,16 @@ export type PopupTimerConfig = {
   soundEnabled: boolean;
   overtimeEnabled: boolean;
   label?: string;
+  /** Optional starting remaining ms for countdown (may be negative when inheriting overtime). */
+  initialRemainingMs?: number;
+  /** Optional starting elapsed ms for stopwatch (when inheriting an already-running countup). */
+  initialElapsedMs?: number;
+  /** Optional wall-clock target end timestamp (for zero-drift standalone window sync). */
+  targetEndTimeMs?: number | null;
+  /** Optional wall-clock start timestamp (for zero-drift standalone window stopwatch sync). */
+  startTimeMs?: number | null;
+  /** Whether completion chime was already handled (e.g. launching already in overtime). */
+  completedNotified?: boolean;
 };
 
 export type PopupTimerState = {

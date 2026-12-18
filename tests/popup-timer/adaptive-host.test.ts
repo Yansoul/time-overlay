@@ -2,16 +2,22 @@
 // @vitest-environment-options {"url":"https://timeoverlay.co/popup-timer"}
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { redactPvuvBody } from "@/lib/analytics/pvuv-redaction";
+import { holdScreenWakeLock } from "@/lib/generator/export/wake-lock";
 import {
   attachBeforeUnloadGuard,
   bindPopupMediaSession,
   createHeartbeatScheduler,
+  openIndependentPopupWindow,
   probePopupCapabilities,
   resolveFallbackRenderMode,
   selectPopupRenderMode,
+  verifyWebkitPipEntry,
+  type WebKitPipVideoElement,
 } from "@/lib/popup-timer/adaptive-host";
 import {
   isPopupQaSession,
+  startPopupWindowAnalytics,
   trackPopupCompleted,
   trackPopupControlUsed,
   trackPopupLaunched,
@@ -231,6 +237,54 @@ describe("Web Worker heartbeat, MediaSession, and beforeunload lifecycle", () =>
     expect(listeners.size).toBe(0);
     expect(fakeTarget.removeEventListener).toHaveBeenCalledTimes(1);
   });
+
+  it("verifies real WebKit Video PiP entry and rejects silent no-ops", async () => {
+    vi.useFakeTimers();
+
+    const noopVideo = document.createElement("video") as WebKitPipVideoElement;
+    noopVideo.webkitPresentationMode = "inline";
+    const noopPromise = verifyWebkitPipEntry(noopVideo, 300);
+    vi.advanceTimersByTime(310);
+    await expect(noopPromise).resolves.toBe(false);
+
+    const enteringVideo = document.createElement("video") as WebKitPipVideoElement;
+    enteringVideo.webkitPresentationMode = "inline";
+    const enterPromise = verifyWebkitPipEntry(enteringVideo, 300);
+    enteringVideo.webkitPresentationMode = "picture-in-picture";
+    enteringVideo.dispatchEvent(new Event("webkitpresentationmodechanged"));
+    await expect(enterPromise).resolves.toBe(true);
+
+    vi.useRealTimers();
+  });
+
+  it("uses unique per-channel window target names and reports true Wake Lock state", async () => {
+    const openSpy = vi.fn(() => null);
+    openIndependentPopupWindow(
+      "https://timeoverlay.co/popup-timer/window?ch=abc123",
+      "timeoverlay_popup_abc123",
+      { open: openSpy },
+    );
+    expect(openSpy).toHaveBeenCalledWith(
+      "https://timeoverlay.co/popup-timer/window?ch=abc123",
+      "timeoverlay_popup_abc123",
+      expect.stringContaining("popup=yes"),
+    );
+
+    const states: boolean[] = [];
+    Object.defineProperty(navigator, "wakeLock", {
+      configurable: true,
+      value: {
+        request: vi.fn().mockRejectedValueOnce(new Error("low battery")),
+      },
+    });
+    const release = holdScreenWakeLock((active) => states.push(active));
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(states).toContain(false);
+    expect(states).not.toContain(true);
+    release();
+    delete (navigator as { wakeLock?: unknown }).wakeLock;
+  });
 });
 
 describe("PVUV popup_* analytics namespace and QA isolation", () => {
@@ -327,5 +381,39 @@ describe("PVUV popup_* analytics namespace and QA isolation", () => {
     trackPopupPresetSaved({ popupSaveKind: "bookmark" });
 
     expect(window.pvuv).not.toHaveBeenCalled();
+
+    // Standalone window analytics must not inject f.js during ?qa=1 sessions
+    const scriptsBefore = document.head.querySelectorAll("script").length;
+    startPopupWindowAnalytics();
+    expect(document.head.querySelectorAll("script").length).toBe(scriptsBefore);
+  });
+
+  it("drops automatic pageviews on /popup-timer/window while keeping redacted popup_* events", () => {
+    const onlyPageview = JSON.stringify([
+      {
+        e: "pageview",
+        u: "https://timeoverlay.co/popup-timer/window?ch=secret123&mode=countdown",
+      },
+    ]);
+    expect(redactPvuvBody(onlyPageview, { dropPageviews: true })).toBeNull();
+
+    const mixedBatch = JSON.stringify([
+      {
+        e: "pageview",
+        u: "https://timeoverlay.co/popup-timer/window?ch=secret123",
+      },
+      {
+        e: "popup_completed",
+        u: "https://timeoverlay.co/popup-timer/window?ch=secret123&sec=300",
+        p: { popupRenderMode: "window_open", popupTimerMode: "countdown", popupDurationSec: 300 },
+      },
+    ]);
+    const cleaned = redactPvuvBody(mixedBatch, { dropPageviews: true });
+    expect(cleaned).not.toBeNull();
+    const parsed = JSON.parse(cleaned!);
+    expect(parsed).toHaveLength(1);
+    expect(parsed[0].e).toBe("popup_completed");
+    expect(parsed[0].u).toBe("https://timeoverlay.co/popup-timer/window");
+    expect(cleaned).not.toContain("secret123");
   });
 });

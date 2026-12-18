@@ -34,6 +34,8 @@ type FloatingTimerSurfaceProps = {
   onEnterMobilePip?: () => void;
   showMobilePipButton?: boolean;
   wakeLockActive?: boolean;
+  showEnableSoundPrompt?: boolean;
+  onEnableSound?: () => void;
 };
 
 export function FloatingTimerSurface({
@@ -50,6 +52,8 @@ export function FloatingTimerSurface({
   onEnterMobilePip,
   showMobilePipButton = false,
   wakeLockActive = false,
+  showEnableSoundPrompt = false,
+  onEnableSound,
 }: FloatingTimerSurfaceProps) {
   const [controlsVisible, setControlsVisible] = useState(
     variant === "mobile-fullscreen",
@@ -59,22 +63,54 @@ export function FloatingTimerSurface({
 
   const palette = resolvePopupThemeColors(state.theme, snapshot.phase);
   const isRunning = state.status === "running";
+  const isStopwatch = state.mode === "stopwatch";
   const isMobileFullscreen = variant === "mobile-fullscreen";
   const revealControls = isMobileFullscreen
     ? controlsVisible
     : hovered || focused || controlsVisible;
+
+  const playPauseLabel = isRunning
+    ? labels.pauseLabel
+    : state.status === "idle"
+      ? labels.startLabel
+      : labels.resumeLabel;
 
   const statusText = snapshot.isOvertime
     ? labels.statusOvertime
     : snapshot.isFinished
       ? labels.statusFinished
       : state.status === "running"
-        ? state.mode === "stopwatch"
+        ? isStopwatch
           ? labels.modeStopwatch
           : labels.statusRunning
         : state.status === "paused"
           ? labels.statusPaused
           : labels.statusReady;
+
+  // Lock background page scroll while mobile fullscreen focus overlay is mounted.
+  useEffect(() => {
+    if (!isMobileFullscreen || typeof document === "undefined") {
+      return;
+    }
+    const html = document.documentElement;
+    const body = document.body;
+    const prevHtmlOverflow = html.style.overflow;
+    const prevHtmlOverscroll = html.style.overscrollBehavior;
+    const prevBodyOverflow = body.style.overflow;
+    const prevBodyOverscroll = body.style.overscrollBehavior;
+
+    html.style.overflow = "hidden";
+    html.style.overscrollBehavior = "none";
+    body.style.overflow = "hidden";
+    body.style.overscrollBehavior = "none";
+
+    return () => {
+      html.style.overflow = prevHtmlOverflow;
+      html.style.overscrollBehavior = prevHtmlOverscroll;
+      body.style.overflow = prevBodyOverflow;
+      body.style.overscrollBehavior = prevBodyOverscroll;
+    };
+  }, [isMobileFullscreen]);
 
   useEffect(() => {
     const targetDoc =
@@ -95,10 +131,10 @@ export function FloatingTimerSurface({
       } else if (event.key === "r" || event.key === "R") {
         event.preventDefault();
         onReset();
-      } else if (event.key === "+" || event.key === "=") {
+      } else if (!isStopwatch && (event.key === "+" || event.key === "=")) {
         event.preventDefault();
         onAddOneMinute();
-      } else if (event.key === "m" || event.key === "M") {
+      } else if (!isStopwatch && (event.key === "m" || event.key === "M")) {
         event.preventDefault();
         onToggleSound();
       } else if (event.key === "t" || event.key === "T") {
@@ -115,6 +151,7 @@ export function FloatingTimerSurface({
     };
   }, [
     isMobileFullscreen,
+    isStopwatch,
     onAddOneMinute,
     onClose,
     onCycleTheme,
@@ -126,13 +163,15 @@ export function FloatingTimerSurface({
 
   const progressPercent = `${Math.max(0, Math.min(100, snapshot.progress * 100)).toFixed(2)}%`;
 
+  // Constrain by BOTH viewport width and viewport height so wide, short mini
+  // windows never collide digits with the hover control pill.
   const digitFontSize = isMobileFullscreen
     ? snapshot.formatted.length >= 8
-      ? "clamp(2.8rem, 15vw, 7.5rem)"
-      : "clamp(3.6rem, 20vw, 9.5rem)"
+      ? "clamp(2.6rem, min(15vw, 22vh), 7.5rem)"
+      : "clamp(3.2rem, min(20vw, 26vh), 9.5rem)"
     : snapshot.formatted.length >= 8
-      ? "clamp(1.75rem, 15vw, 5.25rem)"
-      : "clamp(2.25rem, 21vw, 6.5rem)";
+      ? "clamp(1.5rem, min(15vw, 38vh), 5.25rem)"
+      : "clamp(1.85rem, min(21vw, 44vh), 6.5rem)";
 
   return (
     <div
@@ -204,11 +243,27 @@ export function FloatingTimerSurface({
         </div>
       ) : null}
 
-      {/* Minimal status / custom label pill (shown subtly on hover or overtime/label) */}
-      {!isMobileFullscreen && (state.label || snapshot.isOvertime || revealControls) ? (
+      {/* Non-intrusive standalone audio unlock banner when autoplay suspended AudioContext */}
+      {!isMobileFullscreen && showEnableSoundPrompt && onEnableSound ? (
+        <button
+          type="button"
+          data-testid="standalone-enable-sound-btn"
+          onClick={onEnableSound}
+          style={{
+            backgroundColor: palette.controlBg,
+            borderColor: palette.controlBorder,
+            color: palette.controlText,
+          }}
+          className="absolute top-2 z-20 inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] font-medium shadow-md backdrop-blur-md transition-opacity hover:opacity-95"
+        >
+          <Volume2 className="size-3" />
+          <span>{labels.tapToEnableSoundLabel}</span>
+        </button>
+      ) : !isMobileFullscreen &&
+        (state.label || snapshot.isOvertime || revealControls) ? (
         <div
           style={{ color: palette.mutedText }}
-          className="pointer-events-none absolute top-2.5 inset-x-3 flex items-center justify-center truncate font-mono text-[10px] uppercase tracking-[0.22em] transition-opacity duration-200"
+          className="pointer-events-none absolute inset-x-3 top-2.5 flex items-center justify-center truncate font-mono text-[10px] uppercase tracking-[0.22em] transition-opacity duration-200"
         >
           <span className="truncate">{state.label?.trim() || statusText}</span>
         </div>
@@ -243,14 +298,16 @@ export function FloatingTimerSurface({
       {/* Hover / focus / tap floating control bar */}
       <div
         role="toolbar"
-        aria-label="Floating timer controls"
+        aria-label={labels.floatingControlsAriaLabel}
         style={{
           backgroundColor: palette.controlBg,
           borderColor: palette.controlBorder,
           color: palette.controlText,
         }}
         className={`absolute flex flex-wrap items-center justify-center gap-1 rounded-full border px-2 py-1.5 shadow-lg backdrop-blur-md transition-all duration-200 ${
-          isMobileFullscreen ? "bottom-8 max-w-[92vw] gap-1.5 px-3 py-2" : "bottom-3 max-w-[94%]"
+          isMobileFullscreen
+            ? "bottom-8 max-w-[92vw] gap-1.5 px-3 py-2"
+            : "bottom-3 max-w-[94%]"
         } ${
           revealControls
             ? "translate-y-0 opacity-100"
@@ -260,26 +317,26 @@ export function FloatingTimerSurface({
         <button
           type="button"
           onClick={onTogglePlayPause}
-          aria-label={isRunning ? labels.pauseLabel : labels.resumeLabel}
-          title={isRunning ? labels.pauseLabel : labels.resumeLabel}
+          aria-label={playPauseLabel}
+          title={playPauseLabel}
           className="inline-flex h-8 items-center justify-center gap-1 rounded-full px-2.5 text-xs font-semibold transition-colors hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60"
         >
           {isRunning ? <Pause className="size-3.5" /> : <Play className="size-3.5" />}
-          {isMobileFullscreen ? (
-            <span>{isRunning ? labels.pauseLabel : labels.resumeLabel}</span>
-          ) : null}
+          {isMobileFullscreen ? <span>{playPauseLabel}</span> : null}
         </button>
 
-        <button
-          type="button"
-          onClick={onAddOneMinute}
-          aria-label={labels.addOneMinLabel}
-          title={labels.addOneMinLabel}
-          className="inline-flex h-8 items-center justify-center gap-0.5 rounded-full px-2 font-mono text-[11px] font-semibold transition-colors hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60"
-        >
-          <Plus className="size-3" />
-          <span>1m</span>
-        </button>
+        {!isStopwatch ? (
+          <button
+            type="button"
+            onClick={onAddOneMinute}
+            aria-label={labels.addOneMinLabel}
+            title={labels.addOneMinLabel}
+            className="inline-flex h-8 items-center justify-center gap-0.5 rounded-full px-2 font-mono text-[11px] font-semibold transition-colors hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60"
+          >
+            <Plus className="size-3" />
+            <span>1m</span>
+          </button>
+        ) : null}
 
         <button
           type="button"
@@ -291,20 +348,22 @@ export function FloatingTimerSurface({
           <RotateCcw className="size-3.5" />
         </button>
 
-        <button
-          type="button"
-          onClick={onToggleSound}
-          aria-label={state.soundEnabled ? labels.muteLabel : labels.unmuteLabel}
-          title={state.soundEnabled ? labels.muteLabel : labels.unmuteLabel}
-          aria-pressed={!state.soundEnabled}
-          className="inline-flex h-8 w-8 items-center justify-center rounded-full transition-colors hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60"
-        >
-          {state.soundEnabled ? (
-            <Volume2 className="size-3.5" />
-          ) : (
-            <VolumeX className="size-3.5 opacity-65" />
-          )}
-        </button>
+        {!isStopwatch ? (
+          <button
+            type="button"
+            onClick={onToggleSound}
+            aria-label={state.soundEnabled ? labels.muteLabel : labels.unmuteLabel}
+            title={state.soundEnabled ? labels.muteLabel : labels.unmuteLabel}
+            aria-pressed={!state.soundEnabled}
+            className="inline-flex h-8 w-8 items-center justify-center rounded-full transition-colors hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60"
+          >
+            {state.soundEnabled ? (
+              <Volume2 className="size-3.5" />
+            ) : (
+              <VolumeX className="size-3.5 opacity-65" />
+            )}
+          </button>
+        ) : null}
 
         <button
           type="button"

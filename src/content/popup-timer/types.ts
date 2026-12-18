@@ -76,6 +76,9 @@ export type PopupTimerUiLabels = {
   quickPopOutLabel: string;
   quickPopOutAria: string;
   popupBlockedHint: string;
+  timerModeAriaLabel: string;
+  floatingControlsAriaLabel: string;
+  tapToEnableSoundLabel: string;
 };
 
 export type PopupHomepageCardCopy = {

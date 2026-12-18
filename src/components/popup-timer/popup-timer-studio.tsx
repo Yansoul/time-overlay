@@ -21,6 +21,7 @@ import { FloatingTimerSurface } from "@/components/popup-timer/floating-timer-su
 import { usePopupTimerHost } from "@/components/popup-timer/use-popup-timer-host";
 import { Button } from "@/components/ui/button";
 import type { PopupTimerUiLabels } from "@/content/popup-timer/types";
+import type { EnabledLocale } from "@/lib/i18n";
 import { trackPopupPresetSaved } from "@/lib/popup-timer/analytics";
 import { formatPopupDuration } from "@/lib/popup-timer/engine";
 import {
@@ -46,11 +47,13 @@ import {
 type PopupTimerStudioProps = {
   labels: PopupTimerUiLabels;
   canonicalPath: string;
+  locale?: EnabledLocale;
 };
 
 export function PopupTimerStudio({
   labels,
   canonicalPath,
+  locale = "en",
 }: PopupTimerStudioProps) {
   const host = usePopupTimerHost({
     initialConfig: {
@@ -62,6 +65,7 @@ export function PopupTimerStudio({
       overtimeEnabled: true,
     },
     labels,
+    locale,
   });
 
   const [autoStart, setAutoStart] = useState(true);
@@ -104,11 +108,8 @@ export function PopupTimerStudio({
     if (typeof decoded.autoStart === "boolean") {
       setAutoStart(decoded.autoStart);
     }
-    if (
-      typeof decoded.soundEnabled === "boolean" &&
-      decoded.soundEnabled !== host.state.soundEnabled
-    ) {
-      host.toggleSound();
+    if (typeof decoded.soundEnabled === "boolean") {
+      host.setSoundEnabled(decoded.soundEnabled);
     }
     if (typeof decoded.overtimeEnabled === "boolean") {
       host.setOvertime(decoded.overtimeEnabled);
@@ -352,19 +353,23 @@ export function PopupTimerStudio({
                   ) : (
                     <>
                       <Play className="size-3.5" />
-                      {labels.resumeLabel}
+                      {host.state.status === "idle"
+                        ? labels.startLabel
+                        : labels.resumeLabel}
                     </>
                   )}
                 </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={host.addOneMinute}
-                  className="h-10 gap-1 rounded-none px-3.5 font-mono text-xs"
-                >
-                  <Plus className="size-3.5" />
-                  1m
-                </Button>
+                {host.state.mode === "countdown" ? (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={host.addOneMinute}
+                    className="h-10 gap-1 rounded-none px-3.5 font-mono text-xs"
+                  >
+                    <Plus className="size-3.5" />
+                    1m
+                  </Button>
+                ) : null}
                 <Button
                   type="button"
                   variant="outline"
@@ -374,21 +379,23 @@ export function PopupTimerStudio({
                   <RotateCcw className="size-3.5" />
                   {labels.resetLabel}
                 </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={host.toggleSound}
-                  aria-label={
-                    host.state.soundEnabled ? labels.muteLabel : labels.unmuteLabel
-                  }
-                  className="h-10 w-10 rounded-none p-0"
-                >
-                  {host.state.soundEnabled ? (
-                    <Volume2 className="size-4" />
-                  ) : (
-                    <VolumeX className="size-4 text-muted-foreground" />
-                  )}
-                </Button>
+                {host.state.mode === "countdown" ? (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={host.toggleSound}
+                    aria-label={
+                      host.state.soundEnabled ? labels.muteLabel : labels.unmuteLabel
+                    }
+                    className="h-10 w-10 rounded-none p-0"
+                  >
+                    {host.state.soundEnabled ? (
+                      <Volume2 className="size-4" />
+                    ) : (
+                      <VolumeX className="size-4 text-muted-foreground" />
+                    )}
+                  </Button>
+                ) : null}
               </div>
 
               {/* Live duration quick jump while floating */}
@@ -454,7 +461,7 @@ export function PopupTimerStudio({
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div
               role="tablist"
-              aria-label="Timer mode"
+              aria-label={labels.timerModeAriaLabel}
               className="inline-flex border border-border/80 bg-background/80 p-1"
             >
               {(
@@ -502,6 +509,8 @@ export function PopupTimerStudio({
                     key={themeId}
                     type="button"
                     aria-pressed={selected}
+                    aria-label={labels.themeNames[themeId]}
+                    title={labels.themeNames[themeId]}
                     data-testid={`skin-pill-${themeId}`}
                     onClick={() => host.setTheme(themeId)}
                     className={`inline-flex h-9 items-center gap-2 border px-2.5 text-xs transition-colors ${
@@ -512,11 +521,21 @@ export function PopupTimerStudio({
                   >
                     <span
                       aria-hidden="true"
-                      className="flex size-3.5 items-center justify-center rounded-full border border-white/25"
-                      style={{ backgroundColor: palette.swatch }}
+                      className="flex size-4 items-center justify-center rounded-full border"
+                      style={{
+                        backgroundColor: palette.swatch,
+                        borderColor:
+                          themeId === "stage"
+                            ? palette.accentSwatch
+                            : themeId === "focus"
+                              ? "#34D399"
+                              : themeId === "light"
+                                ? "#94A3B8"
+                                : "rgba(255, 255, 255, 0.3)",
+                      }}
                     >
                       <span
-                        className="size-1.5 rounded-full"
+                        className="size-2 rounded-full"
                         style={{ backgroundColor: palette.accentSwatch }}
                       />
                     </span>
@@ -743,26 +762,28 @@ export function PopupTimerStudio({
               <span>{labels.autoStartLabel}</span>
             </label>
 
-            <label className="inline-flex cursor-pointer items-center gap-2 hover:text-foreground">
-              <input
-                type="checkbox"
-                checked={host.state.soundEnabled}
-                onChange={() => host.toggleSound()}
-                className="size-3.5 accent-[#00FF88]"
-              />
-              <span>{labels.soundLabel}</span>
-            </label>
-
             {host.state.mode === "countdown" ? (
-              <label className="inline-flex cursor-pointer items-center gap-2 hover:text-foreground">
-                <input
-                  type="checkbox"
-                  checked={host.state.overtimeEnabled}
-                  onChange={(event) => host.setOvertime(event.target.checked)}
-                  className="size-3.5 accent-[#00FF88]"
-                />
-                <span>{labels.overtimeLabel}</span>
-              </label>
+              <>
+                <label className="inline-flex cursor-pointer items-center gap-2 hover:text-foreground">
+                  <input
+                    type="checkbox"
+                    checked={host.state.soundEnabled}
+                    onChange={() => host.toggleSound()}
+                    className="size-3.5 accent-[#00FF88]"
+                  />
+                  <span>{labels.soundLabel}</span>
+                </label>
+
+                <label className="inline-flex cursor-pointer items-center gap-2 hover:text-foreground">
+                  <input
+                    type="checkbox"
+                    checked={host.state.overtimeEnabled}
+                    onChange={(event) => host.setOvertime(event.target.checked)}
+                    className="size-3.5 accent-[#00FF88]"
+                  />
+                  <span>{labels.overtimeLabel}</span>
+                </label>
+              </>
             ) : null}
           </div>
 

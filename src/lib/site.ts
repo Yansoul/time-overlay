@@ -10,37 +10,22 @@ import {
   type AppLocale,
 } from "./i18n.ts";
 import {
+  COMPARE_SLUGS,
+  GUIDE_SLUGS,
+  resolveMarkdownMirrorUrl,
+} from "./markdown/mirrors.ts";
+import {
   PRESENTER_TOPIC_SLUGS,
   PRESENTER_TOPICS_REVIEWED_AT,
 } from "./presenter-topic-slugs.ts";
+import { resolveSiteUrl } from "./site-url.ts";
 
-const defaultSiteUrl = "https://timeoverlay.co";
-
-function normalizeSiteUrl(value: string | undefined): string {
-  if (!value) {
-    return defaultSiteUrl;
-  }
-
-  const trimmed = value.trim();
-  if (!trimmed) {
-    return defaultSiteUrl;
-  }
-
-  const withProtocol = /^https?:\/\//i.test(trimmed)
-    ? trimmed
-    : `https://${trimmed}`;
-
-  try {
-    return new URL(withProtocol).origin;
-  } catch {
-    return defaultSiteUrl;
-  }
-}
+export { COMPARE_SLUGS, GUIDE_SLUGS };
 
 export const siteConfig = {
   name: "Time Overlay",
   shortName: "Time Overlay",
-  url: normalizeSiteUrl(process.env.NEXT_PUBLIC_SITE_URL ?? process.env.SITE_URL),
+  url: resolveSiteUrl(),
   description:
     "Time Overlay generates transparent countdown timer overlays in your browser. Preview a Time Overlay live, export PNG sequence or WebM with alpha for editors.",
 } as const;
@@ -182,16 +167,6 @@ const homepageRoute: HomepageRouteDefinition = {
   anchors: homepageAnchorModel,
 } as const;
 
-export const GUIDE_SLUGS = [
-  "add-countdown-to-obs",
-  "add-countdown-to-premiere",
-  "add-countdown-to-davinci-resolve",
-  "add-countdown-to-final-cut-pro",
-  "png-to-prores",
-  "transparent-overlay-for-twitch",
-] as const;
-
-export const COMPARE_SLUGS = ["transparent-overlay-formats"] as const;
 export const SUPPORTING_PATHS = [
   "/guides",
   "/about",
@@ -395,6 +370,16 @@ export function createPageMetadata({
   const languages = localized
     ? buildLanguageAlternates(path, alternateLocales ?? enabledLocales)
     : undefined;
+  const markdownMirrorUrl = resolveMarkdownMirrorUrl(
+    path,
+    locale,
+    siteConfig.url,
+  );
+  const types = markdownMirrorUrl
+    ? {
+        "text/markdown": markdownMirrorUrl,
+      }
+    : undefined;
   const openGraphLocales = alternateLocales ?? enabledLocales;
   const ogImage = {
     url: siteOgImage.url,
@@ -414,6 +399,7 @@ export function createPageMetadata({
     alternates: {
       canonical: canonicalPath,
       ...(languages ? { languages } : {}),
+      ...(types ? { types } : {}),
     },
     openGraph: {
       title,

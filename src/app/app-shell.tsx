@@ -163,6 +163,12 @@ export function AppDocument({
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
       <head>
+        <link
+          rel="alternate"
+          type="text/plain"
+          href={`${siteConfig.url}/llms.txt`}
+          title="LLMs.txt"
+        />
         <script
           nonce={nonce}
           src="https://analytics.ahrefs.com/analytics.js"

@@ -134,4 +134,21 @@ test("localized layout defines an html lang that matches the active locale", asy
   );
 
   assert.match(markup, /<html[^>]*lang="ja"/);
+  assert.match(
+    markup,
+    /<head>[\s\S]*<link[^>]*rel="alternate"[^>]*type="text\/plain"[^>]*href="https:\/\/timeoverlay\.co\/llms\.txt"[^>]*title="LLMs\.txt"[^>]*\/>[\s\S]*<\/head>/,
+  );
+});
+
+test("root layout emits the global /llms.txt alternate link inside <head>", async () => {
+  const markup = renderToStaticMarkup(
+    await RootLayout({
+      children: React.createElement("main", null, "content"),
+    }),
+  );
+
+  assert.match(
+    markup,
+    /<head>[\s\S]*<link[^>]*rel="alternate"[^>]*type="text\/plain"[^>]*href="https:\/\/timeoverlay\.co\/llms\.txt"[^>]*title="LLMs\.txt"[^>]*\/>[\s\S]*<\/head>/,
+  );
 });

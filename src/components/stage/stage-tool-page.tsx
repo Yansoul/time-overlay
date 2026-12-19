@@ -231,6 +231,15 @@ export function StageToolPage({ page, chrome }: StageToolPageProps) {
                 </Link>
               ))}
               <Link
+                href="/popup-timer"
+                className="cyber-panel-muted cyber-chamfer flex items-center justify-between gap-3 px-4 py-4 text-sm font-medium text-foreground transition-colors hover:border-primary/60 hover:text-primary"
+              >
+                <span>Pop Up Timer: floating always on top countdown</span>
+                <span aria-hidden="true" className="font-mono text-xs text-primary">
+                  &gt;
+                </span>
+              </Link>
+              <Link
                 href="/obs-countdown-timer"
                 className="cyber-panel-muted cyber-chamfer flex items-center justify-between gap-3 px-4 py-4 text-sm font-medium text-foreground transition-colors hover:border-primary/60 hover:text-primary"
               >
@@ -241,7 +250,7 @@ export function StageToolPage({ page, chrome }: StageToolPageProps) {
               </Link>
               <Link
                 href="/"
-                className="cyber-panel-muted cyber-chamfer flex items-center justify-between gap-3 px-4 py-4 text-sm font-medium text-foreground transition-colors hover:border-primary/60 hover:text-primary sm:col-span-2"
+                className="cyber-panel-muted cyber-chamfer flex items-center justify-between gap-3 px-4 py-4 text-sm font-medium text-foreground transition-colors hover:border-primary/60 hover:text-primary"
               >
                 <span>{stageToolUiCopy.relatedHomeLabel}</span>
                 <span aria-hidden="true" className="font-mono text-xs text-primary">

@@ -1,7 +1,8 @@
 import Link from "next/link";
 
+import { getPopupHomepageCardCopy } from "@/content/popup-timer";
 import { getHomepageStreamEntryCopy } from "@/content/stream-tools";
-import type { EnabledLocale } from "@/lib/i18n";
+import { buildLocalizedPath, type EnabledLocale } from "@/lib/i18n";
 import { buildStreamToolPath } from "@/lib/site-navigation";
 
 type RootStreamToolsSectionProps = {
@@ -10,22 +11,35 @@ type RootStreamToolsSectionProps = {
 
 export function RootStreamToolsSection({ locale }: RootStreamToolsSectionProps) {
   const copy = getHomepageStreamEntryCopy(locale);
+  const popupCopy = getPopupHomepageCardCopy(locale);
   const obsCard = {
     href: buildStreamToolPath("/obs-countdown-timer", locale),
     title: copy.obsLabel,
     summary: copy.obsSummary,
     featured: false,
+    badge: copy.featuredBadge,
+    openLabel: copy.openLabel,
   };
   const streamCard = {
     href: buildStreamToolPath("/stream-timer", locale),
     title: copy.streamLabel,
     summary: copy.streamSummary,
     featured: Boolean(copy.featuredStreamFirst),
+    badge: copy.featuredBadge,
+    openLabel: copy.openLabel,
+  };
+  const popupCard = {
+    href: buildLocalizedPath("/popup-timer", locale),
+    title: popupCopy.title,
+    summary: popupCopy.summary,
+    featured: false,
+    badge: popupCopy.badge,
+    openLabel: popupCopy.openLabel,
   };
 
   const cards = copy.featuredStreamFirst
-    ? [streamCard, obsCard]
-    : [obsCard, streamCard];
+    ? [streamCard, obsCard, popupCard]
+    : [obsCard, streamCard, popupCard];
 
   return (
     <section
@@ -42,7 +56,7 @@ export function RootStreamToolsSection({ locale }: RootStreamToolsSectionProps) 
           </h2>
         </div>
 
-        <div className="grid gap-4 md:grid-cols-2">
+        <div className="grid gap-4 md:grid-cols-3">
           {cards.map((card) => (
             <Link
               key={card.href}
@@ -56,9 +70,10 @@ export function RootStreamToolsSection({ locale }: RootStreamToolsSectionProps) 
                   <span className="text-lg font-semibold tracking-tight text-foreground transition-colors group-hover:text-primary">
                     {card.title}
                   </span>
-                  {card.featured && copy.featuredBadge ? (
+                  {(card.featured && copy.featuredBadge) ||
+                  (card.href.endsWith("/popup-timer") && card.badge) ? (
                     <span className="border border-primary/60 bg-primary/15 px-2 py-0.5 font-mono text-[10px] uppercase tracking-[0.2em] text-primary">
-                      {copy.featuredBadge}
+                      {card.badge}
                     </span>
                   ) : null}
                 </div>
@@ -67,7 +82,7 @@ export function RootStreamToolsSection({ locale }: RootStreamToolsSectionProps) 
                 </p>
               </div>
               <span className="inline-flex items-center gap-2 font-mono text-[11px] uppercase tracking-[0.24em] text-primary">
-                <span>{copy.openLabel}</span>
+                <span>{card.openLabel}</span>
                 <span aria-hidden="true">&gt;</span>
               </span>
             </Link>

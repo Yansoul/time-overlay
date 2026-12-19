@@ -16,9 +16,16 @@ describe("security response headers", () => {
   it("protects every route with baseline browser security headers and hardens /sync/*", async () => {
     const rules = await nextConfig.headers?.();
 
-    expect(rules).toHaveLength(2);
+    expect(rules).toHaveLength(3);
     expect(rules?.[0]?.source).toBe("/:path*");
     expect(rules?.[1]?.source).toBe("/sync/:path*");
+    expect(rules?.[2]?.source).toBe("/popup-timer/window");
+    expect(rules?.[2]?.headers).toEqual(
+      expect.arrayContaining([
+        { key: "X-Robots-Tag", value: "noindex, nofollow" },
+        { key: "Cache-Control", value: "no-store" },
+      ]),
+    );
     expect(rules?.[1]?.headers).toEqual(
       expect.arrayContaining([
         { key: "Referrer-Policy", value: "no-referrer" },

@@ -52,7 +52,11 @@ export type AnalyticsEventName =
   | "presenter_waitlist_failed"
   | "email_captured"
   | "sync_room_created"
-  | "sync_link_copied";
+  | "sync_link_copied"
+  | "popup_launched"
+  | "popup_control_used"
+  | "popup_completed"
+  | "popup_preset_saved";
 
 /** Events Google Analytics has no use for. They go to pvuv only. */
 export type PvuvOnlyEventName =

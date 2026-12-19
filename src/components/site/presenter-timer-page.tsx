@@ -232,6 +232,17 @@ export function PresenterTimerPage({ chrome, content }: PresenterTimerPageProps)
             <section className="border-t border-border/70 py-9">
               <SectionHeading index={8}>{content.topicsHeading}</SectionHeading>
               <div className="mt-5 grid gap-4 sm:grid-cols-2">
+                <Link
+                  href="/popup-timer"
+                  className="cyber-panel-muted group px-5 py-5 transition-colors hover:border-primary/60 sm:col-span-2"
+                >
+                  <h3 className="text-base font-semibold leading-6 text-foreground transition-colors group-hover:text-primary">
+                    Pop Up Timer: floating always on top countdown
+                  </h3>
+                  <p className="mt-2 text-sm leading-6 text-muted-foreground">
+                    Need a floating countdown right now? Launch our free always on top pop up timer in your browser with zero install.
+                  </p>
+                </Link>
                 {PRESENTER_TOPIC_SLUGS.map((slug) => {
                   const topic = getPresenterTopic(slug);
                   return (

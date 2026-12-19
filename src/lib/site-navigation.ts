@@ -1,4 +1,5 @@
 import type { RootPageContent } from "@/content/root/types";
+import { getPopupHomepageCardCopy } from "@/content/popup-timer";
 import { getStreamToolPageCopy } from "@/content/stream-tools";
 import {
   buildLocalizedPath,
@@ -128,12 +129,17 @@ export function buildFooterNavigation(
     label: item.label,
   }));
 
+  const popupCard = getPopupHomepageCardCopy(locale);
   const obsTool = getStreamToolPageCopy(locale, "obs");
   const streamTool = getStreamToolPageCopy(locale, "stream");
 
   return {
     jumpItems,
     resourceItems: [
+      {
+        href: buildLocalizedPath("/popup-timer", locale),
+        label: popupCard.footerLabel,
+      },
       {
         href: buildStreamToolPath("/obs-countdown-timer", locale),
         label: obsTool.h1,

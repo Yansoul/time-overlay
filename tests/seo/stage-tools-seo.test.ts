@@ -139,7 +139,7 @@ describe("TM-6 SEO: 4 English stage/event/presentation/speaker timer pages", () 
     expect(robots.rules).toMatchObject({
       userAgent: "*",
       allow: "/",
-      disallow: ["/sync/"],
+      disallow: expect.arrayContaining(["/sync/", "/popup-timer/window"]),
     });
 
     const llms = buildLlmsTxt("en");

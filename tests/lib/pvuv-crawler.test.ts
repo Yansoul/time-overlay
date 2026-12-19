@@ -31,6 +31,8 @@ function makeRequest({
 }
 
 const VALID_ENV = {
+  NODE_ENV: "production",
+  VERCEL_ENV: "production",
   PVUV_SITE: "GeFEMJ3Y",
   PVUV_INGEST_TOKEN: "pvuv_ingest_secret_unit",
 };
@@ -194,15 +196,18 @@ describe("pvuv server-side AI crawler reporting", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("remains strictly silent on /sync/* and /popup-timer/window routes", () => {
+  it("remains strictly silent on /sync/* and /popup-timer/window routes regardless of casing", () => {
     const fetchMock = vi.fn<typeof fetch>();
 
     for (const pathname of [
       "/sync",
       "/sync/control/room123",
       "/sync/display/room123",
+      "/Sync/control/secret-room",
+      "/SYNC/display/secret-room",
       "/popup-timer/window",
       "/popup-timer/window/nested",
+      "/Popup-Timer/Window",
     ]) {
       expect(isCrawlerTrackablePath(pathname), pathname).toBe(false);
       expect(
@@ -216,15 +221,61 @@ describe("pvuv server-side AI crawler reporting", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
+  it("only reports in production (VERCEL_ENV=production and NODE_ENV=production)", () => {
+    const fetchMock = vi.fn<typeof fetch>();
+
+    for (const env of [
+      {
+        NODE_ENV: "development",
+        VERCEL_ENV: "production",
+        PVUV_SITE: "GeFEMJ3Y",
+        PVUV_INGEST_TOKEN: "secret",
+      },
+      {
+        NODE_ENV: "production",
+        VERCEL_ENV: "preview",
+        PVUV_SITE: "GeFEMJ3Y",
+        PVUV_INGEST_TOKEN: "secret",
+      },
+      {
+        NODE_ENV: "production",
+        PVUV_SITE: "GeFEMJ3Y",
+        PVUV_INGEST_TOKEN: "secret",
+      },
+      {
+        NODE_ENV: "test",
+        VERCEL_ENV: "development",
+        PVUV_SITE: "GeFEMJ3Y",
+        PVUV_INGEST_TOKEN: "secret",
+      },
+    ]) {
+      expect(
+        reportPvuvCrawlerHit(makeRequest(), { env, fetchImpl: fetchMock }),
+      ).toBeNull();
+    }
+
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it("safely skips when PVUV_SITE or PVUV_INGEST_TOKEN is missing or blank", () => {
     const fetchMock = vi.fn<typeof fetch>();
 
     for (const env of [
-      {},
-      { PVUV_SITE: "GeFEMJ3Y" },
-      { PVUV_INGEST_TOKEN: "secret" },
-      { PVUV_SITE: "   ", PVUV_INGEST_TOKEN: "secret" },
-      { PVUV_SITE: "GeFEMJ3Y", PVUV_INGEST_TOKEN: "  " },
+      { NODE_ENV: "production", VERCEL_ENV: "production" },
+      { NODE_ENV: "production", VERCEL_ENV: "production", PVUV_SITE: "GeFEMJ3Y" },
+      { NODE_ENV: "production", VERCEL_ENV: "production", PVUV_INGEST_TOKEN: "secret" },
+      {
+        NODE_ENV: "production",
+        VERCEL_ENV: "production",
+        PVUV_SITE: "   ",
+        PVUV_INGEST_TOKEN: "secret",
+      },
+      {
+        NODE_ENV: "production",
+        VERCEL_ENV: "production",
+        PVUV_SITE: "GeFEMJ3Y",
+        PVUV_INGEST_TOKEN: "  ",
+      },
     ]) {
       expect(
         reportPvuvCrawlerHit(makeRequest(), { env, fetchImpl: fetchMock }),

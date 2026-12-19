@@ -2,8 +2,8 @@ import {
   buildLocalizedPath,
   defaultLocale,
   type AppLocale,
-} from "@/lib/i18n";
-import { resolveSiteUrl } from "@/lib/site-url";
+} from "../i18n.ts";
+import { resolveSiteUrl } from "../site-url.ts";
 
 export const GUIDE_SLUGS = [
   "add-countdown-to-obs",

@@ -31,11 +31,12 @@ export function isKnownCrawlerUserAgent(userAgent: string): boolean {
  * (matching the site's /sync/* and /popup-timer/window redlines).
  */
 export function isCrawlerSilentPath(pathname: string): boolean {
+  const normalized = pathname.toLowerCase();
   return (
-    pathname === "/sync" ||
-    pathname.startsWith("/sync/") ||
-    pathname === "/popup-timer/window" ||
-    pathname.startsWith("/popup-timer/window/")
+    normalized === "/sync" ||
+    normalized.startsWith("/sync/") ||
+    normalized === "/popup-timer/window" ||
+    normalized.startsWith("/popup-timer/window/")
   );
 }
 
@@ -44,11 +45,12 @@ export function isCrawlerTrackablePath(pathname: string): boolean {
     return false;
   }
 
+  const normalized = pathname.toLowerCase();
   if (
-    pathname === "/api" ||
-    pathname.startsWith("/api/") ||
-    pathname.startsWith("/_") ||
-    isCrawlerSilentPath(pathname)
+    normalized === "/api" ||
+    normalized.startsWith("/api/") ||
+    normalized.startsWith("/_") ||
+    isCrawlerSilentPath(normalized)
   ) {
     return false;
   }
@@ -96,6 +98,9 @@ export function reportPvuvCrawlerHit(
   }
 
   const env = options.env ?? process.env;
+  if (env.VERCEL_ENV !== "production" || env.NODE_ENV !== "production") {
+    return null;
+  }
   const site = env.PVUV_SITE?.trim();
   const token = env.PVUV_INGEST_TOKEN?.trim();
   if (!site || !token) {

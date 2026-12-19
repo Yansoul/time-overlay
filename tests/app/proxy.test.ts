@@ -86,7 +86,9 @@ describe("request proxy", () => {
     ).toBeNull();
   });
 
-  it("reports whitelisted AI crawlers via event.waitUntil and stays silent on /sync/* and /popup-timer/window", async () => {
+  it("reports whitelisted AI crawlers via event.waitUntil in production and stays silent on non-prod, /sync/*, and /popup-timer/window", async () => {
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("VERCEL_ENV", "production");
     vi.stubEnv("PVUV_SITE", "GeFEMJ3Y");
     vi.stubEnv("PVUV_INGEST_TOKEN", "pvuv_test_token");
     const fetchMock = vi
@@ -112,13 +114,15 @@ describe("request proxy", () => {
       "https://api.pvuv.ai/v1/sites/GeFEMJ3Y/crawler_hits",
     );
 
-    // Protected utility routes must never report crawler hits.
+    // Protected utility routes (any casing) must never report crawler hits.
     waitUntil.mockClear();
     fetchMock.mockClear();
     for (const silentUrl of [
       "https://timeoverlay.co/sync/control/secretRoom",
+      "https://timeoverlay.co/Sync/control/secret-room",
       "https://timeoverlay.co/sync/display/secretRoom?mode=transparent",
       "https://timeoverlay.co/popup-timer/window",
+      "https://timeoverlay.co/Popup-Timer/Window",
     ]) {
       const response = proxy(
         new NextRequest(silentUrl, {
@@ -131,6 +135,21 @@ describe("request proxy", () => {
       );
       expect(response.status).toBe(200);
     }
+    expect(waitUntil).not.toHaveBeenCalled();
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    // Non-production preview deployments must stay silent even with credentials set.
+    vi.stubEnv("VERCEL_ENV", "preview");
+    const previewResponse = proxy(
+      new NextRequest("https://timeoverlay.co/llms.txt", {
+        headers: {
+          "user-agent": "ChatGPT-User/1.0",
+          "x-real-ip": "20.171.1.2",
+        },
+      }),
+      event,
+    );
+    expect(previewResponse.status).toBe(200);
     expect(waitUntil).not.toHaveBeenCalled();
     expect(fetchMock).not.toHaveBeenCalled();
   });

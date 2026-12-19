@@ -13,12 +13,12 @@ import {
   COMPARE_SLUGS,
   GUIDE_SLUGS,
   resolveMarkdownMirrorUrl,
-} from "./markdown/mirrors";
+} from "./markdown/mirrors.ts";
 import {
   PRESENTER_TOPIC_SLUGS,
   PRESENTER_TOPICS_REVIEWED_AT,
 } from "./presenter-topic-slugs.ts";
-import { resolveSiteUrl } from "./site-url";
+import { resolveSiteUrl } from "./site-url.ts";
 
 export { COMPARE_SLUGS, GUIDE_SLUGS };
 

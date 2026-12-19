@@ -19,7 +19,9 @@ type ProHeaderLinkProps = {
 
 /**
  * The header stays a server component for SEO; only this slot is client-side
- * because it depends on the locally stored Pro unlock.
+ * because it swaps to a Pro badge after reading the locally stored Pro unlock.
+ * During SSR ("unknown") and for free users, render the real <a href="/pro">
+ * link immediately so initial HTML exposes the route with zero CLS jitter.
  */
 export function ProHeaderLink({ locale }: ProHeaderLinkProps) {
   const status = useSyncExternalStore(
@@ -27,12 +29,6 @@ export function ProHeaderLink({ locale }: ProHeaderLinkProps) {
     getProStatusSnapshot,
     getProStatusServerSnapshot,
   );
-
-  // "unknown" is the pre-hydration paint: selling to a paying customer for one
-  // frame is worse than showing nothing, so stay silent until it resolves.
-  if (status === "unknown") {
-    return null;
-  }
 
   const copy = getProCtaCopy(locale);
 

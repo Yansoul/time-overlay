@@ -76,6 +76,12 @@ export function SiteFooter({
               <p className="font-mono text-[10px] uppercase tracking-[0.28em] text-muted-foreground/55">
                 {publicStatusLabel}
               </p>
+              <a
+                href="/llms.txt"
+                className="ms-auto font-mono text-[10px] tracking-[0.24em] text-muted-foreground/55 transition-colors hover:text-foreground focus-visible:text-foreground"
+              >
+                llms.txt
+              </a>
             </div>
 
             <div className="grid gap-6 sm:grid-cols-2 sm:gap-5 lg:grid-cols-4">

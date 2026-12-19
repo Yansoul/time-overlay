@@ -736,9 +736,10 @@ describe("TM-4/TM-5 SEO expansion: /obs-countdown-timer and /stream-timer (17-lo
     expect(verticalHtml).toMatch(/<canvas[^>]*width="1080"[^>]*height="1920"/);
   });
 
-  it("CLS regression lock: SiteHeader reserves a content-sized h-8 aria-hidden slot without rendering a Pro <a> link in SSR unknown state", () => {
+  it("CLS regression lock: SiteHeader reserves a content-sized h-8 slot and renders a real SSR Pro <a> link", () => {
     for (const locale of ["en", "de", "ru"] as const) {
       const expectedLabel = getProCtaCopy(locale).headerUpgradeLabel;
+      const expectedProHref = buildLocalizedPath("/pro", locale);
       const headerHtml = renderToStaticMarkup(
         React.createElement(SiteHeader, {
           locale,
@@ -757,7 +758,9 @@ describe("TM-4/TM-5 SEO expansion: /obs-countdown-timer and /stream-timer (17-lo
           `<span aria-hidden="true"[^>]*class="[^"]*\\binvisible\\b[^"]*\\bh-8\\b[^"]*"[^>]*>${expectedLabel}</span>`,
         ),
       );
-      expect(headerHtml).not.toMatch(/<a[^>]*href="[^"]*\/pro"/);
+      expect(headerHtml).toMatch(
+        new RegExp(`<a[^>]*href="${expectedProHref}"[^>]*>${expectedLabel}</a>`),
+      );
     }
   });
 });

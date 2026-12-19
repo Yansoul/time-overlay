@@ -26,8 +26,13 @@ describe("header Pro slot", () => {
     proStatus.value = "unknown";
   });
 
-  it("renders nothing before the Pro status resolves", () => {
-    expect(render()).toBe("");
+  it("renders a real SSR /pro link before client Pro status resolves", () => {
+    const enMarkup = render("en");
+    expect(enMarkup).toContain(getProCtaCopy("en").headerUpgradeLabel);
+    expect(enMarkup).toMatch(/<a[^>]*href="\/pro"/);
+
+    expect(render("de")).toMatch(/<a[^>]*href="\/de\/pro"/);
+    expect(render("zh-hans")).toMatch(/<a[^>]*href="\/zh-hans\/pro"/);
   });
 
   it("offers the upgrade link to free users", () => {

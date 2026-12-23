@@ -282,6 +282,8 @@ export function PreviewPanel({
             ) : null}
             <canvas
               ref={canvasRef}
+              width={settings.canvas.width}
+              height={settings.canvas.height}
               dir="ltr"
               onClick={() => (isPlaying ? handlePause() : handlePlay())}
               onKeyDown={(event) => {

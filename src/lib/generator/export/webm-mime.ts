@@ -10,7 +10,10 @@ export const ALPHA_WEBM_AUDIO_MIME_TYPES = [
 ] as const;
 
 export function getPreferredAlphaWebmMimeType(withAudio = false) {
-  if (typeof MediaRecorder === "undefined") {
+  if (
+    typeof MediaRecorder === "undefined" ||
+    typeof MediaRecorder.isTypeSupported !== "function"
+  ) {
     return null;
   }
 
@@ -18,8 +21,17 @@ export function getPreferredAlphaWebmMimeType(withAudio = false) {
     ? ALPHA_WEBM_AUDIO_MIME_TYPES
     : ALPHA_WEBM_VIDEO_MIME_TYPES;
 
-  return (
-    candidates.find((mimeType) => MediaRecorder.isTypeSupported(mimeType)) ??
-    null
-  );
+  try {
+    return (
+      candidates.find((mimeType) => {
+        try {
+          return MediaRecorder.isTypeSupported(mimeType);
+        } catch {
+          return false;
+        }
+      }) ?? null
+    );
+  } catch {
+    return null;
+  }
 }

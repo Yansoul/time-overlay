@@ -154,6 +154,34 @@ test("root layout emits the global /llms.txt alternate link inside <head>", asyn
   );
 });
 
+function bodyClassTokens(markup: string): string[] {
+  const bodyClass = markup.match(/<body[^>]*\sclass="([^"]*)"/)?.[1];
+  assert.ok(bodyClass, "expected <body> to render a class attribute");
+  return bodyClass.split(/\s+/).filter(Boolean);
+}
+
+// <body> must clip horizontal overflow without becoming a scroll container.
+// `overflow-x-hidden` is only allowed as the fallback for browsers without
+// `overflow: clip` (Safari < 16), paired with the @supports upgrade to clip.
+// `relative` makes <body> the containing block for the absolutely positioned
+// honeypot, which the overflow fix relies on.
+function assertBodyClipsHorizontalOverflow(markup: string) {
+  const tokens = bodyClassTokens(markup);
+  assert.ok(tokens.includes("relative"), "expected <body> to keep `relative`");
+  assert.ok(
+    tokens.includes("supports-[overflow:clip]:overflow-x-clip"),
+    "expected <body> to clip horizontal overflow where overflow: clip is supported",
+  );
+  assert.ok(
+    tokens.includes("overflow-x-hidden"),
+    "expected <body> to fall back to overflow-x-hidden without overflow: clip support",
+  );
+  assert.ok(
+    !tokens.includes("overflow-x-clip"),
+    "expected <body> overflow-x-clip to be gated behind supports-[overflow:clip]",
+  );
+}
+
 test("root and localized layouts clip horizontal overflow on html and body for LTR and RTL", async () => {
   const rtlMarkup = renderToStaticMarkup(
     await LocalizedLayout({
@@ -163,8 +191,7 @@ test("root and localized layouts clip horizontal overflow on html and body for L
   );
 
   assert.match(rtlMarkup, /<html[^>]*lang="ar"[^>]*dir="rtl"[^>]*class="[^"]*\boverflow-x-clip\b[^"]*"/);
-  assert.match(rtlMarkup, /<body[^>]*class="[^"]*\boverflow-x-clip\b[^"]*"/);
-  assert.doesNotMatch(rtlMarkup, /<body[^>]*class="[^"]*\boverflow-x-hidden\b[^"]*"/);
+  assertBodyClipsHorizontalOverflow(rtlMarkup);
 
   const ltrMarkup = renderToStaticMarkup(
     await RootLayout({
@@ -173,8 +200,7 @@ test("root and localized layouts clip horizontal overflow on html and body for L
   );
 
   assert.match(ltrMarkup, /<html[^>]*lang="en"[^>]*dir="ltr"[^>]*class="[^"]*\boverflow-x-clip\b[^"]*"/);
-  assert.match(ltrMarkup, /<body[^>]*class="[^"]*\boverflow-x-clip\b[^"]*"/);
-  assert.doesNotMatch(ltrMarkup, /<body[^>]*class="[^"]*\boverflow-x-hidden\b[^"]*"/);
+  assertBodyClipsHorizontalOverflow(ltrMarkup);
 
   const popupWindowMarkup = renderToStaticMarkup(
     await PopupWindowRootLayout({

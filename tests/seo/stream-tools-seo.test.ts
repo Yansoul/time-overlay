@@ -271,19 +271,23 @@ function collectStrings(value: unknown, pathPrefix = "root"): Array<[string, str
   return [];
 }
 
-describe("TM-4/TM-5 SEO expansion: /obs-countdown-timer and /stream-timer (17-locale library, 8 published locales)", () => {
-  it("matches exact Titles, H1s, tiers across all 34 locale configs and emits 8-locale canonicals + bidirectional hreflang", async () => {
+const TM10_NEW_LOCALES: readonly EnabledLocale[] = [
+  "fr",
+  "nl",
+  "zh-hans",
+  "sv",
+  "th",
+  "ar",
+  "fi",
+  "cs",
+  "hi",
+] as const;
+
+describe("TM-4/TM-5/TM-10 SEO expansion: /obs-countdown-timer and /stream-timer (all 17 locales published, 34 pages)", () => {
+  it("matches exact Titles, H1s, tiers across all 34 locale configs and emits 17-locale canonicals + 18-entry bidirectional hreflang", async () => {
     expect(enabledLocales).toHaveLength(17);
-    expect(streamToolPublishedLocales).toEqual([
-      "en",
-      "ru",
-      "es",
-      "pt",
-      "de",
-      "ja",
-      "ko",
-      "zh-hant",
-    ]);
+    expect(streamToolPublishedLocales).toEqual(enabledLocales);
+    expect(streamToolPublishedLocales).toHaveLength(17);
 
     const expectedStaticParams = streamToolPublishedLocales
       .filter((locale) => locale !== defaultLocale)
@@ -360,7 +364,7 @@ describe("TM-4/TM-5 SEO expansion: /obs-countdown-timer and /stream-timer (17-lo
     }
   });
 
-  it("rejects /en/..., unknown locales, and all 9 unpublished locales on localized tool routes with notFound", async () => {
+  it("rejects /en/... and unknown locales with notFound while rendering all 9 newly opened TM-10 locales", async () => {
     await expect(
       LocalizedObsRoute({ params: Promise.resolve({ locale: "en" }) }),
     ).rejects.toThrow("notFound");
@@ -368,29 +372,33 @@ describe("TM-4/TM-5 SEO expansion: /obs-countdown-timer and /stream-timer (17-lo
       LocalizedStreamRoute({ params: Promise.resolve({ locale: "xx" }) }),
     ).rejects.toThrow("notFound");
 
-    const unpublishedLocales = [
-      "sv",
-      "zh-hans",
-      "nl",
-      "fr",
-      "fi",
-      "cs",
-      "hi",
-      "ar",
-      "th",
-    ] as const;
-    for (const locale of unpublishedLocales) {
-      await expect(
-        LocalizedObsRoute({ params: Promise.resolve({ locale }) }),
-      ).rejects.toThrow("notFound");
-      await expect(
-        LocalizedStreamRoute({ params: Promise.resolve({ locale }) }),
-      ).rejects.toThrow("notFound");
+    for (const locale of TM10_NEW_LOCALES) {
+      const obsEl = await LocalizedObsRoute({
+        params: Promise.resolve({ locale }),
+      });
+      const streamEl = await LocalizedStreamRoute({
+        params: Promise.resolve({ locale }),
+      });
+      const obsHtml = renderToStaticMarkup(obsEl);
+      const streamHtml = renderToStaticMarkup(streamEl);
+
+      expect(obsHtml).toContain(`>${EXPECTED_OBS_TABLE[locale].h1}</h1>`);
+      expect(streamHtml).toContain(`>${EXPECTED_STREAM_TABLE[locale].h1}</h1>`);
+      expect(obsHtml).toContain(`href="/${locale}/pro"`);
+      expect(streamHtml).toContain(`href="/${locale}/pro"`);
+      expect(obsHtml).toContain('href="/llms.txt"');
+      expect(streamHtml).toContain('href="/llms.txt"');
+      expect(obsHtml).toContain('data-testid="quick-pop-out-obs-countdown-timer"');
+      expect(streamHtml).toContain('data-testid="quick-pop-out-stream-timer"');
+      expect(FORBIDDEN_DASH_PATTERN.test(obsHtml)).toBe(false);
+      expect(FORBIDDEN_DASH_PATTERN.test(streamHtml)).toBe(false);
     }
   });
 
-  it("lists all 16 published stream tool URLs in sitemap with complete bidirectional hreflang alternates", () => {
+  it("lists all 34 published stream tool URLs in sitemap (118 total URLs) with complete 18-entry bidirectional hreflang alternates", () => {
     const entries = buildSitemapEntries();
+    expect(entries).toHaveLength(118);
+
     const obsEntries = entries.filter((entry) =>
       /\/obs-countdown-timer$/.test(entry.url),
     );
@@ -398,8 +406,8 @@ describe("TM-4/TM-5 SEO expansion: /obs-countdown-timer and /stream-timer (17-lo
       /\/stream-timer$/.test(entry.url),
     );
 
-    expect(obsEntries).toHaveLength(streamToolPublishedLocales.length);
-    expect(streamEntries).toHaveLength(streamToolPublishedLocales.length);
+    expect(obsEntries).toHaveLength(17);
+    expect(streamEntries).toHaveLength(17);
 
     for (const locale of streamToolPublishedLocales) {
       const expectedObsUrl = `https://timeoverlay.co${buildLocalizedPath("/obs-countdown-timer", locale)}`;
@@ -411,11 +419,9 @@ describe("TM-4/TM-5 SEO expansion: /obs-countdown-timer and /stream-timer (17-lo
 
       expect(obsEntry).toBeDefined();
       expect(streamEntry).toBeDefined();
-      expect(Object.keys(obsEntry?.alternates?.languages ?? {})).toHaveLength(
-        streamToolPublishedLocales.length + 1,
-      );
+      expect(Object.keys(obsEntry?.alternates?.languages ?? {})).toHaveLength(18);
       expect(Object.keys(streamEntry?.alternates?.languages ?? {})).toHaveLength(
-        streamToolPublishedLocales.length + 1,
+        18,
       );
       expect(obsEntry?.alternates?.languages?.["x-default"]).toBe(
         "https://timeoverlay.co/obs-countdown-timer",
@@ -462,17 +468,27 @@ describe("TM-4/TM-5 SEO expansion: /obs-countdown-timer and /stream-timer (17-lo
       ruMarkup.indexOf('href="/ru/obs-countdown-timer"'),
     );
 
-    for (const locale of ["en", "de", "es", "ja", "ar", "zh-hans"] as const) {
+    for (const locale of [
+      "en",
+      "de",
+      "es",
+      "ja",
+      ...TM10_NEW_LOCALES,
+    ] as const) {
       const content = await getRootPageContent(locale);
       const markup = renderToStaticMarkup(
         React.createElement(RootPage, { locale, content }),
       );
-      expect(markup).toContain(
-        `href="${buildStreamToolPath("/obs-countdown-timer", locale)}"`,
+      const expectedObsHref = buildLocalizedPath("/obs-countdown-timer", locale);
+      const expectedStreamHref = buildLocalizedPath("/stream-timer", locale);
+      expect(buildStreamToolPath("/obs-countdown-timer", locale)).toBe(
+        expectedObsHref,
       );
-      expect(markup).toContain(
-        `href="${buildStreamToolPath("/stream-timer", locale)}"`,
+      expect(buildStreamToolPath("/stream-timer", locale)).toBe(
+        expectedStreamHref,
       );
+      expect(markup).toContain(`href="${expectedObsHref}"`);
+      expect(markup).toContain(`href="${expectedStreamHref}"`);
     }
 
     const deMarkup = renderToStaticMarkup(

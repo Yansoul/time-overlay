@@ -230,21 +230,11 @@ export const STREAM_TOOL_PATHS = [
   "/stream-timer",
 ] as const;
 
-export const STREAM_TOOLS_REVIEWED_AT = "2026-12-17";
+export const STREAM_TOOLS_REVIEWED_AT = "2026-12-23";
 
-// Staged SEO rollout: Batch 1 (English + 6 Tier A locales) plus early DE
-// promotion (8 published locales = 16 tool pages). Remaining 9 locales stay
-// prepared in src/content/stream-tools and return 404 until the 2027-01-04 review.
-export const streamToolPublishedLocales = [
-  "en",
-  "ru",
-  "es",
-  "pt",
-  "de",
-  "ja",
-  "ko",
-  "zh-hant",
-] as const satisfies readonly EnabledLocale[];
+// All 17 enabled locales are published for /obs-countdown-timer and /stream-timer
+// (17 locales x 2 pages = 34 stream tool pages).
+export const streamToolPublishedLocales = enabledLocales;
 
 export type StreamToolPublishedLocale =
   (typeof streamToolPublishedLocales)[number];

@@ -22,6 +22,7 @@ import {
   resolveGeneratorCheckoutContext,
 } from "@/components/generator/pro-paywall-modal";
 import { TemplateGallery } from "@/components/generator/template-gallery";
+import { GeneratorShellFrame } from "@/components/site/generator-shell-frame";
 import type { RootPageContent } from "@/content/root/types";
 import { getProGateCopy } from "@/content/pro-gate";
 import {
@@ -118,11 +119,13 @@ import {
   type PngResultView,
 } from "@/components/generator/png-export-view";
 import {
+  getCachedLocalExportSupport,
   getExportAdvisory,
   getInitialLocalExportSupport,
   getLocalExportSupport,
   probeAlphaExportSupport,
   probeMp4ExportSupport,
+  type LocalExportSupport,
 } from "@/lib/generator/feature-detection";
 import {
   loadFontIntoDocument,
@@ -153,6 +156,11 @@ import type { ExportWorkerMessage } from "@/lib/generator/export/job";
 type GeneratorShellProps = {
   hero: RootPageContent["generatorHero"];
   ui: RootPageContent["generatorUi"];
+  /**
+   * When rendered inside LazyGeneratorShell, the outer <main id="tool"> and hero
+   * stay mounted in GeneratorShellFrame so H1 never unmounts during chunk load.
+   */
+  embedded?: boolean;
 };
 
 type CompletedExportArtifact = {
@@ -258,7 +266,11 @@ function createCodedError(code: string, message: string) {
   return Object.assign(new Error(message), { code });
 }
 
-export function GeneratorShell({ hero, ui }: GeneratorShellProps) {
+export function GeneratorShell({
+  hero,
+  ui,
+  embedded = false,
+}: GeneratorShellProps) {
   const editorViewedRef = useRef(false);
   useEffect(() => {
     if (editorViewedRef.current) return;
@@ -267,6 +279,7 @@ export function GeneratorShell({ hero, ui }: GeneratorShellProps) {
   }, []);
   const { status: proStatus } = usePro();
   const isPro = proStatus === "pro";
+  const clientEnvironment = useMemo(() => detectClientEnvironment(), []);
   const [paywallTrigger, setPaywallTrigger] = useState<ProTrigger | null>(
     null,
   );
@@ -278,14 +291,28 @@ export function GeneratorShell({ hero, ui }: GeneratorShellProps) {
   const durationLimitStateRef = useRef<DurationLimitState>({
     aboveLimit: false,
   });
-  const [settings, setSettings] = useState<GeneratorSettings>(() => ({
-    ...DEFAULT_GENERATOR_SETTINGS,
-  }));
+  const [support, setSupport] = useState<LocalExportSupport>(
+    () => getCachedLocalExportSupport() ?? getInitialLocalExportSupport(),
+  );
+  const [settings, setSettings] = useState<GeneratorSettings>(() => {
+    const initialSupport =
+      getCachedLocalExportSupport() ?? getInitialLocalExportSupport();
+    const initialFormat = resolveDefaultExportFormat({
+      deviceType: clientEnvironment.deviceType,
+      supportsMp4: initialSupport.supportsMp4,
+    });
+    return {
+      ...DEFAULT_GENERATOR_SETTINGS,
+      export: {
+        ...DEFAULT_GENERATOR_SETTINGS.export,
+        format: initialFormat,
+      },
+    };
+  });
   const [exportProgress, setExportProgress] = useState<ExportProgressState>(
     DEFAULT_EXPORT_PROGRESS_STATE,
   );
   const [isExporting, setIsExporting] = useState(false);
-  const [support, setSupport] = useState(getInitialLocalExportSupport);
   const [uploadedFont, setUploadedFont] = useState<UploadedFont | null>(null);
   const [etaMs, setEtaMs] = useState<number | null>(null);
   const [previewBitmap, setPreviewBitmap] = useState<ImageBitmap | null>(null);
@@ -405,7 +432,6 @@ export function GeneratorShell({ hero, ui }: GeneratorShellProps) {
       template,
     );
   const pngCopy = ui.exportPanel.png;
-  const clientEnvironment = useMemo(() => detectClientEnvironment(), []);
   const isMobileDevice = clientEnvironment.deviceType !== "desktop";
   const exportAdvisory = useMemo(
     () => getExportAdvisory(settings, support, clientEnvironment.deviceType),
@@ -535,6 +561,11 @@ export function GeneratorShell({ hero, ui }: GeneratorShellProps) {
   }, []);
 
   useEffect(() => {
+    const cached = getCachedLocalExportSupport();
+    if (cached) {
+      setSupport(cached);
+      return;
+    }
     setSupport(getLocalExportSupport());
     probeAlphaExportSupport().then(({ supportsVp9Alpha, supportsHevcAlpha }) => {
       setSupport((prev) => ({
@@ -2883,204 +2914,183 @@ export function GeneratorShell({ hero, ui }: GeneratorShellProps) {
     </>
   );
 
-  return (
-    <main id="tool" className="bg-background text-foreground">
-      <section className="relative overflow-x-clip border-b border-border/70">
-        <div
-          aria-hidden="true"
-          className="absolute inset-0 bg-[radial-gradient(circle_at_top_left,rgba(0,212,255,0.14),transparent_28%),radial-gradient(circle_at_84%_18%,rgba(0,255,136,0.12),transparent_22%),linear-gradient(180deg,rgba(9,10,14,0.99),rgba(7,8,12,1))]"
-        />
-        <div
-          aria-hidden="true"
-          className="cyber-grid cyber-scanlines absolute inset-0 opacity-75"
-        />
+  const workspace = (
+    <>
+      <TemplateGallery
+        templates={GENERATOR_TEMPLATES}
+        activeTemplateId={settings.templateId}
+        isCustomized={isTemplateCustomized}
+        copy={templateGalleryCopy}
+        onSelectTemplate={handleTemplateChange}
+        onGalleryOpened={() =>
+          trackEvent("template_gallery_opened", {
+            activeTemplateId: settings.templateId,
+            templateCustomized: isTemplateCustomized,
+          })
+        }
+        onFilterChanged={(filter) =>
+          trackEvent("template_filter_changed", { filter })
+        }
+      />
 
-        <div className="relative mx-auto flex w-full max-w-7xl flex-col gap-4 px-6 py-4 sm:py-5 lg:gap-5 lg:py-6">
-          <div className="rounded-none border border-border/70 bg-background/35 px-4 py-3 sm:px-5">
-            <div className="flex flex-col gap-1.5">
-              <p className="font-mono text-[10px] uppercase tracking-[0.28em] text-primary">
-                {hero.eyebrow}
-              </p>
-              <h1 className="text-xl font-semibold tracking-[-0.03em] text-foreground sm:text-2xl">
-                {hero.heading}
-              </h1>
-              <p className="text-sm leading-6 text-muted-foreground">
-                {hero.intro}
-              </p>
-            </div>
-          </div>
-
-          <TemplateGallery
-            templates={GENERATOR_TEMPLATES}
-            activeTemplateId={settings.templateId}
-            isCustomized={isTemplateCustomized}
-            copy={templateGalleryCopy}
-            onSelectTemplate={handleTemplateChange}
-            onGalleryOpened={() =>
-              trackEvent("template_gallery_opened", {
-                activeTemplateId: settings.templateId,
-                templateCustomized: isTemplateCustomized,
-              })
-            }
-            onFilterChanged={(filter) =>
-              trackEvent("template_filter_changed", { filter })
-            }
-          />
-
-          <div className="grid items-start gap-5 xl:grid-cols-[18.5rem_minmax(0,1fr)_19rem]">
-            <div className="xl:sticky xl:top-5 xl:col-start-2 xl:row-start-1">
-              <PreviewPanel
-                settings={deferredSettings}
-                ui={ui.previewPanel}
-                onToggleSafeArea={handleToggleSafeArea}
-                locale={isEnabledLocale(liveLinkLocale) ? liveLinkLocale : "en"}
-              />
-            </div>
-            <div className="xl:col-start-1 xl:row-start-1">
-              <ControlPanel
-                settings={settings}
-                canvasPresets={GENERATOR_CANVAS_PRESETS}
-                ui={ui.controlPanel}
-                maxDurationSeconds={
-                  isPro ? PRO_MAX_DURATION_SECONDS : GENERATOR_DURATION_LIMIT_SECONDS
-                }
-                durationLimitNotice={
-                  !isPro && durationLimitHitSeconds !== null
-                    ? (ui.pro?.durationUpsellHint ?? DEFAULT_PRO_DURATION_HINT)
-                    : null
-                }
-                durationUpsellCtaLabel={ui.pro?.paywall?.unlockButton ?? null}
-                proBadgeLabel={
-                  ui.pro?.proBadgeLabel ?? DEFAULT_PRO_BADGE_LABEL
-                }
-                onUnlockPro={() => openPaywall("duration", "inline")}
-                uploadedFontName={uploadedFont?.family ?? null}
-                onDurationChange={handleDurationChange}
-                onDurationCommit={handleDurationCommit}
-                onDisplayFormatChange={handleDisplayFormatChange}
-                onResolutionPresetChange={handleResolutionPresetChange}
-                onBackgroundModeChange={handleBackgroundModeChange}
-                onFontFamilyChange={handleFontFamilyChange}
-                onAnchorChange={handleAnchorChange}
-                onTextColorChange={handleTextColorChange}
-                onUploadFont={handleFontUpload}
-                onClearUploadedFont={handleClearUploadedFont}
-                onAudioVariantChange={handleAudioVariantChange}
-              />
-            </div>
-            <div className="xl:col-start-3 xl:row-start-1">
-              <ExportPanel
-                isPro={isPro}
-                proEnabledLabel={
-                  ui.pro?.proEnabledLabel ?? DEFAULT_PRO_ENABLED_LABEL
-                }
-                fps60Label={ui.pro?.fps60Label}
-                proBadgeLabel={
-                  ui.pro?.proBadgeLabel ?? DEFAULT_PRO_BADGE_LABEL
-                }
-                fallbackNotice={proFallbackNotice}
-                advisory={exportAdvisory}
-                exportProgress={exportProgress}
-                isExporting={isExporting}
-                onExport={handleExport}
-                onCancel={handleCancelExport}
-                settings={settings}
-                ui={ui.exportPanel}
-                onFormatChange={handleFormatChange}
-                onFpsChange={handleFpsChange}
-                onQualityChange={handleQualityChange}
-                support={support}
-                etaMs={etaMs}
-                previewBitmap={previewBitmap}
-                isMobile={isMobileDevice}
-                onOpenLiveLink={() => setLiveLinkOpen(true)}
-                onUnlockPro={
-                  isPro
-                    ? undefined
-                    : () => openPaywall("direct", "export_complete")
-                }
-                onPreviewCleared={handlePreviewCleared}
-                onPreviewDrawn={handlePreviewDrawn}
-                pngExtras={pngExtras}
-                cancelLabel={
-                  pngRun?.cancelling
-                    ? pngCopy.stoppingButton
-                    : pngPrep
-                      ? pngCopy.cancelPrepButton
-                      : undefined
-                }
-              />
-            </div>
-          </div>
-
-          {pngPrep ? (
-            <PngPrepareDialog
-              busy={false}
-              copy={pngCopy}
-              error={pngPrep.error}
-              isResuming={false}
-              onCancel={cancelPngPrep}
-              onChooseFolder={() => void handlePngChooseFolder()}
-              onContinueMemory={handlePngContinueMemory}
-              onUseOpfs={handlePngUseOpfs}
-              open
-              state={{
-                durationSeconds: pngPrep.settings.timer.durationSeconds,
-                fps: pngPrep.settings.export.fps,
-                width: pngPrep.settings.canvas.width,
-                height: pngPrep.settings.canvas.height,
-                totalFrames: pngPrep.totalFrames,
-                preflight: pngPrep.preflight,
-                advice: pngPrep.advice,
-                isLongJob: pngPrep.isLongJob,
-                canDirectory: pngPrep.canDirectory,
-                opfsWritable: pngPrep.opfsWritable,
-                checkpointAvailable: pngPrep.checkpointAvailable,
-                lockAvailable: pngPrep.lockAvailable,
-                memoryAllowed: pngPrep.memoryAllowed,
-              }}
-            />
-          ) : null}
-
-          <ProPaywallModal
-            open={paywallTrigger !== null}
-            trigger={paywallTrigger}
-            copy={ui.pro?.paywall}
-            onClose={() => {
-              setPaywallTrigger(null);
-              setProUpsellSource(null);
-            }}
-            onCheckout={(trigger, quote) => {
-              trackEvent("pro_checkout_clicked", {
-                trigger,
-                ...quoteAnalytics(quote),
-                ...upsellSourcePayload(),
-              });
-              const { locale, returnPath } = resolveGeneratorCheckoutContext(
-                window.location.pathname,
-                window.location.search,
-              );
-              return startProCheckout(trigger, locale, returnPath, quote);
-            }}
-            onRestore={(email) => {
-              trackEvent("pro_restore_clicked", {});
-              return restorePro(email);
-            }}
-          />
-
-          <LiveLinkDialog
-            open={liveLinkOpen}
-            settings={settings}
-            isPro={isPro}
-            locale={liveLinkLocale}
-            onClose={() => setLiveLinkOpen(false)}
-            onUnlockPro={() => {
-              setLiveLinkOpen(false);
-              openPaywall("template", "feature");
-            }}
+      <div className="grid items-start gap-5 xl:grid-cols-[18.5rem_minmax(0,1fr)_19rem]">
+        <div className="xl:sticky xl:top-5 xl:col-start-2 xl:row-start-1">
+          <PreviewPanel
+            settings={deferredSettings}
+            ui={ui.previewPanel}
+            onToggleSafeArea={handleToggleSafeArea}
+            locale={isEnabledLocale(liveLinkLocale) ? liveLinkLocale : "en"}
           />
         </div>
-      </section>
-    </main>
+        <div className="xl:col-start-1 xl:row-start-1">
+          <ControlPanel
+            settings={settings}
+            canvasPresets={GENERATOR_CANVAS_PRESETS}
+            ui={ui.controlPanel}
+            maxDurationSeconds={
+              isPro ? PRO_MAX_DURATION_SECONDS : GENERATOR_DURATION_LIMIT_SECONDS
+            }
+            durationLimitNotice={
+              !isPro && durationLimitHitSeconds !== null
+                ? (ui.pro?.durationUpsellHint ?? DEFAULT_PRO_DURATION_HINT)
+                : null
+            }
+            durationUpsellCtaLabel={ui.pro?.paywall?.unlockButton ?? null}
+            proBadgeLabel={
+              ui.pro?.proBadgeLabel ?? DEFAULT_PRO_BADGE_LABEL
+            }
+            onUnlockPro={() => openPaywall("duration", "inline")}
+            uploadedFontName={uploadedFont?.family ?? null}
+            onDurationChange={handleDurationChange}
+            onDurationCommit={handleDurationCommit}
+            onDisplayFormatChange={handleDisplayFormatChange}
+            onResolutionPresetChange={handleResolutionPresetChange}
+            onBackgroundModeChange={handleBackgroundModeChange}
+            onFontFamilyChange={handleFontFamilyChange}
+            onAnchorChange={handleAnchorChange}
+            onTextColorChange={handleTextColorChange}
+            onUploadFont={handleFontUpload}
+            onClearUploadedFont={handleClearUploadedFont}
+            onAudioVariantChange={handleAudioVariantChange}
+          />
+        </div>
+        <div className="xl:col-start-3 xl:row-start-1">
+          <ExportPanel
+            isPro={isPro}
+            proEnabledLabel={
+              ui.pro?.proEnabledLabel ?? DEFAULT_PRO_ENABLED_LABEL
+            }
+            fps60Label={ui.pro?.fps60Label}
+            proBadgeLabel={
+              ui.pro?.proBadgeLabel ?? DEFAULT_PRO_BADGE_LABEL
+            }
+            fallbackNotice={proFallbackNotice}
+            advisory={exportAdvisory}
+            exportProgress={exportProgress}
+            isExporting={isExporting}
+            onExport={handleExport}
+            onCancel={handleCancelExport}
+            settings={settings}
+            ui={ui.exportPanel}
+            onFormatChange={handleFormatChange}
+            onFpsChange={handleFpsChange}
+            onQualityChange={handleQualityChange}
+            support={support}
+            etaMs={etaMs}
+            previewBitmap={previewBitmap}
+            isMobile={isMobileDevice}
+            onOpenLiveLink={() => setLiveLinkOpen(true)}
+            onUnlockPro={
+              isPro
+                ? undefined
+                : () => openPaywall("direct", "export_complete")
+            }
+            onPreviewCleared={handlePreviewCleared}
+            onPreviewDrawn={handlePreviewDrawn}
+            pngExtras={pngExtras}
+            cancelLabel={
+              pngRun?.cancelling
+                ? pngCopy.stoppingButton
+                : pngPrep
+                  ? pngCopy.cancelPrepButton
+                  : undefined
+            }
+          />
+        </div>
+      </div>
+
+      {pngPrep ? (
+        <PngPrepareDialog
+          busy={false}
+          copy={pngCopy}
+          error={pngPrep.error}
+          isResuming={false}
+          onCancel={cancelPngPrep}
+          onChooseFolder={() => void handlePngChooseFolder()}
+          onContinueMemory={handlePngContinueMemory}
+          onUseOpfs={handlePngUseOpfs}
+          open
+          state={{
+            durationSeconds: pngPrep.settings.timer.durationSeconds,
+            fps: pngPrep.settings.export.fps,
+            width: pngPrep.settings.canvas.width,
+            height: pngPrep.settings.canvas.height,
+            totalFrames: pngPrep.totalFrames,
+            preflight: pngPrep.preflight,
+            advice: pngPrep.advice,
+            isLongJob: pngPrep.isLongJob,
+            canDirectory: pngPrep.canDirectory,
+            opfsWritable: pngPrep.opfsWritable,
+            checkpointAvailable: pngPrep.checkpointAvailable,
+            lockAvailable: pngPrep.lockAvailable,
+            memoryAllowed: pngPrep.memoryAllowed,
+          }}
+        />
+      ) : null}
+
+      <ProPaywallModal
+        open={paywallTrigger !== null}
+        trigger={paywallTrigger}
+        copy={ui.pro?.paywall}
+        onClose={() => {
+          setPaywallTrigger(null);
+          setProUpsellSource(null);
+        }}
+        onCheckout={(trigger, quote) => {
+          trackEvent("pro_checkout_clicked", {
+            trigger,
+            ...quoteAnalytics(quote),
+            ...upsellSourcePayload(),
+          });
+          const { locale, returnPath } = resolveGeneratorCheckoutContext(
+            window.location.pathname,
+            window.location.search,
+          );
+          return startProCheckout(trigger, locale, returnPath, quote);
+        }}
+        onRestore={(email) => {
+          trackEvent("pro_restore_clicked", {});
+          return restorePro(email);
+        }}
+      />
+
+      <LiveLinkDialog
+        open={liveLinkOpen}
+        settings={settings}
+        isPro={isPro}
+        locale={liveLinkLocale}
+        onClose={() => setLiveLinkOpen(false)}
+        onUnlockPro={() => {
+          setLiveLinkOpen(false);
+          openPaywall("template", "feature");
+        }}
+      />
+    </>
   );
+
+  if (embedded) {
+    return workspace;
+  }
+
+  return <GeneratorShellFrame hero={hero}>{workspace}</GeneratorShellFrame>;
 }

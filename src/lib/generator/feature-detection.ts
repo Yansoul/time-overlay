@@ -203,6 +203,83 @@ export async function probeMp4ExportSupport(): Promise<boolean> {
   }
 }
 
+let cachedLocalExportSupport: LocalExportSupport | null = null;
+let warmLocalExportSupportPromise: Promise<LocalExportSupport> | null = null;
+
+/**
+ * Returns the browser capability snapshot resolved by `warmLocalExportSupport`,
+ * or null if probes have not settled yet.
+ */
+export function getCachedLocalExportSupport(): LocalExportSupport | null {
+  return cachedLocalExportSupport;
+}
+
+/**
+ * Clears the cached probe snapshot (used in tests).
+ */
+export function resetLocalExportSupportCache(): void {
+  cachedLocalExportSupport = null;
+  warmLocalExportSupportPromise = null;
+}
+
+/**
+ * Resolves sync and async browser codec probes (WebM, MP4 H.264, VP9/HEVC
+ * alpha) before GeneratorShell mounts so ExportPanel renders its final format
+ * list on frame 1 without post-mount option insertions that cause CLS.
+ * Bounded by `timeoutMs` so a stalled VideoEncoder API never blocks mounting.
+ */
+export async function warmLocalExportSupport(
+  timeoutMs = 150,
+): Promise<LocalExportSupport> {
+  if (cachedLocalExportSupport) {
+    return cachedLocalExportSupport;
+  }
+  if (typeof window === "undefined") {
+    return getInitialLocalExportSupport();
+  }
+
+  if (!warmLocalExportSupportPromise) {
+    const base = getLocalExportSupport();
+    warmLocalExportSupportPromise = Promise.all([
+      probeAlphaExportSupport(),
+      probeMp4ExportSupport(),
+    ])
+      .then(([alpha, supportsMp4]) => {
+        const resolved: LocalExportSupport = {
+          ...base,
+          supportsVp9Alpha: alpha.supportsVp9Alpha,
+          supportsHevcAlpha: alpha.supportsHevcAlpha,
+          supportsMp4,
+        };
+        cachedLocalExportSupport = resolved;
+        return resolved;
+      })
+      .catch(() => {
+        warmLocalExportSupportPromise = null;
+        return base;
+      });
+  }
+
+  if (timeoutMs <= 0) {
+    return warmLocalExportSupportPromise;
+  }
+
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeoutPromise = new Promise<LocalExportSupport>((resolve) => {
+    timer = setTimeout(() => {
+      resolve(cachedLocalExportSupport ?? getLocalExportSupport());
+    }, timeoutMs);
+  });
+
+  try {
+    return await Promise.race([warmLocalExportSupportPromise, timeoutPromise]);
+  } finally {
+    if (timer !== undefined) {
+      clearTimeout(timer);
+    }
+  }
+}
+
 export function getPreferredWebmMimeType() {
   if (typeof MediaRecorder === "undefined") {
     return null;

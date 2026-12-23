@@ -160,7 +160,7 @@ export function AppDocument({
       lang={lang}
       dir={dir}
       suppressHydrationWarning
-      className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
+      className={`${geistSans.variable} ${geistMono.variable} h-full overflow-x-clip antialiased`}
     >
       <head>
         <link
@@ -213,7 +213,7 @@ export function AppDocument({
       </head>
       <body
         suppressHydrationWarning
-        className="relative flex min-h-full flex-col overflow-x-hidden bg-background text-foreground"
+        className="relative flex min-h-full flex-col overflow-x-clip bg-background text-foreground"
       >
         <div aria-hidden="true" className="pointer-events-none fixed inset-0 -z-10">
           <div className={shellBackdropPlaneClass} />

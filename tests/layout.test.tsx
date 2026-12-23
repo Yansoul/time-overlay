@@ -23,6 +23,7 @@ vi.mock("@/components/site/site-footer", () => ({
 
 import RootLayout from "@/app/(default)/layout";
 import LocalizedLayout from "@/app/(localized)/[locale]/layout";
+import PopupWindowRootLayout from "@/app/(popup-window)/layout";
 import { AppDocument } from "@/app/app-shell";
 
 type ScriptLikeProps = {
@@ -151,4 +152,35 @@ test("root layout emits the global /llms.txt alternate link inside <head>", asyn
     markup,
     /<head>[\s\S]*<link[^>]*rel="alternate"[^>]*type="text\/plain"[^>]*href="https:\/\/timeoverlay\.co\/llms\.txt"[^>]*title="LLMs\.txt"[^>]*\/>[\s\S]*<\/head>/,
   );
+});
+
+test("root and localized layouts clip horizontal overflow on html and body for LTR and RTL", async () => {
+  const rtlMarkup = renderToStaticMarkup(
+    await LocalizedLayout({
+      children: React.createElement("main", null, "content"),
+      params: Promise.resolve({ locale: "ar" }),
+    }),
+  );
+
+  assert.match(rtlMarkup, /<html[^>]*lang="ar"[^>]*dir="rtl"[^>]*class="[^"]*\boverflow-x-clip\b[^"]*"/);
+  assert.match(rtlMarkup, /<body[^>]*class="[^"]*\boverflow-x-clip\b[^"]*"/);
+  assert.doesNotMatch(rtlMarkup, /<body[^>]*class="[^"]*\boverflow-x-hidden\b[^"]*"/);
+
+  const ltrMarkup = renderToStaticMarkup(
+    await RootLayout({
+      children: React.createElement("main", null, "content"),
+    }),
+  );
+
+  assert.match(ltrMarkup, /<html[^>]*lang="en"[^>]*dir="ltr"[^>]*class="[^"]*\boverflow-x-clip\b[^"]*"/);
+  assert.match(ltrMarkup, /<body[^>]*class="[^"]*\boverflow-x-clip\b[^"]*"/);
+  assert.doesNotMatch(ltrMarkup, /<body[^>]*class="[^"]*\boverflow-x-hidden\b[^"]*"/);
+
+  const popupWindowMarkup = renderToStaticMarkup(
+    await PopupWindowRootLayout({
+      children: React.createElement("main", null, "content"),
+    }),
+  );
+
+  assert.match(popupWindowMarkup, /<html[^>]*class="[^"]*\boverflow-x-clip\b[^"]*"/);
 });

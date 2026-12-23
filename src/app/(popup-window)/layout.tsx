@@ -54,7 +54,7 @@ export default async function PopupWindowRootLayout({
   return (
     <html
       lang="en"
-      className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
+      className={`${geistSans.variable} ${geistMono.variable} h-full overflow-x-clip antialiased`}
     >
       <body className="m-0 h-full overflow-hidden bg-[#090B11] p-0 text-foreground">
         {children}

@@ -39,6 +39,8 @@ vi.mock("next/dynamic", () => ({
   },
 }));
 
+import { GeneratorShell } from "@/components/generator/generator-shell";
+import { GeneratorShellFrame } from "@/components/site/generator-shell-frame";
 import {
   GeneratorWorkspaceFallback,
   LazyGeneratorShell,
@@ -142,5 +144,115 @@ describe("LazyGeneratorShell CLS regression locks (TM-7)", () => {
     expect(typeof warmed.supportsHevcAlpha).toBe("boolean");
     expect(typeof warmed.supportsMp4).toBe("boolean");
     expect(getCachedLocalExportSupport()).toEqual(warmed);
+  });
+
+  it("renders real GeneratorShell with embedded=true inside GeneratorShellFrame without duplicating main#tool or h1", async () => {
+    await act(async () => {
+      root.render(
+        <GeneratorShellFrame hero={enRootPageContent.generatorHero}>
+          <GeneratorShell
+            hero={enRootPageContent.generatorHero}
+            ui={enRootPageContent.generatorUi}
+            embedded
+          />
+        </GeneratorShellFrame>,
+      );
+    });
+
+    expect(container.querySelectorAll("main#tool")).toHaveLength(1);
+    expect(container.querySelectorAll("h1")).toHaveLength(1);
+    expect(container.querySelector("h1")?.textContent).toBe(
+      enRootPageContent.generatorHero.heading,
+    );
+    expect(container.querySelector("canvas")).not.toBeNull();
+  });
+
+  it("resolves warmLocalExportSupport(10) on hung probes and never rejects under restricted sandbox errors", async () => {
+    resetLocalExportSupportCache();
+
+    // 1) Hung VideoEncoder probe must settle within timeoutMs without blocking mount.
+    const originalVideoEncoder = (
+      globalThis as { VideoEncoder?: unknown }
+    ).VideoEncoder;
+    const originalStorageDescriptor = Object.getOwnPropertyDescriptor(
+      navigator,
+      "storage",
+    );
+    const originalMediaRecorder = (
+      globalThis as { MediaRecorder?: unknown }
+    ).MediaRecorder;
+
+    try {
+      Object.defineProperty(globalThis, "VideoEncoder", {
+        configurable: true,
+        writable: true,
+        value: {
+          isConfigSupported: () => new Promise(() => undefined),
+        },
+      });
+
+      const startedAt = Date.now();
+      const timedOut = await warmLocalExportSupport(10);
+      const elapsedMs = Date.now() - startedAt;
+
+      expect(elapsedMs).toBeLessThan(500);
+      expect(typeof timedOut.hasWorkerSupport).toBe("boolean");
+      expect(typeof timedOut.supportsWebm).toBe("boolean");
+
+      // 2) Restricted sandbox throwing on navigator.storage & MediaRecorder must not reject.
+      resetLocalExportSupportCache();
+      Object.defineProperty(navigator, "storage", {
+        configurable: true,
+        get() {
+          throw new DOMException("Storage access denied", "SecurityError");
+        },
+      });
+      Object.defineProperty(globalThis, "MediaRecorder", {
+        configurable: true,
+        writable: true,
+        value: {
+          isTypeSupported: () => {
+            throw new Error("Restricted WebView MediaRecorder");
+          },
+        },
+      });
+      Object.defineProperty(globalThis, "VideoEncoder", {
+        configurable: true,
+        writable: true,
+        value: {
+          isConfigSupported: () => Promise.reject(new Error("Codec probe blocked")),
+        },
+      });
+
+      const safeResult = await warmLocalExportSupport(10);
+      expect(safeResult.supportsWebm).toBe(false);
+      expect(safeResult.supportsStreamingMp4).toBe(false);
+      expect(safeResult.supportsVp9Alpha).toBe(false);
+      expect(safeResult.supportsHevcAlpha).toBe(false);
+    } finally {
+      if (originalVideoEncoder === undefined) {
+        delete (globalThis as { VideoEncoder?: unknown }).VideoEncoder;
+      } else {
+        Object.defineProperty(globalThis, "VideoEncoder", {
+          configurable: true,
+          writable: true,
+          value: originalVideoEncoder,
+        });
+      }
+      if (originalStorageDescriptor) {
+        Object.defineProperty(navigator, "storage", originalStorageDescriptor);
+      } else {
+        delete (navigator as { storage?: unknown }).storage;
+      }
+      if (originalMediaRecorder === undefined) {
+        delete (globalThis as { MediaRecorder?: unknown }).MediaRecorder;
+      } else {
+        Object.defineProperty(globalThis, "MediaRecorder", {
+          configurable: true,
+          writable: true,
+          value: originalMediaRecorder,
+        });
+      }
+    }
   });
 });

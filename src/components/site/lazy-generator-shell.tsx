@@ -31,9 +31,13 @@ export function GeneratorWorkspaceFallback() {
         className="pointer-events-none select-none border-y border-border/70 bg-background/45 py-3"
       >
         <div className="flex flex-col gap-2.5 px-4 sm:flex-row sm:items-center sm:justify-between">
-          <div className="min-w-0 space-y-2">
-            <div className="h-4 w-44 max-w-full bg-border/35" />
-            <div className="h-3.5 w-64 max-w-full bg-border/20" />
+          <div className="min-w-0 space-y-1.5">
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="h-4 w-32 max-w-full bg-border/35" />
+              <div className="h-4 w-8 bg-primary/15" />
+              <div className="h-4 w-28 max-w-full bg-border/25" />
+            </div>
+            <div className="h-4 w-72 max-w-full bg-border/20" />
           </div>
           <div className="h-9 w-full shrink-0 border border-border/50 bg-background/50 sm:w-36" />
         </div>
@@ -68,11 +72,11 @@ export function GeneratorWorkspaceFallback() {
               </div>
             </div>
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex flex-wrap gap-2">
-                <div className="h-8 w-24 border border-border/50 bg-background/50" />
-                <div className="h-8 w-20 border border-border/50 bg-background/50" />
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="h-7 w-28 border border-border/50 bg-background/50" />
+                <div className="h-7 w-16 border border-border/50 bg-background/50" />
               </div>
-              <div className="h-8 w-24 border border-border/50 bg-background/50" />
+              <div className="h-7 w-28 border border-border/50 bg-background/50" />
             </div>
             <div className="h-12 border border-border/80 bg-background/65" />
           </div>
@@ -154,7 +158,7 @@ const DynamicGeneratorShell = dynamic(
       import("@/components/generator/generator-shell"),
       import("@/lib/generator/feature-detection"),
     ]);
-    await featureModule.warmLocalExportSupport();
+    await featureModule.warmLocalExportSupport().catch(() => undefined);
     return shellModule.GeneratorShell;
   },
   {

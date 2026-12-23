@@ -77,7 +77,11 @@ export function getInitialLocalExportSupport(): LocalExportSupport {
 }
 
 function detectMediaRecorderWebm() {
-  return selectAlphaWebmMimeType(false) !== null;
+  try {
+    return selectAlphaWebmMimeType(false) !== null;
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -120,33 +124,52 @@ async function detectAlphaCodec(codec: string) {
 }
 
 export function detectOpfs(): boolean {
-  return (
-    typeof navigator !== "undefined" &&
-    typeof navigator.storage?.getDirectory === "function"
-  );
+  try {
+    return (
+      typeof navigator !== "undefined" &&
+      typeof navigator.storage?.getDirectory === "function"
+    );
+  } catch {
+    return false;
+  }
 }
 
 export function getLocalExportSupport(): LocalExportSupport {
-  const hasWorkerSupport = typeof Worker !== "undefined";
-  const supportsPngSequence =
-    hasWorkerSupport && typeof Blob !== "undefined" && typeof URL !== "undefined";
-  // Both a usable WebM mime type AND captureStream are required; either missing
-  // means the WebM path cannot complete in this browser.
-  const supportsWebm = detectMediaRecorderWebm() && detectCanvasCaptureStream();
+  try {
+    const hasWorkerSupport = typeof Worker !== "undefined";
+    const supportsPngSequence =
+      hasWorkerSupport &&
+      typeof Blob !== "undefined" &&
+      typeof URL !== "undefined";
+    // Both a usable WebM mime type AND captureStream are required; either missing
+    // means the WebM path cannot complete in this browser.
+    const supportsWebm =
+      detectMediaRecorderWebm() && detectCanvasCaptureStream();
 
-  return {
-    hasWorkerSupport,
-    supportsPngSequence,
-    supportsWebm,
-    supportsWebmAudio:
-      supportsWebm &&
-      typeof AudioContext !== "undefined" &&
-      typeof OfflineAudioContext !== "undefined" &&
-      selectAlphaWebmMimeType(true) !== null,
-    supportsVp9Alpha: null,
-    supportsHevcAlpha: null,
-    supportsStreamingMp4: hasWorkerSupport && detectOpfs(),
-  };
+    return {
+      hasWorkerSupport,
+      supportsPngSequence,
+      supportsWebm,
+      supportsWebmAudio:
+        supportsWebm &&
+        typeof AudioContext !== "undefined" &&
+        typeof OfflineAudioContext !== "undefined" &&
+        selectAlphaWebmMimeType(true) !== null,
+      supportsVp9Alpha: null,
+      supportsHevcAlpha: null,
+      supportsStreamingMp4: hasWorkerSupport && detectOpfs(),
+    };
+  } catch {
+    return {
+      hasWorkerSupport: false,
+      supportsPngSequence: false,
+      supportsWebm: false,
+      supportsWebmAudio: false,
+      supportsVp9Alpha: null,
+      supportsHevcAlpha: null,
+      supportsStreamingMp4: false,
+    };
+  }
 }
 
 /**
@@ -273,6 +296,8 @@ export async function warmLocalExportSupport(
 
   try {
     return await Promise.race([warmLocalExportSupportPromise, timeoutPromise]);
+  } catch {
+    return cachedLocalExportSupport ?? getLocalExportSupport();
   } finally {
     if (timer !== undefined) {
       clearTimeout(timer);
@@ -281,13 +306,26 @@ export async function warmLocalExportSupport(
 }
 
 export function getPreferredWebmMimeType() {
-  if (typeof MediaRecorder === "undefined") {
+  if (
+    typeof MediaRecorder === "undefined" ||
+    typeof MediaRecorder.isTypeSupported !== "function"
+  ) {
     return null;
   }
 
-  return WEBM_MIME_TYPES.find((mimeType) =>
-    MediaRecorder.isTypeSupported(mimeType),
-  ) ?? null;
+  try {
+    return (
+      WEBM_MIME_TYPES.find((mimeType) => {
+        try {
+          return MediaRecorder.isTypeSupported(mimeType);
+        } catch {
+          return false;
+        }
+      }) ?? null
+    );
+  } catch {
+    return null;
+  }
 }
 
 export function getPreferredAlphaWebmMimeType() {

@@ -23,6 +23,7 @@ vi.mock("@/components/site/site-footer", () => ({
 
 import RootLayout from "@/app/(default)/layout";
 import LocalizedLayout from "@/app/(localized)/[locale]/layout";
+import PopupWindowRootLayout from "@/app/(popup-window)/layout";
 import { AppDocument } from "@/app/app-shell";
 
 type ScriptLikeProps = {
@@ -151,4 +152,61 @@ test("root layout emits the global /llms.txt alternate link inside <head>", asyn
     markup,
     /<head>[\s\S]*<link[^>]*rel="alternate"[^>]*type="text\/plain"[^>]*href="https:\/\/timeoverlay\.co\/llms\.txt"[^>]*title="LLMs\.txt"[^>]*\/>[\s\S]*<\/head>/,
   );
+});
+
+function bodyClassTokens(markup: string): string[] {
+  const bodyClass = markup.match(/<body[^>]*\sclass="([^"]*)"/)?.[1];
+  assert.ok(bodyClass, "expected <body> to render a class attribute");
+  return bodyClass.split(/\s+/).filter(Boolean);
+}
+
+// <body> must clip horizontal overflow without becoming a scroll container.
+// `overflow-x-hidden` is only allowed as the fallback for browsers without
+// `overflow: clip` (Safari < 16), paired with the @supports upgrade to clip.
+// `relative` makes <body> the containing block for the absolutely positioned
+// honeypot, which the overflow fix relies on.
+function assertBodyClipsHorizontalOverflow(markup: string) {
+  const tokens = bodyClassTokens(markup);
+  assert.ok(tokens.includes("relative"), "expected <body> to keep `relative`");
+  assert.ok(
+    tokens.includes("supports-[overflow:clip]:overflow-x-clip"),
+    "expected <body> to clip horizontal overflow where overflow: clip is supported",
+  );
+  assert.ok(
+    tokens.includes("overflow-x-hidden"),
+    "expected <body> to fall back to overflow-x-hidden without overflow: clip support",
+  );
+  assert.ok(
+    !tokens.includes("overflow-x-clip"),
+    "expected <body> overflow-x-clip to be gated behind supports-[overflow:clip]",
+  );
+}
+
+test("root and localized layouts clip horizontal overflow on html and body for LTR and RTL", async () => {
+  const rtlMarkup = renderToStaticMarkup(
+    await LocalizedLayout({
+      children: React.createElement("main", null, "content"),
+      params: Promise.resolve({ locale: "ar" }),
+    }),
+  );
+
+  assert.match(rtlMarkup, /<html[^>]*lang="ar"[^>]*dir="rtl"[^>]*class="[^"]*\boverflow-x-clip\b[^"]*"/);
+  assertBodyClipsHorizontalOverflow(rtlMarkup);
+
+  const ltrMarkup = renderToStaticMarkup(
+    await RootLayout({
+      children: React.createElement("main", null, "content"),
+    }),
+  );
+
+  assert.match(ltrMarkup, /<html[^>]*lang="en"[^>]*dir="ltr"[^>]*class="[^"]*\boverflow-x-clip\b[^"]*"/);
+  assertBodyClipsHorizontalOverflow(ltrMarkup);
+
+  const popupWindowMarkup = renderToStaticMarkup(
+    await PopupWindowRootLayout({
+      children: React.createElement("main", null, "content"),
+    }),
+  );
+
+  assert.match(popupWindowMarkup, /<html[^>]*class="[^"]*\boverflow-x-clip\b[^"]*"/);
 });

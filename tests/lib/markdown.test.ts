@@ -68,17 +68,43 @@ describe("llms.txt", () => {
     expect(txt).toContain("https://timeoverlay.co/md/home");
   });
 
-  it("lists all published localized stream tool URLs (including /de) and omits unpublished locales", () => {
-    expect(txt).toContain("https://timeoverlay.co/obs-countdown-timer");
-    expect(txt).toContain("https://timeoverlay.co/stream-timer");
-    expect(txt).toContain("https://timeoverlay.co/de/obs-countdown-timer");
-    expect(txt).toContain("https://timeoverlay.co/de/stream-timer");
-    expect(txt).toContain("https://timeoverlay.co/ru/obs-countdown-timer");
-    expect(txt).toContain("https://timeoverlay.co/ja/stream-timer");
+  it("lists all 17 published localized stream tool URLs (34 pages) in both en and zh-hans llms.txt without duplicates", () => {
+    const allLocales = [
+      "en",
+      "es",
+      "pt",
+      "ru",
+      "fr",
+      "de",
+      "ko",
+      "ja",
+      "fi",
+      "zh-hans",
+      "zh-hant",
+      "ar",
+      "th",
+      "cs",
+      "hi",
+      "nl",
+      "sv",
+    ] as const;
 
-    for (const closedLocale of ["fr", "sv", "nl", "zh-hans", "fi", "cs", "hi", "ar", "th"]) {
-      expect(txt).not.toContain(`https://timeoverlay.co/${closedLocale}/obs-countdown-timer`);
-      expect(txt).not.toContain(`https://timeoverlay.co/${closedLocale}/stream-timer`);
+    for (const llmsOutput of [txt, buildLlmsTxt("zh-hans")]) {
+      for (const locale of allLocales) {
+        const obsUrl =
+          locale === "en"
+            ? "https://timeoverlay.co/obs-countdown-timer"
+            : `https://timeoverlay.co/${locale}/obs-countdown-timer`;
+        const streamUrl =
+          locale === "en"
+            ? "https://timeoverlay.co/stream-timer"
+            : `https://timeoverlay.co/${locale}/stream-timer`;
+
+        expect(llmsOutput).toContain(`(${obsUrl})`);
+        expect(llmsOutput).toContain(`(${streamUrl})`);
+        expect(llmsOutput.split(`(${obsUrl})`).length - 1).toBe(1);
+        expect(llmsOutput.split(`(${streamUrl})`).length - 1).toBe(1);
+      }
     }
   });
 });

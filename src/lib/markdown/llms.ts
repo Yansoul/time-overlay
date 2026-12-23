@@ -67,7 +67,7 @@ export function buildLlmsTxt(locale: EnabledLocale = defaultLocale): string {
   const obsTool = getStreamToolPageCopy(locale, "obs");
   const streamTool = getStreamToolPageCopy(locale, "stream");
   const localizedStreamToolLines = streamToolPublishedLocales
-    .filter((publishedLocale) => publishedLocale !== defaultLocale)
+    .filter((publishedLocale) => publishedLocale !== locale)
     .flatMap((publishedLocale) => {
       const locObs = getStreamToolPageCopy(publishedLocale, "obs");
       const locStream = getStreamToolPageCopy(publishedLocale, "stream");

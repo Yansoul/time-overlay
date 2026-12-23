@@ -654,7 +654,7 @@ export function StreamLiveTimerTool({
                     ? "stream-timer"
                     : "obs-countdown-timer"
                 }
-                className="absolute right-2.5 top-2.5 z-20"
+                className="absolute end-2.5 top-2.5 z-20"
                 getLaunchConfig={() => {
                   const remaining = Math.max(
                     1,

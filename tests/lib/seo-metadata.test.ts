@@ -116,6 +116,7 @@ describe("localized SEO helpers", () => {
     // + (5 supporting + 6 guides + 1 comparison) × 2 locales
     // + 1 English-only product page (/presenter-timer) and its 4 topic pages
     // + 4 English-only live synced stage timer pages.
+    expect(entries.length).toBe(118);
     expect(entries.length).toBe(
       17 +
         17 +

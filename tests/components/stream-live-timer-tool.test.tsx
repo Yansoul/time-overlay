@@ -231,4 +231,64 @@ describe("StreamLiveTimerTool", () => {
     expect(templateGrid!.className).not.toContain("sm:grid-cols-3");
     expect(templateGrid!.textContent).toContain("OBS Starting Soon");
   });
+
+  it("attributes live_link_copied sourcePath accurately across all 18 newly opened TM-10 paths", async () => {
+    const tm10Locales = [
+      "fr",
+      "nl",
+      "zh-hans",
+      "sv",
+      "th",
+      "ar",
+      "fi",
+      "cs",
+      "hi",
+    ] as const;
+
+    for (const locale of tm10Locales) {
+      for (const { slug, defaultTemplateId } of [
+        {
+          slug: "obs-countdown-timer",
+          defaultTemplateId: "obs-starting-soon" as const,
+        },
+        {
+          slug: "stream-timer",
+          defaultTemplateId: "twitch-neon" as const,
+        },
+      ]) {
+        const pagePath = `/${locale}/${slug}`;
+        vi.mocked(window.pvuv!).mockClear();
+        window.history.replaceState({}, "", pagePath);
+        await act(async () => {
+          root.render(
+            <StreamLiveTimerTool
+              key={pagePath}
+              locale={locale}
+              pagePath={pagePath}
+              defaultTemplateId={defaultTemplateId}
+              labels={getStreamToolUiLabels(locale)}
+            />,
+          );
+        });
+
+        await act(async () => {
+          copyButton().click();
+        });
+
+        const pvuvCalls = vi
+          .mocked(window.pvuv!)
+          .mock.calls.filter(
+            ([kind, event]) => kind === "event" && event === "live_link_copied",
+          );
+        expect(pvuvCalls).toHaveLength(1);
+        expect(pvuvCalls[0][2]).toMatchObject({
+          mode: "countdown",
+          durationSeconds: 300,
+          templateId: defaultTemplateId,
+          sourcePath: pagePath,
+          linkId: expect.stringMatching(/^[0-9a-f]{32}$/),
+        });
+      }
+    }
+  });
 });

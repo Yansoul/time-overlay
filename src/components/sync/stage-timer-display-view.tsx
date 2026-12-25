@@ -26,6 +26,11 @@ export type StageTimerDisplayViewProps = {
   status: "idle" | "running" | "paused";
   variant: StageDisplayVariant;
   roomMode?: RoomMode;
+  /**
+   * Size digits to this view's own width instead of the viewport. Use it when
+   * the view sits inside a smaller in-page preview box.
+   */
+  fitContainer?: boolean;
 };
 
 const WARNING_COLOR = "#FFB800";
@@ -42,6 +47,7 @@ export function StageTimerDisplayView({
   status,
   variant,
   roomMode = "stage",
+  fitContainer = false,
 }: StageTimerDisplayViewProps) {
   const palette = STAGE_THEME_PALETTES[theme] ?? STAGE_THEME_PALETTES["stage-dark"];
   const isSubathon = roomMode === "subathon";
@@ -91,6 +97,16 @@ export function StageTimerDisplayView({
           ? "text-[clamp(3.75rem,16vw,16rem)]"
           : "text-[clamp(4.25rem,19vw,20rem)]";
 
+  // Monospace digits take about 0.56em each with the tight tracking, so these
+  // container widths keep 8, 9 and 10+ characters inside about 90% of the box.
+  const containerFontSize = fitContainer
+    ? charCount >= 10
+      ? "14.5cqw"
+      : charCount >= 9
+        ? "16cqw"
+        : "18cqw"
+    : undefined;
+
   const cueSizeClass = isPreview
     ? "px-4 py-1.5 text-sm sm:text-base"
     : "px-6 py-3 text-[clamp(1.25rem,3.6vw,3.25rem)]";
@@ -104,6 +120,7 @@ export function StageTimerDisplayView({
       }`}
       style={{
         backgroundColor: isTransparent ? "transparent" : palette.surfaceBg,
+        ...(fitContainer ? { containerType: "inline-size" as const } : {}),
       }}
     >
       {/* Subtle status pill only in preview or paused fullscreen */}
@@ -121,10 +138,13 @@ export function StageTimerDisplayView({
         dir="ltr"
         data-testid="stage-timer-digits"
         data-room-mode={roomMode}
-        className={`whitespace-nowrap font-mono font-bold leading-none tracking-[-0.04em] tabular-nums transition-colors duration-200 ${digitSizeClass} ${
+        className={`whitespace-nowrap font-mono font-bold leading-none tracking-[-0.04em] tabular-nums transition-colors duration-200 ${
+          fitContainer ? "" : digitSizeClass
+        } ${
           isFreshOvertime ? "motion-safe:animate-pulse" : ""
         }`}
         style={{
+          ...(containerFontSize ? { fontSize: containerFontSize } : {}),
           color: digitColor,
           textShadow: isTransparent
             ? "0 3px 16px rgba(0, 0, 0, 0.92), 0 0 2px rgba(0, 0, 0, 0.98)"

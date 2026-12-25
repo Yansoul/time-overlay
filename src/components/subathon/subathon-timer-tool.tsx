@@ -236,6 +236,7 @@ export function SubathonTimerTool() {
                 status={isPlaying ? "running" : "idle"}
                 variant="transparent"
                 roomMode="subathon"
+                fitContainer
               />
               {previewCapHit && capEnabled && !capInvalid && capSeconds !== null ? (
                 <div

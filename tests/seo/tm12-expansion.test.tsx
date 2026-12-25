@@ -206,6 +206,17 @@ describe("TM-12 SEO, copy redlines, discovery files, and cross-links", () => {
     expect(matches.length).toBeGreaterThanOrEqual(2);
     expect(matches.length).toBeLessThanOrEqual(4);
 
+    // Any locale copy that lists the preset range up to 45 also names 60.
+    for (const locale of enabledLocales) {
+      const page = getPopupTimerPageCopy(locale);
+      const text = collectStrings({ sections: page.sections, faqItems: page.faqItems })
+        .map(([, value]) => value)
+        .join(" ");
+      if (/45/.test(text)) {
+        expect({ locale, has60: /60/.test(text) }).toEqual({ locale, has60: true });
+      }
+    }
+
     // SSR renders 60m pill for English and non-English locales
     for (const locale of ["en", "ja", "ar"] as const) {
       const html = renderToStaticMarkup(

@@ -89,7 +89,7 @@ const SUBATHON_SUBTRACT_PRESETS = [
   { label: "-15m", deltaSeconds: -900 },
 ] as const;
 
-const MAX_SUBATHON_HOURS = 9_999;
+const MAX_SUBATHON_HOURS = 720; // 30 days, matches the sync Worker
 
 export function SyncControllerScreen({ roomId }: SyncControllerScreenProps) {
   const [tokenReady, setTokenReady] = useState(false);
@@ -130,6 +130,14 @@ export function SyncControllerScreen({ roomId }: SyncControllerScreenProps) {
   const resetConfirmTimerRef = useRef<number | null>(null);
   const feedbackTimerRef = useRef<number | null>(null);
   const commandQueueRef = useRef<Promise<void>>(Promise.resolve());
+  // Form drafts the moderator is editing. While dirty, room updates from other
+  // moderators (for example a +5m tap) must not overwrite them. Each group
+  // remembers the server value it last copied so it only re-syncs on a real
+  // server change.
+  const capDraftDirtyRef = useRef(false);
+  const baseDraftDirtyRef = useRef(false);
+  const lastSyncedCapKeyRef = useRef<string | null>(null);
+  const lastSyncedDurationMsRef = useRef<number | null>(null);
 
   const applyRoomState = useCallback((incoming: RoomSnapshot, serverNowMs: number): boolean => {
     const resolved = selectNewerRoomState(snapshotRef.current, incoming);
@@ -153,13 +161,28 @@ export function SyncControllerScreen({ roomId }: SyncControllerScreenProps) {
     setRemainingMs(nextRemaining);
     const totalMinutes = Math.max(1, Math.round(resolved.durationMs / 60_000));
     setDurationMinutesDraft(String(totalMinutes));
-    setSubathonBaseHoursDraft(String(Math.floor(totalMinutes / 60)));
-    setSubathonBaseMinutesDraft(String(totalMinutes % 60));
-    if (typeof resolved.capMs === "number" && resolved.capMs > 0) {
-      setCapEnabledDraft(true);
-      setCapHoursDraft(String(Math.max(1, Math.round(resolved.capMs / 3_600_000))));
-    } else {
-      setCapEnabledDraft(false);
+    if (
+      !baseDraftDirtyRef.current &&
+      lastSyncedDurationMsRef.current !== resolved.durationMs
+    ) {
+      lastSyncedDurationMsRef.current = resolved.durationMs;
+      setSubathonBaseHoursDraft(String(Math.floor(totalMinutes / 60)));
+      setSubathonBaseMinutesDraft(String(totalMinutes % 60));
+    }
+    const capKey =
+      typeof resolved.capMs === "number" && resolved.capMs > 0
+        ? String(resolved.capMs)
+        : "off";
+    if (!capDraftDirtyRef.current && lastSyncedCapKeyRef.current !== capKey) {
+      lastSyncedCapKeyRef.current = capKey;
+      if (capKey !== "off") {
+        setCapEnabledDraft(true);
+        setCapHoursDraft(
+          String(Math.max(1, Math.round((resolved.capMs as number) / 3_600_000))),
+        );
+      } else {
+        setCapEnabledDraft(false);
+      }
     }
     return true;
   }, []);
@@ -315,10 +338,20 @@ export function SyncControllerScreen({ roomId }: SyncControllerScreenProps) {
           requestStartPerfMs,
           responsePerfMs,
         );
+        // A saved cap or base time is no longer a draft: let the response
+        // (and later updates) sync the form again.
+        if (command.type === "update_settings" && command.capSeconds !== undefined) {
+          capDraftDirtyRef.current = false;
+        }
+        if (command.type === "set_duration") {
+          baseDraftDirtyRef.current = false;
+        }
         applyRoomState(data.state, data.serverNowMs);
         setPresence(data.presence);
 
-        if (data.capHit) {
+        if (data.deduped) {
+          // A replayed command changed nothing; keep the banner as it is.
+        } else if (data.capHit) {
           const capText =
             typeof data.state.capMs === "number"
               ? formatSubathonCountdown(data.state.capMs)
@@ -441,6 +474,7 @@ export function SyncControllerScreen({ roomId }: SyncControllerScreenProps) {
     }
     const totalSec = h * 3600 + m * 60;
     if (totalSec < 60 || totalSec > MAX_SUBATHON_HOURS * 3600) {
+      setCommandError("Enter a base time between 1 minute and 720 hours.");
       return;
     }
     void executeCommand(
@@ -465,7 +499,7 @@ export function SyncControllerScreen({ roomId }: SyncControllerScreenProps) {
     }
     const h = Number(capHoursDraft);
     if (!Number.isInteger(h) || h < 1 || h > MAX_SUBATHON_HOURS) {
-      setCommandError("Enter a cap between 1 and 9,999 hours.");
+      setCommandError("Enter a cap between 1 and 720 hours.");
       return;
     }
     setCommandError(null);
@@ -898,6 +932,7 @@ export function SyncControllerScreen({ roomId }: SyncControllerScreenProps) {
                       checked={capEnabledDraft}
                       onChange={(e) => {
                         const checked = e.target.checked;
+                        capDraftDirtyRef.current = true;
                         setCapEnabledDraft(checked);
                         if (!checked) {
                           handleSaveSubathonCap(false);
@@ -916,7 +951,10 @@ export function SyncControllerScreen({ roomId }: SyncControllerScreenProps) {
                           max={MAX_SUBATHON_HOURS}
                           data-testid="controller-cap-hours-input"
                           value={capHoursDraft}
-                          onChange={(e) => setCapHoursDraft(e.target.value)}
+                          onChange={(e) => {
+                            capDraftDirtyRef.current = true;
+                            setCapHoursDraft(e.target.value);
+                          }}
                           className="mt-1 h-9 w-full rounded-none border border-border/80 bg-background px-2.5 text-sm text-foreground"
                         />
                       </label>
@@ -943,8 +981,12 @@ export function SyncControllerScreen({ roomId }: SyncControllerScreenProps) {
                         type="number"
                         min={0}
                         max={MAX_SUBATHON_HOURS}
+                        data-testid="controller-base-hours-input"
                         value={subathonBaseHoursDraft}
-                        onChange={(e) => setSubathonBaseHoursDraft(e.target.value)}
+                        onChange={(e) => {
+                          baseDraftDirtyRef.current = true;
+                          setSubathonBaseHoursDraft(e.target.value);
+                        }}
                         className="mt-1 h-9 w-full rounded-none border border-border/80 bg-background px-2.5 text-sm text-foreground"
                       />
                     </label>
@@ -955,9 +997,10 @@ export function SyncControllerScreen({ roomId }: SyncControllerScreenProps) {
                         min={0}
                         max={59}
                         value={subathonBaseMinutesDraft}
-                        onChange={(e) =>
-                          setSubathonBaseMinutesDraft(e.target.value)
-                        }
+                        onChange={(e) => {
+                          baseDraftDirtyRef.current = true;
+                          setSubathonBaseMinutesDraft(e.target.value);
+                        }}
                         className="mt-1 h-9 w-full rounded-none border border-border/80 bg-background px-2.5 text-sm text-foreground"
                       />
                     </label>
@@ -966,6 +1009,7 @@ export function SyncControllerScreen({ roomId }: SyncControllerScreenProps) {
                     type="button"
                     size="sm"
                     variant="outline"
+                    data-testid="controller-apply-base-btn"
                     onClick={handleApplySubathonDuration}
                     className="h-9 w-full rounded-none font-mono text-[10px] uppercase tracking-[0.18em]"
                   >

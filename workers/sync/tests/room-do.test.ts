@@ -610,7 +610,7 @@ describe("SyncRoomDO", () => {
     expect(after.status).toBe(404);
   });
 
-  it("supports subathon >24h accumulation (36h, 100h, >999h), rapid add/subtract, and optional cap enforcement", async () => {
+  it("supports subathon >24h accumulation (36h, 100h, 720h), rapid add/subtract, and optional cap enforcement", async () => {
     const clock = { now: 20_000_000 };
     const { room, token } = await initRoom(clock, {
       roomMode: "subathon",
@@ -659,18 +659,23 @@ describe("SyncRoomDO", () => {
     expect(cappedBody.capHit).toBe(true);
     expect(cappedBody.state.remainingMsAtAnchor).toBe(36 * 3600 * 1000);
 
-    // Remove cap (capSeconds: null) and push past 1000h!
+    // Remove cap (capSeconds: null) and set the 720h maximum
     const uncapRes = await cmd({ type: "update_settings", capSeconds: null });
     const uncapBody = (await uncapRes.json()) as { state: RoomSnapshot };
     expect(uncapBody.state.capMs).toBeNull();
 
-    const set1000h = await cmd({
+    const set720h = await cmd({
       type: "set_duration",
-      durationSeconds: 1000 * 3600,
+      durationSeconds: 720 * 3600,
       restart: true,
     });
-    const set1000hBody = (await set1000h.json()) as { state: RoomSnapshot };
-    expect(set1000hBody.state.remainingMsAtAnchor).toBe(1000 * 3600 * 1000);
+    const set720hBody = (await set720h.json()) as { state: RoomSnapshot };
+    expect(set720hBody.state.remainingMsAtAnchor).toBe(720 * 3600 * 1000);
+
+    // Above 720h is rejected with 400, never clamped
+    const tooLong = await cmd({ type: "set_duration", durationSeconds: 721 * 3600 });
+    expect(tooLong.status).toBe(400);
+    expect(((await tooLong.json()) as { error: string }).error).toBe("invalid_duration");
 
     // Setting a lower cap live clamps remaining time immediately
     const lowerCapRes = await cmd({
@@ -684,6 +689,88 @@ describe("SyncRoomDO", () => {
     expect(lowerCapBody.capHit).toBe(true);
     expect(lowerCapBody.state.capMs).toBe(100 * 3600 * 1000);
     expect(lowerCapBody.state.remainingMsAtAnchor).toBe(100 * 3600 * 1000);
+  });
+
+  it("keeps stage command limits strict: adjust over 1h and duration over 24h return 400", async () => {
+    const clock = { now: 25_000_000 };
+    const { room, token } = await initRoom(clock, { durationSeconds: 600 });
+    const cmd = (payload: Record<string, unknown>) =>
+      room.fetch(
+        new Request("https://sync-do.internal/internal/command", {
+          method: "POST",
+          headers: { Authorization: `Bearer ${token}` },
+          body: JSON.stringify(payload),
+        }),
+      );
+    const bigAdjust = await cmd({ type: "adjust_time", deltaSeconds: 3601 });
+    expect(bigAdjust.status).toBe(400);
+    expect(((await bigAdjust.json()) as { error: string }).error).toBe("invalid_delta_seconds");
+    const longDuration = await cmd({ type: "set_duration", durationSeconds: 86_401 });
+    expect(longDuration.status).toBe(400);
+    expect(((await longDuration.json()) as { error: string }).error).toBe("invalid_duration");
+    const ok = await cmd({ type: "adjust_time", deltaSeconds: 3600 });
+    expect(ok.status).toBe(200);
+    expect(((await ok.json()) as { state: RoomSnapshot }).state.remainingMsAtAnchor).toBe(
+      (600 + 3600) * 1000,
+    );
+  });
+
+  it("keeps a long running subathon alive past 7 idle days until its end plus 24h, at most 45 days", async () => {
+    const DAY = 86_400_000;
+    const clock = { now: 40_000_000 };
+    const createdAt = clock.now;
+    const { room, token } = await initRoom(clock, {
+      roomMode: "subathon",
+      durationSeconds: 300 * 3600,
+    });
+    const startRes = await room.fetch(
+      new Request("https://sync-do.internal/internal/command", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ type: "start" }),
+      }),
+    );
+    const started = ((await startRes.json()) as { state: RoomSnapshot }).state;
+    expect(started.expiresAt).toBe(createdAt + 300 * 3_600_000 + DAY);
+
+    // Day 8 with no commands: alarm fires, room is not deleted
+    clock.now = createdAt + 8 * DAY;
+    await room.alarm();
+    const day8 = await room.fetch(new Request("https://sync-do.internal/internal/snapshot"));
+    expect(day8.status).toBe(200);
+
+    // Day 8: switch to a 720h marathon and start it again
+    const send = (payload: Record<string, unknown>) =>
+      room.fetch(
+        new Request("https://sync-do.internal/internal/command", {
+          method: "POST",
+          headers: { Authorization: `Bearer ${token}` },
+          body: JSON.stringify(payload),
+        }),
+      );
+    const idleRes = await send({ type: "set_duration", durationSeconds: 720 * 3600, restart: true });
+    // Restart leaves the clock idle: plain 7-day idle rule
+    expect(((await idleRes.json()) as { state: RoomSnapshot }).state.expiresAt).toBe(
+      clock.now + 7 * DAY,
+    );
+    const restarted = ((await (await send({ type: "start" })).json()) as { state: RoomSnapshot }).state;
+    expect(restarted.expiresAt).toBe(clock.now + 30 * DAY + DAY);
+
+    // Day 20: mods add 10 x 24h, so the projected end passes day 45; expiry is capped
+    clock.now = createdAt + 20 * DAY;
+    let latest = restarted;
+    for (let i = 0; i < 10; i += 1) {
+      const res = await send({ type: "adjust_time", deltaSeconds: 86_400 });
+      expect(res.status).toBe(200);
+      latest = ((await res.json()) as { state: RoomSnapshot }).state;
+    }
+    expect(latest.expiresAt).toBe(createdAt + 45 * DAY);
+
+    // After day 45 the room expires
+    clock.now = createdAt + 45 * DAY;
+    await room.alarm();
+    const gone = await room.fetch(new Request("https://sync-do.internal/internal/snapshot"));
+    expect(gone.status).toBe(404);
   });
 
   it("maintains 100% backward compatibility with legacy pre-TM-12 stage room rows", async () => {

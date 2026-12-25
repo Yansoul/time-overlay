@@ -5,14 +5,14 @@ import {
   clampRemainingMs,
   computeRemainingMs,
   getMaxRoomDurationMs,
-  INACTIVITY_TTL_MS,
   MAX_CONTROLLER_SOCKETS,
   MAX_DISPLAY_SOCKETS,
-  MAX_LIFETIME_MS,
   MAX_REQUEST_BODY_BYTES,
   MAX_WS_MESSAGE_BYTES,
   parseCreateRoomPayload,
   parseRoomCommandPayload,
+  computeRoomExpiresAt,
+  validateCommandForRoomMode,
   type RoomCommand,
   type RoomMode,
   type RoomPresence,
@@ -256,9 +256,6 @@ export class SyncRoomDO {
     );
   }
 
-  private computeExpiresAt(createdAt: number, lastActivityAt: number): number {
-    return Math.min(createdAt + MAX_LIFETIME_MS, lastActivityAt + INACTIVITY_TTL_MS);
-  }
 
   private async scheduleAlarmIfNeeded(expiresAt: number): Promise<void> {
     if (
@@ -432,7 +429,7 @@ export class SyncRoomDO {
     command: RoomCommand,
     nowMs: number,
   ): { next: RoomSnapshot; changed: boolean; capHit?: boolean } {
-    const expiresAt = this.computeExpiresAt(current.createdAt, nowMs);
+    const expiresAt = computeRoomExpiresAt(current, nowMs);
     const maxRoomMs = getMaxRoomDurationMs(current.roomMode);
     const effectiveCapMs =
       current.capMs !== null ? Math.min(maxRoomMs, current.capMs) : maxRoomMs;
@@ -720,7 +717,6 @@ export class SyncRoomDO {
       parsedConfig.data.durationSeconds * 1000,
       effectiveMaxMs,
     );
-    const expiresAt = this.computeExpiresAt(nowMs, nowMs);
     const state: RoomSnapshot = {
       roomId: body.roomId,
       roomMode: parsedConfig.data.roomMode,
@@ -738,11 +734,12 @@ export class SyncRoomDO {
       revision: 1,
       createdAt: nowMs,
       lastActivityAt: nowMs,
-      expiresAt,
+      expiresAt: nowMs,
     };
+    state.expiresAt = computeRoomExpiresAt(state, nowMs);
 
     this.writeRoomRow(state, body.controlTokenHash);
-    await this.scheduleAlarmIfNeeded(expiresAt);
+    await this.scheduleAlarmIfNeeded(state.expiresAt);
 
     return internalJson({ state, serverNowMs: nowMs }, 201);
   }
@@ -802,6 +799,10 @@ export class SyncRoomDO {
     }
 
     const current = rowToSnapshot(row);
+    const modeError = validateCommandForRoomMode(parsed.data, current.roomMode);
+    if (modeError) {
+      return internalJson({ error: modeError }, 400);
+    }
 
     if (this.isDuplicateCommand(parsed.data.commandId, nowMs)) {
       return internalJson({
@@ -826,7 +827,14 @@ export class SyncRoomDO {
       );
     }
 
-    const { next, changed, capHit } = this.applyCommand(current, parsed.data, nowMs);
+    const applied = this.applyCommand(current, parsed.data, nowMs);
+    const { changed, capHit } = applied;
+    // Expiry depends on the state after the command (a running subathon is
+    // kept until its projected end), so compute it from the new state.
+    const next: RoomSnapshot = {
+      ...applied.next,
+      expiresAt: computeRoomExpiresAt(applied.next, nowMs),
+    };
     this.recordCommandId(parsed.data.commandId, nowMs);
 
     if (changed) {

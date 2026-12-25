@@ -135,7 +135,8 @@ export function formatStageCountdown(
 
 /**
  * Formats Subathon timer readout as continuous HH:MM:SS beyond 24 hours
- * (for example 04:00:00, 24:00:00, 36:15:00, 100:00:00, 1000:00:00).
+ * (for example 04:00:00, 24:00:00, 36:15:00, 100:00:00, 720:00:00).
+ * The formatter itself never wraps, even past 999 hours.
  */
 export function formatSubathonCountdown(remainingMs: number): string {
   return formatStageCountdown(remainingMs, { alwaysShowHours: true });

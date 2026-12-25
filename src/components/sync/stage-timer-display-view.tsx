@@ -81,7 +81,16 @@ export function StageTimerDisplayView({
     phase === "overtime" && remainingMs <= 0 && remainingMs > -3_000;
 
   const charCount = formatted.length;
-  const digitSizeClass = isPreview
+  // Stage rooms keep the exact pre-TM-12 sizes. Only subathon readouts, which
+  // can reach HHH:MM:SS, step down by character count.
+  const stageDigitSizeClass = isPreview
+    ? showCue
+      ? "text-[clamp(2.75rem,7.2vw,5.25rem)]"
+      : "text-[clamp(3.25rem,8.4vw,6.25rem)]"
+    : showCue
+      ? "text-[clamp(3.75rem,17vw,16.5rem)]"
+      : "text-[clamp(4.5rem,22vw,22rem)]";
+  const subathonDigitSizeClass = isPreview
     ? charCount >= 10
       ? "text-[clamp(2rem,5.2vw,3.75rem)]"
       : charCount >= 9
@@ -96,6 +105,7 @@ export function StageTimerDisplayView({
         : showCue
           ? "text-[clamp(3.75rem,16vw,16rem)]"
           : "text-[clamp(4.25rem,19vw,20rem)]";
+  const digitSizeClass = isSubathon ? subathonDigitSizeClass : stageDigitSizeClass;
 
   // Monospace digits take about 0.56em each with the tight tracking, so these
   // container widths keep 8, 9 and 10+ characters inside about 90% of the box.
@@ -138,7 +148,7 @@ export function StageTimerDisplayView({
         dir="ltr"
         data-testid="stage-timer-digits"
         data-room-mode={roomMode}
-        className={`whitespace-nowrap font-mono font-bold leading-none tracking-[-0.04em] tabular-nums transition-colors duration-200 ${
+        className={`${isSubathon ? "whitespace-nowrap " : ""}font-mono font-bold leading-none tracking-[-0.04em] tabular-nums transition-colors duration-200 ${
           fitContainer ? "" : digitSizeClass
         } ${
           isFreshOvertime ? "motion-safe:animate-pulse" : ""

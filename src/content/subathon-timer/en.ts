@@ -21,11 +21,11 @@ export const subathonTimerUiCopy = {
   createButton: "Create Subathon Timer Room",
   creatingButton: "Creating Subathon Room...",
   createSubnote:
-    "Generates one transparent OBS Browser Source URL and one private moderator control link. Zero account sign-up. Rooms stay active for 7 days.",
+    "Generates one transparent OBS Browser Source URL and one private moderator control link. Zero account sign-up. Your room stays active while the timer runs and for 7 days after the last update, up to 45 days in total.",
   errorDurationInvalid:
-    "Enter a starting duration between 1 minute and 9,999 hours.",
+    "Enter a starting duration between 1 minute and 720 hours (30 days).",
   errorCapInvalid:
-    "Enter a cap between 1 hour and 9,999 hours (at least your starting duration).",
+    "Enter a cap between 1 hour and 720 hours (at least your starting duration).",
   errorCreateFailed:
     "Could not create your subathon room right now. Please try again.",
   showLinksButton: "Show OBS & Mod Links",
@@ -48,7 +48,7 @@ export const subathonTimerUiCopy = {
   qrHeading: "Scan on Phone",
   qrSubnote: "Generated locally in your browser for quick phone mod control.",
   saveLinksNotice:
-    "No login required. Bookmark or save your Moderator Control link to keep access during your marathon. Rooms stay active for 7 days after the last update.",
+    "No login required. Bookmark or save your Moderator Control link to keep access during your marathon. Your room stays active while the timer runs and for 7 days after the last update, up to 45 days in total.",
   closeModalLabel: "Close subathon links dialog",
 } as const;
 
@@ -91,7 +91,7 @@ export const subathonTimerEnCopy = {
     {
       heading: "Continuous HH:MM:SS display past 24 hours and 100 hours",
       paragraphs: [
-        "Standard countdown widgets wrap back to zero or clip digits once a marathon crosses 24 hours. Time Overlay formats every subathon clock in continuous tabular HH:MM:SS, cleanly scaling from 04:00:00 through 24:00:00, 36:15:00, 100:00:00, and even past 1,000 hours without wrapping or shifting horizontally.",
+        "Standard countdown widgets wrap back to zero or clip digits once a marathon crosses 24 hours. Time Overlay formats every subathon clock in continuous tabular HH:MM:SS, cleanly scaling from 04:00:00 through 24:00:00, 36:15:00, and 100:00:00 up to 720 hours (30 days) without wrapping or shifting horizontally.",
       ],
     },
     {
@@ -124,12 +124,12 @@ export const subathonTimerEnCopy = {
     {
       question: "Can the subathon timer display more than 24 hours?",
       answer:
-        "Yes. The timer counts continuously in HH:MM:SS beyond 24 hours, including 36:15:00, 100:00:00, and over 999 hours, using fixed-width tabular monospace digits so the overlay never resets at 24h or jitters on screen.",
+        "Yes. The timer counts continuously in HH:MM:SS beyond 24 hours, including 36:15:00 and 100:00:00, up to 720 hours (30 days), using fixed-width tabular monospace digits so the overlay never resets at 24h or jitters on screen.",
     },
     {
       question: "How does the optional cap work?",
       answer:
-        "You can optionally enable a maximum remaining cap in hours before launching or update it live from the Mod Remote. If moderators add time that would exceed your cap, the clock stops cleanly at the cap limit and displays a confirmation banner so you never overshoot your planned end limit.",
+        "You can optionally enable a maximum remaining cap in hours before launching or update it live from the Mod Remote. If moderators add time that would exceed your cap, the extra time is trimmed so the timer sits exactly at the cap value and keeps counting down, and the Mod Remote shows a confirmation banner so you never overshoot your planned end limit.",
     },
     {
       question: "How do I add the subathon timer to OBS with a transparent background?",

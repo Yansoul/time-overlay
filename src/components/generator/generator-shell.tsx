@@ -2251,6 +2251,7 @@ export function GeneratorShell({
         outputMode: "opfs",
         partNumber: part.partNumber,
         partBytes: part.bytes,
+        ...(sourcePath ? { sourcePath } : {}),
       });
     } catch {
       setPngResult((current) =>

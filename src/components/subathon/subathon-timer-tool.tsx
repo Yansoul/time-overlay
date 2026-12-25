@@ -41,7 +41,7 @@ const CHECKERBOARD_STYLE = {
   backgroundSize: "24px 24px",
 };
 
-const MAX_SUBATHON_HOURS = 9_999;
+const MAX_SUBATHON_HOURS = 720; // 30 days, matches the sync Worker
 const MAX_SUBATHON_SECONDS = MAX_SUBATHON_HOURS * 3_600;
 
 type CreatedSubathonRoom = {

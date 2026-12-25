@@ -1,7 +1,8 @@
 export const MIN_DURATION_MS = 5_000;
 export const MAX_DURATION_MS = 86_400_000;
-export const MAX_SUBATHON_DURATION_MS = 35_996_400_000; // 9,999 hours
-export const MAX_ADJUST_DELTA_SECONDS = 86_400; // +/-24h per command
+export const MAX_SUBATHON_DURATION_MS = 720 * 60 * 60 * 1000; // 720 hours (30 days)
+export const MAX_STAGE_ADJUST_DELTA_SECONDS = 3_600; // +/-1h per command
+export const MAX_ADJUST_DELTA_SECONDS = 86_400; // +/-24h per command (subathon)
 export const MAX_OVERTIME_MS = 3_600_000;
 export const MAX_WARNING_SECONDS = 3_600;
 export const MAX_MESSAGE_CHARS = 120;
@@ -10,6 +11,10 @@ export const MAX_WS_MESSAGE_BYTES = 2_048;
 
 export const INACTIVITY_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 export const MAX_LIFETIME_MS = 30 * 24 * 60 * 60 * 1000;
+/** Subathon rooms can run up to 720h, so they live up to 45 days. */
+export const MAX_SUBATHON_LIFETIME_MS = 45 * 24 * 60 * 60 * 1000;
+/** A running subathon stays alive until at least this long after its projected end. */
+export const SUBATHON_RUNNING_GRACE_MS = 24 * 60 * 60 * 1000;
 export const ALARM_UPDATE_MIN_DELTA_MS = 60 * 60 * 1000;
 
 export const MAX_DISPLAY_SOCKETS = 32;
@@ -130,6 +135,63 @@ export function isRoomMode(value: unknown): value is RoomMode {
 
 export function getMaxRoomDurationMs(roomMode: RoomMode = "stage"): number {
   return roomMode === "subathon" ? MAX_SUBATHON_DURATION_MS : MAX_DURATION_MS;
+}
+
+/**
+ * Room expiry. Stage rooms: 7 days after the last update, at most 30 days
+ * after creation. Subathon rooms: the same 7-day idle rule, but while the
+ * clock runs the room also stays until its projected end plus 24h, at most
+ * 45 days after creation, so a long marathon nobody touches is never deleted
+ * mid-stream.
+ */
+export function computeRoomExpiresAt(
+  state: Pick<
+    RoomSnapshot,
+    "roomMode" | "createdAt" | "status" | "anchorServerMs" | "remainingMsAtAnchor"
+  >,
+  lastActivityAt: number,
+): number {
+  if (state.roomMode !== "subathon") {
+    return Math.min(
+      state.createdAt + MAX_LIFETIME_MS,
+      lastActivityAt + INACTIVITY_TTL_MS,
+    );
+  }
+  let keepUntil = lastActivityAt + INACTIVITY_TTL_MS;
+  if (state.status === "running") {
+    const projectedEndMs =
+      state.anchorServerMs + Math.max(0, state.remainingMsAtAnchor);
+    keepUntil = Math.max(keepUntil, projectedEndMs + SUBATHON_RUNNING_GRACE_MS);
+  }
+  return Math.min(state.createdAt + MAX_SUBATHON_LIFETIME_MS, keepUntil);
+}
+
+/**
+ * Mode-specific command limits checked after the room mode is known. Stage
+ * rooms keep the pre-TM-12 limits (+/-1h adjust, 24h duration) and reject
+ * anything larger with 400 instead of clamping.
+ */
+export function validateCommandForRoomMode(
+  command: RoomCommand,
+  roomMode: RoomMode,
+): string | null {
+  const maxDurationSeconds = getMaxRoomDurationMs(roomMode) / 1000;
+  const maxDeltaSeconds =
+    roomMode === "subathon" ? MAX_ADJUST_DELTA_SECONDS : MAX_STAGE_ADJUST_DELTA_SECONDS;
+  if (command.type === "adjust_time" && Math.abs(command.deltaSeconds) > maxDeltaSeconds) {
+    return "invalid_delta_seconds";
+  }
+  if (command.type === "set_duration" && command.durationSeconds > maxDurationSeconds) {
+    return "invalid_duration";
+  }
+  if (
+    command.type === "update_settings" &&
+    typeof command.capSeconds === "number" &&
+    command.capSeconds > maxDurationSeconds
+  ) {
+    return "invalid_cap_seconds";
+  }
+  return null;
 }
 
 export function isValidRoomId(value: string): boolean {

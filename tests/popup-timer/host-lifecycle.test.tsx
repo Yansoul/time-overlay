@@ -8,6 +8,7 @@ import { PopupTimerStudio } from "@/components/popup-timer/popup-timer-studio";
 import { usePopupTimerHost } from "@/components/popup-timer/use-popup-timer-host";
 import { getPopupTimerUiLabels } from "@/content/popup-timer";
 import type { WindowWithDocumentPip } from "@/lib/popup-timer/adaptive-host";
+import { resetPopupControlDedupe } from "@/lib/popup-timer/analytics";
 
 type HostApi = ReturnType<typeof usePopupTimerHost>;
 
@@ -230,6 +231,7 @@ describe("usePopupTimerHost Round 2 lifecycle invariants", () => {
     vi.stubEnv("NODE_ENV", "production");
     const pvuvSpy = vi.fn();
     window.pvuv = pvuvSpy;
+    resetPopupControlDedupe();
 
     // Simulate mobile UA so Pop Out enters mobile_fullscreen
     const origUserAgent = navigator.userAgent;

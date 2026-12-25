@@ -324,7 +324,14 @@ export function SyncControllerScreen({ roomId }: SyncControllerScreenProps) {
               ? formatSubathonCountdown(data.state.capMs)
               : formatSubathonCountdown(data.state.remainingMsAtAnchor);
           setCapHitBanner(`Cap reached: timer capped at ${capText}`);
-        } else if (command.type === "adjust_time" || command.type === "reset") {
+        } else if (
+          command.type === "adjust_time" ||
+          command.type === "reset" ||
+          command.type === "set_duration" ||
+          command.type === "update_settings"
+        ) {
+          // Any time or cap change that did not hit the cap makes an older
+          // "Cap reached" banner stale.
           setCapHitBanner(null);
         }
 

@@ -19,6 +19,7 @@ import {
   isPopupQaSession,
   startPopupWindowAnalytics,
   trackPopupCompleted,
+  resetPopupControlDedupe,
   trackPopupControlUsed,
   trackPopupLaunched,
   trackPopupPresetSaved,
@@ -301,6 +302,7 @@ describe("PVUV popup_* analytics namespace and QA isolation", () => {
     window.pvuv = vi.fn<(...args: unknown[]) => void>();
     window.gtag = vi.fn<(...args: unknown[]) => void>();
     window.history.replaceState(null, "", "/popup-timer");
+    resetPopupControlDedupe();
   });
 
   afterEach(() => {
@@ -308,6 +310,38 @@ describe("PVUV popup_* analytics namespace and QA isolation", () => {
     vi.restoreAllMocks();
     delete window.pvuv;
     delete window.gtag;
+  });
+
+  it("TM-12: reports one popup_control_used when the same tap fires twice in the same instant", () => {
+    const nowSpy = vi.spyOn(performance, "now");
+    const count = (action: string) =>
+      vi.mocked(window.pvuv!).mock.calls.filter(
+        ([, name, props]) =>
+          name === "popup_control_used" &&
+          (props as { popupAction?: string }).popupAction === action,
+      ).length;
+
+    nowSpy.mockReturnValue(1_000);
+    trackPopupControlUsed({ popupAction: "mute", popupRenderMode: "mobile_fullscreen" });
+    trackPopupControlUsed({ popupAction: "mute", popupRenderMode: "mobile_fullscreen" });
+    expect(count("mute")).toBe(1);
+
+    nowSpy.mockReturnValue(1_010);
+    trackPopupControlUsed({ popupAction: "theme", popupRenderMode: "mobile_fullscreen" });
+    trackPopupControlUsed({ popupAction: "theme", popupRenderMode: "mobile_fullscreen" });
+    expect(count("theme")).toBe(1);
+
+    // Two real taps on the same button are far more than 50 ms apart.
+    nowSpy.mockReturnValue(1_400);
+    trackPopupControlUsed({ popupAction: "theme", popupRenderMode: "mobile_fullscreen" });
+    expect(count("theme")).toBe(2);
+
+    // doc_pip keeps reporting normally.
+    nowSpy.mockReturnValue(2_000);
+    trackPopupControlUsed({ popupAction: "mute", popupRenderMode: "doc_pip" });
+    nowSpy.mockReturnValue(2_600);
+    trackPopupControlUsed({ popupAction: "mute", popupRenderMode: "doc_pip" });
+    expect(count("mute")).toBe(3);
   });
 
   it("emits strictly namespaced popup* attributes for all 4 events", () => {

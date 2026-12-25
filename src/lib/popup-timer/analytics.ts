@@ -108,10 +108,32 @@ export function trackPopupLaunched(payload: PopupLaunchedPayload): void {
   });
 }
 
+// One tap must produce one report. PVUV showed mobile_fullscreen mute/theme
+// taps logged twice in the same millisecond, so an identical action and mode
+// repeated inside this window is treated as the same tap. Real repeat taps
+// are always further apart than this.
+const CONTROL_DEDUPE_WINDOW_MS = 50;
+let lastControlKey: string | null = null;
+let lastControlAtMs = Number.NEGATIVE_INFINITY;
+
+/** Test hook: forget the last reported control. */
+export function resetPopupControlDedupe(): void {
+  lastControlKey = null;
+  lastControlAtMs = Number.NEGATIVE_INFINITY;
+}
+
 export function trackPopupControlUsed(payload: PopupControlUsedPayload): void {
   if (isPopupQaSession()) {
     return;
   }
+  const key = `${payload.popupAction}|${payload.popupRenderMode}`;
+  const nowMs =
+    typeof performance !== "undefined" ? performance.now() : Date.now();
+  if (key === lastControlKey && nowMs - lastControlAtMs < CONTROL_DEDUPE_WINDOW_MS) {
+    return;
+  }
+  lastControlKey = key;
+  lastControlAtMs = nowMs;
   trackEvent("popup_control_used", {
     popupAction: payload.popupAction,
     popupRenderMode: payload.popupRenderMode,

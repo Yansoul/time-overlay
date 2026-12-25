@@ -10,6 +10,7 @@ import type {
   GeneratorSettings,
   PlacementAnchor,
   ResolutionPresetId,
+  TimerDirection,
   TimerDisplayFormat,
 } from "@/lib/generator/types";
 import type { RootPageContent } from "@/content/root/types";
@@ -33,6 +34,8 @@ type ControlPanelProps = {
   proBadgeLabel?: string;
   uploadedFontName: string | null;
   onDurationChange: (durationSeconds: number) => void;
+  onDirectionChange?: (direction: TimerDirection) => void;
+  showDirectionToggle?: boolean;
   // Fires when the user finishes editing the duration (blur or Enter).
   onDurationCommit?: () => void;
   // Opens the Pro paywall with the "duration" trigger when the notice shows.
@@ -61,6 +64,8 @@ export function ControlPanel({
   proBadgeLabel = "Pro",
   uploadedFontName,
   onDurationChange,
+  onDirectionChange,
+  showDirectionToggle = false,
   onDurationCommit,
   onUnlockPro,
   onDisplayFormatChange,
@@ -101,6 +106,43 @@ export function ControlPanel({
           <p className="font-mono text-[10px] uppercase tracking-[0.28em] text-tertiary">
             {ui.timerSetupTitle}
           </p>
+          {showDirectionToggle && onDirectionChange ? (
+            <div className="mt-3">
+              <span className="block text-sm font-medium text-foreground">
+                Timer direction
+              </span>
+              <div
+                role="group"
+                aria-label="Timer direction"
+                className="mt-2 grid grid-cols-2 gap-1.5"
+              >
+                {(
+                  [
+                    ["countup", "Stopwatch (Up)"],
+                    ["countdown", "Countdown"],
+                  ] as const
+                ).map(([dir, label]) => {
+                  const active = (settings.timer.direction ?? "countdown") === dir;
+                  return (
+                    <button
+                      key={dir}
+                      type="button"
+                      aria-pressed={active}
+                      data-testid={`direction-toggle-${dir}`}
+                      onClick={() => onDirectionChange(dir)}
+                      className={`h-9 border px-2 font-mono text-[10px] uppercase tracking-[0.14em] transition-colors ${
+                        active
+                          ? "border-primary/75 bg-primary/15 text-primary"
+                          : "border-border/80 bg-background/65 text-muted-foreground hover:text-foreground"
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          ) : null}
           <label className="mt-4 block text-sm font-medium text-foreground">
             {ui.durationLabel}
             <input

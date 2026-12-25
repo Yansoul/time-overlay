@@ -1,5 +1,7 @@
 export type TimerDisplayFormat = "ss" | "mm:ss" | "hh:mm:ss";
 
+export type TimerDirection = "countdown" | "countup";
+
 export type GeneratorFormat =
   | "mp4"
   | "png-sequence"
@@ -167,6 +169,7 @@ export type CanvasPreset = {
 export type TimerContentSettings = {
   durationSeconds: number;
   displayFormat: TimerDisplayFormat;
+  direction?: TimerDirection;
 };
 
 export type CanvasSettings = {

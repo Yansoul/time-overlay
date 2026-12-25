@@ -4,7 +4,7 @@ import {
   drawTemplateBackdrop,
   drawTemplateOverlay,
 } from "@/lib/generator/template-decorators";
-import { formatCountdownTime, getRemainingDurationSeconds } from "@/lib/generator/time";
+import { formatCountdownTime, getTimerDisplaySeconds } from "@/lib/generator/time";
 import type {
   GeneratorSettings,
   RenderThemePresetId,
@@ -136,13 +136,14 @@ export function createRenderFrameState({
     width: settings.canvas.width,
     height: settings.canvas.height,
   };
-  const remainingSeconds = getRemainingDurationSeconds(
+  const displaySeconds = getTimerDisplaySeconds(
     settings.timer.durationSeconds,
     elapsedSeconds,
+    settings.timer.direction,
   );
   const text =
     textOverride ??
-    formatCountdownTime(remainingSeconds, settings.timer.displayFormat);
+    formatCountdownTime(displaySeconds, settings.timer.displayFormat);
   const baseStyle: FrameTextStyle = {
     fontFamily: settings.textStyle.fontFamily,
     customFontFamily: settings.textStyle.customFontFamily,

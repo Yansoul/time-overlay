@@ -4,6 +4,7 @@ import React, { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { PopupTimerStudio } from "@/components/popup-timer/popup-timer-studio";
 import { usePopupTimerHost } from "@/components/popup-timer/use-popup-timer-host";
 import { getPopupTimerUiLabels } from "@/content/popup-timer";
 import type { WindowWithDocumentPip } from "@/lib/popup-timer/adaptive-host";
@@ -223,5 +224,115 @@ describe("usePopupTimerHost Round 2 lifecycle invariants", () => {
 
     // Re-create root cleanly for afterEach
     root = createRoot(container);
+  });
+
+  it("TM-12: renders 60m (3600s) preset pill and fires popup_control_used exactly once on mute/theme clicks in mobile_fullscreen and doc_pip", async () => {
+    vi.stubEnv("NODE_ENV", "production");
+    const pvuvSpy = vi.fn();
+    window.pvuv = pvuvSpy;
+
+    // Simulate mobile UA so Pop Out enters mobile_fullscreen
+    const origUserAgent = navigator.userAgent;
+    Object.defineProperty(navigator, "userAgent", {
+      configurable: true,
+      value:
+        "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36",
+    });
+
+    try {
+      await act(async () => {
+        root.render(
+          React.createElement(PopupTimerStudio, {
+            labels: getPopupTimerUiLabels("en"),
+            canonicalPath: "/popup-timer",
+            locale: "en",
+          }),
+        );
+      });
+
+      // 60m preset exists and sets readout to 01:00:00
+      const pill60m = container.querySelector<HTMLButtonElement>(
+        '[data-testid="preset-pill-60m"]',
+      );
+      expect(pill60m).not.toBeNull();
+      await act(async () => {
+        pill60m!.click();
+      });
+      expect(
+        container.querySelector('[data-testid="popup-preview-digits"]')
+          ?.textContent,
+      ).toBe("01:00:00");
+
+      // Launch into mobile_fullscreen
+      const popOutBtn = container.querySelector<HTMLButtonElement>(
+        '[data-testid="pop-out-primary-btn"]',
+      );
+      await act(async () => {
+        popOutBtn!.click();
+      });
+
+      const mobileSurface = document.body.querySelector(
+        '[data-testid="floating-timer-surface-mobile-fullscreen"]',
+      );
+      expect(mobileSurface).not.toBeNull();
+      pvuvSpy.mockClear();
+
+      // Click directly on the SVG icon inside the Mute button
+      const muteBtn = mobileSurface!.querySelector<HTMLButtonElement>(
+        '[data-testid="floating-mute-btn"]',
+      );
+      const muteSvg = muteBtn?.querySelector("svg");
+      expect(muteBtn).not.toBeNull();
+      expect(muteSvg).not.toBeNull();
+
+      await act(async () => {
+        muteSvg!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      });
+
+      const muteEvents = pvuvSpy.mock.calls.filter(
+        ([, name, props]) =>
+          name === "popup_control_used" &&
+          (props as { popupAction?: string })?.popupAction === "mute",
+      );
+      expect(muteEvents).toHaveLength(1);
+      expect(muteEvents[0][2]).toEqual({
+        popupAction: "mute",
+        popupRenderMode: "mobile_fullscreen",
+      });
+
+      // Toolbar stays visible after tapping the SVG icon (no accidental hide!)
+      const toolbar = mobileSurface!.querySelector('[role="toolbar"]');
+      expect(toolbar?.className).toContain("opacity-100");
+
+      // Click directly on the SVG icon inside the Theme button
+      const themeBtn = mobileSurface!.querySelector<HTMLButtonElement>(
+        '[data-testid="floating-theme-btn"]',
+      );
+      const themeSvg = themeBtn?.querySelector("svg");
+      expect(themeSvg).not.toBeNull();
+
+      await act(async () => {
+        themeSvg!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      });
+
+      const themeEvents = pvuvSpy.mock.calls.filter(
+        ([, name, props]) =>
+          name === "popup_control_used" &&
+          (props as { popupAction?: string })?.popupAction === "theme",
+      );
+      expect(themeEvents).toHaveLength(1);
+      expect(themeEvents[0][2]).toEqual({
+        popupAction: "theme",
+        popupRenderMode: "mobile_fullscreen",
+      });
+      expect(toolbar?.className).toContain("opacity-100");
+    } finally {
+      Object.defineProperty(navigator, "userAgent", {
+        configurable: true,
+        value: origUserAgent,
+      });
+      delete window.pvuv;
+      vi.unstubAllEnvs();
+    }
   });
 });

@@ -5,9 +5,19 @@ export const STAGE_THEMES = [
   "stage-green",
 ] as const;
 
+export const ROOM_MODES = ["stage", "subathon"] as const;
+
 export type StageThemeId = (typeof STAGE_THEMES)[number];
+export type RoomMode = (typeof ROOM_MODES)[number];
 export type RoomStatus = "idle" | "running" | "paused";
 export type SyncSourcePage =
+  | "stage-timer"
+  | "event-timer"
+  | "presentation-timer"
+  | "speaker-timer"
+  | "subathon-timer";
+
+export type StageToolSlug =
   | "stage-timer"
   | "event-timer"
   | "presentation-timer"
@@ -15,8 +25,10 @@ export type SyncSourcePage =
 
 export type RoomSnapshot = {
   roomId: string;
+  roomMode?: RoomMode;
   status: RoomStatus;
   durationMs: number;
+  capMs?: number | null;
   anchorServerMs: number;
   remainingMsAtAnchor: number;
   warningSeconds: number;
@@ -37,7 +49,9 @@ export type RoomPresence = {
 };
 
 export type CreateRoomRequest = {
+  roomMode?: RoomMode;
   durationSeconds: number;
+  capSeconds?: number | null;
   warningSeconds: number;
   overtimeEnabled: boolean;
   theme: StageThemeId;
@@ -62,6 +76,7 @@ export type CommandResponse = {
   presence: RoomPresence;
   serverNowMs: number;
   deduped?: boolean;
+  capHit?: boolean;
 };
 
 export type RoomCommandPayload =
@@ -98,6 +113,7 @@ export type RoomCommandPayload =
       warningSeconds?: number;
       overtimeEnabled?: boolean;
       theme?: StageThemeId;
+      capSeconds?: number | null;
       commandId?: string;
       expectedRevision?: number;
     };

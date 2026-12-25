@@ -105,4 +105,55 @@ describe("payload validation", () => {
       }).ok,
     ).toBe(true);
   });
+
+  it("supports subathon room mode beyond 24h and optional capSeconds while keeping stage rooms capped at 24h", () => {
+    const subathon = parseCreateRoomPayload({
+      roomMode: "subathon",
+      durationSeconds: 36 * 3600, // 36 hours
+      capSeconds: 100 * 3600, // 100 hours
+    });
+    expect(subathon.ok).toBe(true);
+    if (subathon.ok) {
+      expect(subathon.data.roomMode).toBe("subathon");
+      expect(subathon.data.durationSeconds).toBe(129_600);
+      expect(subathon.data.capSeconds).toBe(360_000);
+      expect(subathon.data.overtimeEnabled).toBe(false);
+    }
+
+    // Over 999h supported in subathon mode (e.g. 1200 hours)
+    expect(
+      parseCreateRoomPayload({
+        roomMode: "subathon",
+        durationSeconds: 1200 * 3600,
+      }).ok,
+    ).toBe(true);
+
+    // Stage mode still rejects >24h
+    expect(
+      parseCreateRoomPayload({
+        roomMode: "stage",
+        durationSeconds: 25 * 3600,
+      }).ok,
+    ).toBe(false);
+
+    // Invalid roomMode or capSeconds rejected
+    expect(parseCreateRoomPayload({ roomMode: "invalid" }).ok).toBe(false);
+    expect(
+      parseCreateRoomPayload({ roomMode: "subathon", capSeconds: 1 }).ok,
+    ).toBe(false);
+
+    // update_settings supports setting and clearing capSeconds
+    expect(
+      parseRoomCommandPayload({
+        type: "update_settings",
+        capSeconds: 48 * 3600,
+      }).ok,
+    ).toBe(true);
+    expect(
+      parseRoomCommandPayload({
+        type: "update_settings",
+        capSeconds: null,
+      }).ok,
+    ).toBe(true);
+  });
 });

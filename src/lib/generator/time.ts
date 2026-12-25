@@ -1,10 +1,24 @@
-import type { TimerDisplayFormat } from "@/lib/generator/types";
+import type { TimerDirection, TimerDisplayFormat } from "@/lib/generator/types";
 
 export function getRemainingDurationSeconds(
   durationSeconds: number,
   elapsedSeconds: number,
 ) {
   return Math.max(0, Math.ceil(durationSeconds - elapsedSeconds));
+}
+
+export function getTimerDisplaySeconds(
+  durationSeconds: number,
+  elapsedSeconds: number,
+  direction: TimerDirection = "countdown",
+) {
+  if (direction === "countup") {
+    return Math.min(
+      Math.max(0, Math.floor(durationSeconds)),
+      Math.max(0, Math.floor(elapsedSeconds)),
+    );
+  }
+  return getRemainingDurationSeconds(durationSeconds, elapsedSeconds);
 }
 
 function padTimeUnit(value: number) {

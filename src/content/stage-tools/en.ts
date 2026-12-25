@@ -1,4 +1,4 @@
-import type { SyncSourcePage } from "@/lib/sync/types";
+import type { StageToolSlug } from "@/lib/sync/types";
 
 import type { StageToolPageCopy } from "./types";
 
@@ -51,7 +51,7 @@ export const stageToolUiCopy = {
   homepageOpenLabel: "Open synced timer",
 } as const;
 
-export const stageToolPages: Record<SyncSourcePage, StageToolPageCopy> = {
+export const stageToolPages: Record<StageToolSlug, StageToolPageCopy> = {
   "stage-timer": {
     slug: "stage-timer",
     path: "/stage-timer",
@@ -430,13 +430,13 @@ export const stageToolPages: Record<SyncSourcePage, StageToolPageCopy> = {
   },
 };
 
-export const STAGE_TOOL_SLUGS: readonly SyncSourcePage[] = [
+export const STAGE_TOOL_SLUGS: readonly StageToolSlug[] = [
   "stage-timer",
   "event-timer",
   "presentation-timer",
   "speaker-timer",
 ] as const;
 
-export function getStageToolPageCopy(slug: SyncSourcePage): StageToolPageCopy {
+export function getStageToolPageCopy(slug: StageToolSlug): StageToolPageCopy {
   return stageToolPages[slug];
 }

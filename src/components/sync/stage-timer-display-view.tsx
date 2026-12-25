@@ -7,7 +7,11 @@ import {
   formatStageCountdown,
   getStageTimerPhase,
 } from "@/lib/sync/clock";
-import { STAGE_THEME_PALETTES, type StageThemeId } from "@/lib/sync/types";
+import {
+  STAGE_THEME_PALETTES,
+  type RoomMode,
+  type StageThemeId,
+} from "@/lib/sync/types";
 
 export type StageDisplayVariant = "preview" | "fullscreen" | "transparent";
 
@@ -21,6 +25,7 @@ export type StageTimerDisplayViewProps = {
   messageVisible: boolean;
   status: "idle" | "running" | "paused";
   variant: StageDisplayVariant;
+  roomMode?: RoomMode;
 };
 
 const WARNING_COLOR = "#FFB800";
@@ -36,10 +41,14 @@ export function StageTimerDisplayView({
   messageVisible,
   status,
   variant,
+  roomMode = "stage",
 }: StageTimerDisplayViewProps) {
   const palette = STAGE_THEME_PALETTES[theme] ?? STAGE_THEME_PALETTES["stage-dark"];
+  const isSubathon = roomMode === "subathon";
   const phase = getStageTimerPhase(remainingMs, warningSeconds, overtimeEnabled);
-  const formatted = formatStageCountdown(remainingMs);
+  const formatted = formatStageCountdown(remainingMs, {
+    alwaysShowHours: isSubathon,
+  });
   const progress = computeProgressRatio(remainingMs, durationMs);
   const showCue = messageVisible && message.trim().length > 0;
   const isTransparent = variant === "transparent";
@@ -65,13 +74,22 @@ export function StageTimerDisplayView({
   const isFreshOvertime =
     phase === "overtime" && remainingMs <= 0 && remainingMs > -3_000;
 
+  const charCount = formatted.length;
   const digitSizeClass = isPreview
-    ? showCue
-      ? "text-[clamp(2.75rem,7.2vw,5.25rem)]"
-      : "text-[clamp(3.25rem,8.4vw,6.25rem)]"
-    : showCue
-      ? "text-[clamp(3.75rem,17vw,16.5rem)]"
-      : "text-[clamp(4.5rem,22vw,22rem)]";
+    ? charCount >= 10
+      ? "text-[clamp(2rem,5.2vw,3.75rem)]"
+      : charCount >= 9
+        ? "text-[clamp(2.25rem,5.8vw,4.25rem)]"
+        : showCue
+          ? "text-[clamp(2.5rem,6.5vw,4.75rem)]"
+          : "text-[clamp(2.85rem,7.4vw,5.5rem)]"
+    : charCount >= 10
+      ? "text-[clamp(2.75rem,12vw,13.5rem)]"
+      : charCount >= 9
+        ? "text-[clamp(3.25rem,14vw,15.5rem)]"
+        : showCue
+          ? "text-[clamp(3.75rem,16vw,16rem)]"
+          : "text-[clamp(4.25rem,19vw,20rem)]";
 
   const cueSizeClass = isPreview
     ? "px-4 py-1.5 text-sm sm:text-base"
@@ -102,7 +120,8 @@ export function StageTimerDisplayView({
       <div
         dir="ltr"
         data-testid="stage-timer-digits"
-        className={`font-mono font-bold leading-none tracking-[-0.04em] tabular-nums transition-colors duration-200 ${digitSizeClass} ${
+        data-room-mode={roomMode}
+        className={`whitespace-nowrap font-mono font-bold leading-none tracking-[-0.04em] tabular-nums transition-colors duration-200 ${digitSizeClass} ${
           isFreshOvertime ? "motion-safe:animate-pulse" : ""
         }`}
         style={{

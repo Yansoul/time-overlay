@@ -291,6 +291,28 @@ export function StreamToolPage({ locale, page, chrome }: StreamToolPageProps) {
                   &gt;
                 </span>
               </Link>
+              {locale === "en" ? (
+                <Link
+                  href="/subathon-timer"
+                  className="cyber-panel-muted cyber-chamfer flex items-center justify-between gap-3 px-4 py-4 text-sm font-medium text-foreground transition-colors hover:border-primary/60 hover:text-primary"
+                >
+                  <span>Subathon Timer: OBS transparent overlay with mod remote</span>
+                  <span aria-hidden="true" className="font-mono text-xs text-primary">
+                    &gt;
+                  </span>
+                </Link>
+              ) : null}
+              {locale === "en" && page.kind === "obs" ? (
+                <Link
+                  href="/stopwatch-overlay"
+                  className="cyber-panel-muted cyber-chamfer flex items-center justify-between gap-3 px-4 py-4 text-sm font-medium text-foreground transition-colors hover:border-primary/60 hover:text-primary"
+                >
+                  <span>Stopwatch Overlay: transparent count-up timer for OBS and edits</span>
+                  <span aria-hidden="true" className="font-mono text-xs text-primary">
+                    &gt;
+                  </span>
+                </Link>
+              ) : null}
               <Link
                 href={guideHref}
                 className="cyber-panel-muted cyber-chamfer flex items-center justify-between gap-3 px-4 py-4 text-sm font-medium text-foreground transition-colors hover:border-primary/60 hover:text-primary"

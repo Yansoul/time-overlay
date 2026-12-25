@@ -1,5 +1,7 @@
 export const MIN_DURATION_MS = 5_000;
 export const MAX_DURATION_MS = 86_400_000;
+export const MAX_SUBATHON_DURATION_MS = 35_996_400_000; // 9,999 hours
+export const MAX_ADJUST_DELTA_SECONDS = 86_400; // +/-24h per command
 export const MAX_OVERTIME_MS = 3_600_000;
 export const MAX_WARNING_SECONDS = 3_600;
 export const MAX_MESSAGE_CHARS = 120;
@@ -23,14 +25,19 @@ export const STAGE_THEMES = [
   "stage-green",
 ] as const;
 
+export const ROOM_MODES = ["stage", "subathon"] as const;
+
 export type StageThemeId = (typeof STAGE_THEMES)[number];
+export type RoomMode = (typeof ROOM_MODES)[number];
 export type RoomStatus = "idle" | "running" | "paused";
 export type SocketRole = "display" | "controller";
 
 export type RoomSnapshot = {
   roomId: string;
+  roomMode: RoomMode;
   status: RoomStatus;
   durationMs: number;
+  capMs: number | null;
   anchorServerMs: number;
   remainingMsAtAnchor: number;
   warningSeconds: number;
@@ -51,7 +58,9 @@ export type RoomPresence = {
 };
 
 export type CreateRoomInput = {
+  roomMode: RoomMode;
   durationSeconds: number;
+  capSeconds: number | null;
   warningSeconds: number;
   overtimeEnabled: boolean;
   theme: StageThemeId;
@@ -92,6 +101,7 @@ export type RoomCommand =
       warningSeconds?: number;
       overtimeEnabled?: boolean;
       theme?: StageThemeId;
+      capSeconds?: number | null;
       commandId?: string;
       expectedRevision?: number;
     };
@@ -109,6 +119,17 @@ export function isStageThemeId(value: unknown): value is StageThemeId {
     typeof value === "string" &&
     (STAGE_THEMES as readonly string[]).includes(value)
   );
+}
+
+export function isRoomMode(value: unknown): value is RoomMode {
+  return (
+    typeof value === "string" &&
+    (ROOM_MODES as readonly string[]).includes(value)
+  );
+}
+
+export function getMaxRoomDurationMs(roomMode: RoomMode = "stage"): number {
+  return roomMode === "subathon" ? MAX_SUBATHON_DURATION_MS : MAX_DURATION_MS;
 }
 
 export function isValidRoomId(value: string): boolean {
@@ -145,13 +166,17 @@ export function computeRemainingMs(
 export function clampRemainingMs(
   valueMs: number,
   overtimeEnabled: boolean,
+  maxMs: number = MAX_DURATION_MS,
 ): number {
   const minMs = overtimeEnabled ? -MAX_OVERTIME_MS : 0;
-  return Math.max(minMs, Math.min(MAX_DURATION_MS, Math.round(valueMs)));
+  return Math.max(minMs, Math.min(maxMs, Math.round(valueMs)));
 }
 
-export function clampDurationMs(valueMs: number): number {
-  return Math.max(MIN_DURATION_MS, Math.min(MAX_DURATION_MS, Math.round(valueMs)));
+export function clampDurationMs(
+  valueMs: number,
+  maxMs: number = MAX_DURATION_MS,
+): number {
+  return Math.max(MIN_DURATION_MS, Math.min(maxMs, Math.round(valueMs)));
 }
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
@@ -165,7 +190,9 @@ export function parseCreateRoomPayload(
     return {
       ok: true,
       data: {
+        roomMode: "stage",
         durationSeconds: 1200,
+        capSeconds: null,
         warningSeconds: 120,
         overtimeEnabled: true,
         theme: "stage-dark",
@@ -177,20 +204,43 @@ export function parseCreateRoomPayload(
     return { ok: false, error: "invalid_payload" };
   }
 
-  let durationSeconds = 1200;
+  let roomMode: RoomMode = "stage";
+  if (raw.roomMode !== undefined) {
+    if (!isRoomMode(raw.roomMode)) {
+      return { ok: false, error: "invalid_room_mode" };
+    }
+    roomMode = raw.roomMode;
+  }
+
+  const maxDurationSeconds = getMaxRoomDurationMs(roomMode) / 1000;
+
+  let durationSeconds = roomMode === "subathon" ? 14_400 : 1200;
   if (raw.durationSeconds !== undefined) {
     if (
       typeof raw.durationSeconds !== "number" ||
       !Number.isInteger(raw.durationSeconds) ||
       raw.durationSeconds < MIN_DURATION_MS / 1000 ||
-      raw.durationSeconds > MAX_DURATION_MS / 1000
+      raw.durationSeconds > maxDurationSeconds
     ) {
       return { ok: false, error: "invalid_duration" };
     }
     durationSeconds = raw.durationSeconds;
   }
 
-  let warningSeconds = 120;
+  let capSeconds: number | null = null;
+  if (raw.capSeconds !== undefined && raw.capSeconds !== null) {
+    if (
+      typeof raw.capSeconds !== "number" ||
+      !Number.isInteger(raw.capSeconds) ||
+      raw.capSeconds < MIN_DURATION_MS / 1000 ||
+      raw.capSeconds > maxDurationSeconds
+    ) {
+      return { ok: false, error: "invalid_cap_seconds" };
+    }
+    capSeconds = raw.capSeconds;
+  }
+
+  let warningSeconds = roomMode === "subathon" ? 0 : 120;
   if (raw.warningSeconds !== undefined) {
     if (
       typeof raw.warningSeconds !== "number" ||
@@ -203,7 +253,7 @@ export function parseCreateRoomPayload(
     warningSeconds = raw.warningSeconds;
   }
 
-  let overtimeEnabled = true;
+  let overtimeEnabled = roomMode === "subathon" ? false : true;
   if (raw.overtimeEnabled !== undefined) {
     if (typeof raw.overtimeEnabled !== "boolean") {
       return { ok: false, error: "invalid_overtime_enabled" };
@@ -230,7 +280,9 @@ export function parseCreateRoomPayload(
   return {
     ok: true,
     data: {
+      roomMode,
       durationSeconds,
+      capSeconds,
       warningSeconds,
       overtimeEnabled,
       theme,
@@ -294,8 +346,8 @@ export function parseRoomCommandPayload(
         typeof raw.deltaSeconds !== "number" ||
         !Number.isInteger(raw.deltaSeconds) ||
         raw.deltaSeconds === 0 ||
-        raw.deltaSeconds < -3600 ||
-        raw.deltaSeconds > 3600
+        raw.deltaSeconds < -MAX_ADJUST_DELTA_SECONDS ||
+        raw.deltaSeconds > MAX_ADJUST_DELTA_SECONDS
       ) {
         return { ok: false, error: "invalid_delta_seconds" };
       }
@@ -313,7 +365,7 @@ export function parseRoomCommandPayload(
         typeof raw.durationSeconds !== "number" ||
         !Number.isInteger(raw.durationSeconds) ||
         raw.durationSeconds < MIN_DURATION_MS / 1000 ||
-        raw.durationSeconds > MAX_DURATION_MS / 1000
+        raw.durationSeconds > MAX_SUBATHON_DURATION_MS / 1000
       ) {
         return { ok: false, error: "invalid_duration" };
       }
@@ -351,7 +403,8 @@ export function parseRoomCommandPayload(
       const hasAny =
         raw.warningSeconds !== undefined ||
         raw.overtimeEnabled !== undefined ||
-        raw.theme !== undefined;
+        raw.theme !== undefined ||
+        raw.capSeconds !== undefined;
       if (!hasAny) {
         return { ok: false, error: "empty_settings_update" };
       }
@@ -373,6 +426,16 @@ export function parseRoomCommandPayload(
       if (raw.theme !== undefined && !isStageThemeId(raw.theme)) {
         return { ok: false, error: "invalid_theme" };
       }
+      if (
+        raw.capSeconds !== undefined &&
+        raw.capSeconds !== null &&
+        (typeof raw.capSeconds !== "number" ||
+          !Number.isInteger(raw.capSeconds) ||
+          raw.capSeconds < MIN_DURATION_MS / 1000 ||
+          raw.capSeconds > MAX_SUBATHON_DURATION_MS / 1000)
+      ) {
+        return { ok: false, error: "invalid_cap_seconds" };
+      }
       return {
         ok: true,
         data: {
@@ -380,6 +443,7 @@ export function parseRoomCommandPayload(
           warningSeconds: raw.warningSeconds as number | undefined,
           overtimeEnabled: raw.overtimeEnabled as boolean | undefined,
           theme: raw.theme as StageThemeId | undefined,
+          capSeconds: raw.capSeconds as number | null | undefined,
           ...base,
         },
       };

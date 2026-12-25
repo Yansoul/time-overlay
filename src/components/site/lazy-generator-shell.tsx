@@ -5,10 +5,18 @@ import { useEffect, useState } from "react";
 
 import { GeneratorShellFrame } from "@/components/site/generator-shell-frame";
 import type { RootPageContent } from "@/content/root/types";
+import type { TemplateId, TimerDirection } from "@/lib/generator/types";
+import type { PopupSourcePage } from "@/lib/popup-timer/types";
 
 type LazyGeneratorShellProps = {
   hero: RootPageContent["generatorHero"];
   ui: RootPageContent["generatorUi"];
+  initialDirection?: TimerDirection;
+  initialTemplateId?: TemplateId;
+  initialDurationSeconds?: number;
+  sourcePath?: string;
+  showDirectionToggle?: boolean;
+  popOutSourcePage?: PopupSourcePage;
 };
 
 /**

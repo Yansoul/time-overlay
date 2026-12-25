@@ -5,7 +5,7 @@ import {
 } from "@/lib/generator/render-frame";
 import {
   formatCountdownTime,
-  getRemainingDurationSeconds,
+  getTimerDisplaySeconds,
 } from "@/lib/generator/time";
 import type { GeneratorSettings } from "@/lib/generator/types";
 
@@ -28,7 +28,11 @@ export function drawExportFrame({
 }: DrawExportFrameOptions) {
   const elapsedSeconds = frameIndex / fps;
   const displayText = formatCountdownTime(
-    getRemainingDurationSeconds(settings.timer.durationSeconds, elapsedSeconds),
+    getTimerDisplaySeconds(
+      settings.timer.durationSeconds,
+      elapsedSeconds,
+      settings.timer.direction,
+    ),
     settings.timer.displayFormat,
   );
   const textBox = measureRenderTextBox(context, displayText, {

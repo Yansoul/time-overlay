@@ -75,16 +75,20 @@ export function SyncDisplayScreen({ roomId, mode }: SyncDisplayScreenProps) {
             resolved.durationMs,
             resolved.warningSeconds,
             resolved.overtimeEnabled,
+            resolved.roomMode === "subathon",
           );
           setRemainingMs(nextRemaining);
 
           if (!openedTrackedRef.current) {
             openedTrackedRef.current = true;
+            const sourcePage =
+              resolved.roomMode === "subathon" ? "subathon-timer" : "stage-timer";
             void computeSyncRoomRef(roomId).then((roomRef) => {
               const env = detectClientEnvironment();
               const displayClient = detectLiveClient(navigator.userAgent);
               trackSyncEvent("sync_display_opened", {
                 ...(roomRef ? { syncRoomRef: roomRef } : {}),
+                syncSourcePage: sourcePage,
                 syncDisplayClient: displayClient,
                 syncDisplayMode: mode,
                 syncDevice: env.deviceType,
@@ -124,6 +128,7 @@ export function SyncDisplayScreen({ roomId, mode }: SyncDisplayScreenProps) {
           state.durationMs,
           state.warningSeconds,
           state.overtimeEnabled,
+          state.roomMode === "subathon",
         );
         if (nextKey !== lastRenderKeyRef.current) {
           lastRenderKeyRef.current = nextKey;
@@ -308,6 +313,7 @@ export function SyncDisplayScreen({ roomId, mode }: SyncDisplayScreenProps) {
         messageVisible={snapshot.messageVisible}
         status={snapshot.status}
         variant={isTransparent ? "transparent" : "fullscreen"}
+        roomMode={snapshot.roomMode ?? "stage"}
       />
 
       {/* Unobtrusive offline indicator (fullscreen only; never shown in OBS transparent mode) */}

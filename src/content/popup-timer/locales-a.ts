@@ -14,7 +14,7 @@ export const popupTimerLocalesA = {
         heading: "为什么选择网页端悬浮置顶计时器",
         paragraphs: [
           "在全屏演示 PPT、线上会议分享、专注写作或编程冲刺时，频繁切换标签页看时间会打断思路。使用始终置顶的悬浮小窗，让你在任意软件上方都能清晰掌握剩余时间。",
-          "打开即默认 10 分钟倒计时，点击数字可直接修改时长，或一键点选 1m / 5m / 10m / 15m / 25m / 45m 快捷胶囊，再点一下主按钮立即弹出并开始计时。",
+          "打开即默认 10 分钟倒计时，点击数字可直接修改时长，或一键点选 1m / 5m / 10m / 15m / 25m / 45m / 60m 快捷胶囊，再点一下主按钮立即弹出并开始计时。",
         ],
         bullets: [
           "基于目标时间戳计算，切到后台也毫秒级精准，绝不漂移。",
@@ -240,7 +240,7 @@ export const popupTimerLocalesA = {
       {
         heading: "Temporizador siempre visible para presentaciones y enfoque",
         paragraphs: [
-          "Controla el tiempo sin cambiar de pestaña mientras presentas, das clase o trabajas en bloques de concentración. Elige un acceso rápido de 1m a 45m o haz clic en los números para escribir cualquier duración.",
+          "Controla el tiempo sin cambiar de pestaña mientras presentas, das clase o trabajas en bloques de concentración. Elige un acceso rápido de 1m a 60m o haz clic en los números para escribir cualquier duración.",
           "El reloj usa marcas de tiempo reales para mantenerse exacto incluso en segundo plano, con aviso sonoro suave y contador opcional de tiempo extra (+MM:SS).",
         ],
         bullets: [
@@ -289,7 +289,7 @@ export const popupTimerLocalesA = {
       {
         heading: "Temporizador sempre visível para foco e apresentações",
         paragraphs: [
-          "Acompanhe cada minuto sem trocar de aba durante reuniões, aulas ou sessões de foco. Escolha atalhos de 1m a 45m ou clique direto nos números para editar o tempo.",
+          "Acompanhe cada minuto sem trocar de aba durante reuniões, aulas ou sessões de foco. Escolha atalhos de 1m a 60m ou clique direto nos números para editar o tempo.",
           "O cálculo por timestamp real mantém a precisão mesmo em segundo plano, com alerta sonoro suave e modo de tempo extra (+MM:SS).",
         ],
         bullets: [

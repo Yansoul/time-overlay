@@ -104,14 +104,20 @@ function pad2(value: number): string {
  * - Positive countdown uses Math.ceil so 00:01 stays visible for its full final second
  * - Overtime uses "+" prefix and Math.floor on elapsed overtime ms (+00:00 -> +00:01)
  */
-export function formatStageCountdown(remainingMs: number): string {
+export function formatStageCountdown(
+  remainingMs: number,
+  options: { alwaysShowHours?: boolean } = {},
+): string {
+  const alwaysShowHours = options.alwaysShowHours === true;
+
   if (remainingMs < 0) {
     const overtimeSeconds = Math.floor(Math.abs(remainingMs) / 1000);
     const hours = Math.floor(overtimeSeconds / 3600);
     const minutes = Math.floor((overtimeSeconds % 3600) / 60);
     const seconds = overtimeSeconds % 60;
-    if (hours > 0) {
-      return `+${hours}:${pad2(minutes)}:${pad2(seconds)}`;
+    if (hours > 0 || alwaysShowHours) {
+      const hh = alwaysShowHours ? pad2(hours) : String(hours);
+      return `+${hh}:${pad2(minutes)}:${pad2(seconds)}`;
     }
     return `+${pad2(minutes)}:${pad2(seconds)}`;
   }
@@ -120,10 +126,19 @@ export function formatStageCountdown(remainingMs: number): string {
   const hours = Math.floor(totalSeconds / 3600);
   const minutes = Math.floor((totalSeconds % 3600) / 60);
   const seconds = totalSeconds % 60;
-  if (hours > 0) {
-    return `${hours}:${pad2(minutes)}:${pad2(seconds)}`;
+  if (hours > 0 || alwaysShowHours) {
+    const hh = alwaysShowHours ? pad2(hours) : String(hours);
+    return `${hh}:${pad2(minutes)}:${pad2(seconds)}`;
   }
   return `${pad2(minutes)}:${pad2(seconds)}`;
+}
+
+/**
+ * Formats Subathon timer readout as continuous HH:MM:SS beyond 24 hours
+ * (for example 04:00:00, 24:00:00, 36:15:00, 100:00:00, 1000:00:00).
+ */
+export function formatSubathonCountdown(remainingMs: number): string {
+  return formatStageCountdown(remainingMs, { alwaysShowHours: true });
 }
 
 export function computeProgressRatio(
@@ -159,8 +174,9 @@ export function computeDisplayRenderKey(
   durationMs: number,
   warningSeconds: number,
   overtimeEnabled: boolean,
+  alwaysShowHours = false,
 ): string {
-  const formatted = formatStageCountdown(remainingMs);
+  const formatted = formatStageCountdown(remainingMs, { alwaysShowHours });
   const phase = getStageTimerPhase(remainingMs, warningSeconds, overtimeEnabled);
   const progressStep = Math.round(computeProgressRatio(remainingMs, durationMs) * 1000);
   return `${formatted}|${phase}|${progressStep}`;

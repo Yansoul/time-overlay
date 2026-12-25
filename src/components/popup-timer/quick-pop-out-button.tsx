@@ -98,7 +98,7 @@ export function QuickPopOutButton({
               onTogglePlayPause={host.togglePlayPause}
               onAddOneMinute={host.addOneMinute}
               onReset={host.reset}
-              onToggleSound={host.toggleSound}
+              onToggleSound={() => host.toggleSound()}
               onCycleTheme={host.cycleTheme}
             />,
             host.pipContainer,
@@ -116,7 +116,7 @@ export function QuickPopOutButton({
               onTogglePlayPause={host.togglePlayPause}
               onAddOneMinute={host.addOneMinute}
               onReset={host.reset}
-              onToggleSound={host.toggleSound}
+              onToggleSound={() => host.toggleSound()}
               onCycleTheme={host.cycleTheme}
               onClose={host.closeFloating}
               onEnterMobilePip={host.launchMobileVideoPip}

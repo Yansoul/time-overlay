@@ -65,6 +65,7 @@ class FakeWebSocketRequestResponsePair {
 
 function createFakeDoState() {
   let tableCreated = false;
+  let tableColumns = new Set<string>();
   let storedRow: Record<string, unknown> | null = null;
   let alarmAt: number | null = null;
   let writeCount = 0;
@@ -81,8 +82,46 @@ function createFakeDoState() {
           toArray: () => (tableCreated ? [{ name: "room_state" }] : []),
         };
       }
+      if (normalized.startsWith("PRAGMA TABLE_INFO")) {
+        return {
+          toArray: () => Array.from(tableColumns, (name) => ({ name })),
+        };
+      }
+      if (normalized.startsWith("ALTER TABLE ROOM_STATE ADD COLUMN ROOM_MODE")) {
+        tableColumns.add("room_mode");
+        writeCount += 1;
+        return { toArray: () => [] };
+      }
+      if (normalized.startsWith("ALTER TABLE ROOM_STATE ADD COLUMN CAP_MS")) {
+        tableColumns.add("cap_ms");
+        writeCount += 1;
+        return { toArray: () => [] };
+      }
       if (normalized.startsWith("CREATE TABLE")) {
-        tableCreated = true;
+        if (!tableCreated) {
+          tableCreated = true;
+          tableColumns = new Set([
+            "id",
+            "room_id",
+            "control_token_hash",
+            "room_mode",
+            "status",
+            "duration_ms",
+            "cap_ms",
+            "anchor_server_ms",
+            "remaining_ms_at_anchor",
+            "warning_seconds",
+            "overtime_enabled",
+            "theme",
+            "message",
+            "message_visible",
+            "message_updated_at",
+            "revision",
+            "created_at",
+            "last_activity_at",
+            "expires_at",
+          ]);
+        }
         writeCount += 1;
         return { toArray: () => [] };
       }
@@ -97,20 +136,22 @@ function createFakeDoState() {
           id: 1,
           room_id: bindings[0],
           control_token_hash: bindings[1],
-          status: bindings[2],
-          duration_ms: bindings[3],
-          anchor_server_ms: bindings[4],
-          remaining_ms_at_anchor: bindings[5],
-          warning_seconds: bindings[6],
-          overtime_enabled: bindings[7],
-          theme: bindings[8],
-          message: bindings[9],
-          message_visible: bindings[10],
-          message_updated_at: bindings[11],
-          revision: bindings[12],
-          created_at: bindings[13],
-          last_activity_at: bindings[14],
-          expires_at: bindings[15],
+          room_mode: bindings[2],
+          status: bindings[3],
+          duration_ms: bindings[4],
+          cap_ms: bindings[5],
+          anchor_server_ms: bindings[6],
+          remaining_ms_at_anchor: bindings[7],
+          warning_seconds: bindings[8],
+          overtime_enabled: bindings[9],
+          theme: bindings[10],
+          message: bindings[11],
+          message_visible: bindings[12],
+          message_updated_at: bindings[13],
+          revision: bindings[14],
+          created_at: bindings[15],
+          last_activity_at: bindings[16],
+          expires_at: bindings[17],
         };
         return { toArray: () => [] };
       }
@@ -146,6 +187,11 @@ function createFakeDoState() {
 
   return {
     ctx: ctx as unknown as DurableObjectState,
+    seedLegacyRow(row: Record<string, unknown>) {
+      tableCreated = true;
+      tableColumns = new Set(Object.keys(row));
+      storedRow = { ...row };
+    },
     getStoredRow: () => storedRow,
     getAlarmAt: () => alarmAt,
     getWriteCount: () => writeCount,
@@ -562,5 +608,136 @@ describe("SyncRoomDO", () => {
       new Request("https://sync-do.internal/internal/snapshot"),
     );
     expect(after.status).toBe(404);
+  });
+
+  it("supports subathon >24h accumulation (36h, 100h, >999h), rapid add/subtract, and optional cap enforcement", async () => {
+    const clock = { now: 20_000_000 };
+    const { room, token } = await initRoom(clock, {
+      roomMode: "subathon",
+      durationSeconds: 24 * 3600, // 24:00:00
+      capSeconds: 36 * 3600, // 36:00:00 cap
+      overtimeEnabled: false,
+      warningSeconds: 0,
+    });
+    const cmd = (payload: Record<string, unknown>) =>
+      room.fetch(
+        new Request("https://sync-do.internal/internal/command", {
+          method: "POST",
+          headers: { Authorization: `Bearer ${token}` },
+          body: JSON.stringify(payload),
+        }),
+      );
+
+    await cmd({ type: "start" });
+
+    // Rapid mod additions: +1h, +30m, +10m, +5m, +1m = +1h 46m -> 25:46:00
+    for (const delta of [3600, 1800, 600, 300, 60]) {
+      const res = await cmd({ type: "adjust_time", deltaSeconds: delta });
+      expect(res.status).toBe(200);
+    }
+    const snap1 = (await (
+      await room.fetch(new Request("https://sync-do.internal/internal/snapshot"))
+    ).json()) as { state: RoomSnapshot };
+    expect(snap1.state.roomMode).toBe("subathon");
+    expect(snap1.state.remainingMsAtAnchor).toBe((25 * 3600 + 46 * 60) * 1000);
+
+    // Subtract 16 minutes -> 25:30:00
+    const subRes = await cmd({ type: "adjust_time", deltaSeconds: -960 });
+    const subBody = (await subRes.json()) as {
+      state: RoomSnapshot;
+      capHit?: boolean;
+    };
+    expect(subBody.capHit).toBeUndefined();
+    expect(subBody.state.remainingMsAtAnchor).toBe((25 * 3600 + 30 * 60) * 1000);
+
+    // Adding +12h exceeds 36h cap -> truncates to 36:00:00 and reports capHit: true
+    const cappedRes = await cmd({ type: "adjust_time", deltaSeconds: 12 * 3600 });
+    const cappedBody = (await cappedRes.json()) as {
+      state: RoomSnapshot;
+      capHit?: boolean;
+    };
+    expect(cappedBody.capHit).toBe(true);
+    expect(cappedBody.state.remainingMsAtAnchor).toBe(36 * 3600 * 1000);
+
+    // Remove cap (capSeconds: null) and push past 1000h!
+    const uncapRes = await cmd({ type: "update_settings", capSeconds: null });
+    const uncapBody = (await uncapRes.json()) as { state: RoomSnapshot };
+    expect(uncapBody.state.capMs).toBeNull();
+
+    const set1000h = await cmd({
+      type: "set_duration",
+      durationSeconds: 1000 * 3600,
+      restart: true,
+    });
+    const set1000hBody = (await set1000h.json()) as { state: RoomSnapshot };
+    expect(set1000hBody.state.remainingMsAtAnchor).toBe(1000 * 3600 * 1000);
+
+    // Setting a lower cap live clamps remaining time immediately
+    const lowerCapRes = await cmd({
+      type: "update_settings",
+      capSeconds: 100 * 3600,
+    });
+    const lowerCapBody = (await lowerCapRes.json()) as {
+      state: RoomSnapshot;
+      capHit?: boolean;
+    };
+    expect(lowerCapBody.capHit).toBe(true);
+    expect(lowerCapBody.state.capMs).toBe(100 * 3600 * 1000);
+    expect(lowerCapBody.state.remainingMsAtAnchor).toBe(100 * 3600 * 1000);
+  });
+
+  it("maintains 100% backward compatibility with legacy pre-TM-12 stage room rows", async () => {
+    const clock = { now: 30_000_000 };
+    const fake = createFakeDoState();
+    const token = generateControlToken();
+    const tokenHash = await sha256Hex(token);
+    const roomId = generateRoomId();
+
+    // Seed a legacy row WITHOUT room_mode or cap_ms columns
+    fake.seedLegacyRow({
+      id: 1,
+      room_id: roomId,
+      control_token_hash: tokenHash,
+      status: "idle",
+      duration_ms: 900_000,
+      anchor_server_ms: clock.now,
+      remaining_ms_at_anchor: 900_000,
+      warning_seconds: 120,
+      overtime_enabled: 1,
+      theme: "stage-dark",
+      message: "Legacy cue",
+      message_visible: 1,
+      message_updated_at: clock.now,
+      revision: 3,
+      created_at: clock.now,
+      last_activity_at: clock.now,
+      expires_at: clock.now + INACTIVITY_TTL_MS,
+    });
+
+    const room = new SyncRoomDO(fake.ctx, {}, () => clock.now);
+    const snapRes = await room.fetch(
+      new Request("https://sync-do.internal/internal/snapshot"),
+    );
+    expect(snapRes.status).toBe(200);
+    // GET snapshot on legacy row still performs ZERO SQL writes
+    expect(fake.getWriteCount()).toBe(0);
+    const snapBody = (await snapRes.json()) as { state: RoomSnapshot };
+    expect(snapBody.state.roomMode).toBe("stage");
+    expect(snapBody.state.capMs).toBeNull();
+    expect(snapBody.state.message).toBe("Legacy cue");
+
+    // Sending a command migrates schema smoothly and starts the legacy room
+    const startRes = await room.fetch(
+      new Request("https://sync-do.internal/internal/command", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ type: "start" }),
+      }),
+    );
+    expect(startRes.status).toBe(200);
+    const startBody = (await startRes.json()) as { state: RoomSnapshot };
+    expect(startBody.state.status).toBe("running");
+    expect(startBody.state.roomMode).toBe("stage");
+    expect(startBody.state.capMs).toBeNull();
   });
 });

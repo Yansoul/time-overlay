@@ -148,6 +148,18 @@ export function buildFooterNavigation(
         href: buildStreamToolPath("/stream-timer", locale),
         label: streamTool.h1,
       },
+      ...(locale === "en"
+        ? [
+            {
+              href: "/subathon-timer",
+              label: "Subathon timer",
+            },
+            {
+              href: "/stopwatch-overlay",
+              label: "Stopwatch overlay",
+            },
+          ]
+        : []),
       {
         href: buildLocalizedPath("/stage-timer", "en"),
         label: labels.stageTimer,

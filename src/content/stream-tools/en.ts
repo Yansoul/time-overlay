@@ -92,7 +92,8 @@ export const enStreamToolPages: {
       },
     ],
     relatedHeading: "Continue setting up your stream",
-    otherToolLabel: "Stream Timer (OBS, Twitch & TikTok LIVE)",
+    otherToolLabel:
+      "Stream Timer: countdown timer for stream on OBS, Twitch & TikTok LIVE",
     guideLabel: "Read the 3-step OBS Browser Source tutorial",
     guideSlug: "add-countdown-to-obs",
     homeLabel: "Open full PNG / WebM timer overlay generator",
@@ -103,9 +104,9 @@ export const enStreamToolPages: {
     tier: "en",
     defaultTemplateId: "twitch-neon",
     title:
-      "Stream Timer | Transparent Countdown for OBS, Twitch & TikTok LIVE | Time Overlay",
+      "Stream Timer | Countdown Timer for Stream (OBS, Twitch & TikTok LIVE) | Time Overlay",
     description:
-      "Free transparent stream timer for OBS Studio, Twitch, YouTube Live, and TikTok LIVE. Customize a stream countdown timer and copy your live Browser Source URL.",
+      "Free transparent countdown timer for stream setups on OBS Studio, Twitch, YouTube Live, and TikTok LIVE. Pick a preset and copy your live Browser Source URL.",
     h1: "Stream Timer",
     heroLead:
       "Build a transparent stream countdown timer for OBS Studio, Twitch, YouTube Live, and TikTok LIVE. Choose landscape 16:9 or vertical 9:16, customize your style, and copy the live URL.",

@@ -1,4 +1,4 @@
-import type { StageThemeId, SyncSourcePage } from "@/lib/sync/types";
+import type { StageThemeId, StageToolSlug } from "@/lib/sync/types";
 
 export type StageToolPath =
   | "/stage-timer"
@@ -34,7 +34,7 @@ export type StageToolPreset = {
 };
 
 export type StageToolPageCopy = {
-  readonly slug: SyncSourcePage;
+  readonly slug: StageToolSlug;
   readonly path: StageToolPath;
   readonly shortLabel: string;
   readonly cardSummary: string;

@@ -13,6 +13,8 @@ import zhHansProPageContent from "@/content/pro-page/zh-hans";
 import { getPopupTimerPageCopy } from "@/content/popup-timer";
 import { getStreamToolPageCopy } from "@/content/stream-tools";
 import { STAGE_TOOL_SLUGS, stageToolPages } from "@/content/stage-tools/en";
+import { stopwatchOverlayEnCopy } from "@/content/stopwatch-overlay/en";
+import { subathonTimerEnCopy } from "@/content/subathon-timer/en";
 import {
   buildLocalizedPath,
   defaultLocale,
@@ -87,6 +89,8 @@ export function buildLlmsTxt(locale: EnabledLocale = defaultLocale): string {
     `- [${popupTool.h1}](${abs(localized("/popup-timer"))}): ${popupTool.description}`,
     `- [${obsTool.h1}](${abs(buildStreamToolPath("/obs-countdown-timer", locale))}): ${obsTool.description}`,
     `- [${streamTool.h1}](${abs(buildStreamToolPath("/stream-timer", locale))}): ${streamTool.description}`,
+    `- [${subathonTimerEnCopy.h1}](${abs(subathonTimerEnCopy.path)}): ${subathonTimerEnCopy.description} (English)`,
+    `- [${stopwatchOverlayEnCopy.h1}](${abs(stopwatchOverlayEnCopy.path)}): ${stopwatchOverlayEnCopy.description} (English)`,
     `- [Time Overlay Pro](${abs(localized("/pro"))}): ${proPageContent.metadata.description}`,
     `- [${compare.metadata.title}](${abs(localized(`/compare/${compareSlug}`))}): ${compare.metadata.description} Markdown: ${abs(localizedMarkdown(`/compare/${compareSlug}`))}`,
     `- [${presenterTimerContent.metadata.title}](${abs(PRESENTER_TIMER_PATH)}): ${presenterTimerContent.metadata.description} (English, early-access waitlist)`,

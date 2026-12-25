@@ -17,6 +17,7 @@ export const POPUP_QUICK_PRESETS = [
   { label: "15m", seconds: 900 },
   { label: "25m", seconds: 1500 },
   { label: "45m", seconds: 2700 },
+  { label: "60m", seconds: 3600 },
 ] as const;
 
 export const POPUP_RECENT_STORAGE_KEY = "timeoverlay.popup.recentDurations.v1";

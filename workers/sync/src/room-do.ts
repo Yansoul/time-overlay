@@ -4,15 +4,17 @@ import {
   clampDurationMs,
   clampRemainingMs,
   computeRemainingMs,
-  INACTIVITY_TTL_MS,
+  getMaxRoomDurationMs,
   MAX_CONTROLLER_SOCKETS,
   MAX_DISPLAY_SOCKETS,
-  MAX_LIFETIME_MS,
   MAX_REQUEST_BODY_BYTES,
   MAX_WS_MESSAGE_BYTES,
   parseCreateRoomPayload,
   parseRoomCommandPayload,
+  computeRoomExpiresAt,
+  validateCommandForRoomMode,
   type RoomCommand,
+  type RoomMode,
   type RoomPresence,
   type RoomSnapshot,
   type ServerWsMessage,
@@ -29,8 +31,10 @@ type SocketAttachment = {
 type StoredRoomRow = {
   room_id: string;
   control_token_hash: string;
+  room_mode?: RoomMode;
   status: "idle" | "running" | "paused";
   duration_ms: number;
+  cap_ms?: number | null;
   anchor_server_ms: number;
   remaining_ms_at_anchor: number;
   warning_seconds: number;
@@ -83,8 +87,10 @@ CREATE TABLE IF NOT EXISTS room_state (
   id INTEGER PRIMARY KEY CHECK (id = 1),
   room_id TEXT NOT NULL,
   control_token_hash TEXT NOT NULL,
+  room_mode TEXT NOT NULL DEFAULT 'stage',
   status TEXT NOT NULL CHECK (status IN ('idle', 'running', 'paused')),
   duration_ms INTEGER NOT NULL,
+  cap_ms INTEGER,
   anchor_server_ms INTEGER NOT NULL,
   remaining_ms_at_anchor INTEGER NOT NULL,
   warning_seconds INTEGER NOT NULL,
@@ -103,8 +109,10 @@ CREATE TABLE IF NOT EXISTS room_state (
 function rowToSnapshot(row: StoredRoomRow): RoomSnapshot {
   return {
     roomId: row.room_id,
+    roomMode: row.room_mode === "subathon" ? "subathon" : "stage",
     status: row.status,
     durationMs: row.duration_ms,
+    capMs: typeof row.cap_ms === "number" ? row.cap_ms : null,
     anchorServerMs: row.anchor_server_ms,
     remainingMsAtAnchor: row.remaining_ms_at_anchor,
     warningSeconds: row.warning_seconds,
@@ -166,6 +174,20 @@ export class SyncRoomDO {
       return;
     }
     this.ctx.storage.sql.exec(INIT_SQL);
+    const cols = this.ctx.storage.sql
+      .exec<{ name: string }>("PRAGMA table_info(room_state)")
+      .toArray()
+      .map((col) => col.name);
+    if (cols.length > 0 && !cols.includes("room_mode")) {
+      this.ctx.storage.sql.exec(
+        "ALTER TABLE room_state ADD COLUMN room_mode TEXT NOT NULL DEFAULT 'stage'",
+      );
+    }
+    if (cols.length > 0 && !cols.includes("cap_ms")) {
+      this.ctx.storage.sql.exec(
+        "ALTER TABLE room_state ADD COLUMN cap_ms INTEGER",
+      );
+    }
     this.schemaReady = true;
   }
 
@@ -179,7 +201,6 @@ export class SyncRoomDO {
     if (tableCheck.length === 0) {
       return null;
     }
-    this.schemaReady = true;
     const rows = this.ctx.storage.sql
       .exec<StoredRoomRow>("SELECT * FROM room_state WHERE id = 1")
       .toArray();
@@ -190,16 +211,18 @@ export class SyncRoomDO {
     this.ensureSchema();
     this.ctx.storage.sql.exec(
       `INSERT INTO room_state (
-        id, room_id, control_token_hash, status, duration_ms, anchor_server_ms,
-        remaining_ms_at_anchor, warning_seconds, overtime_enabled, theme,
-        message, message_visible, message_updated_at, revision,
+        id, room_id, control_token_hash, room_mode, status, duration_ms, cap_ms,
+        anchor_server_ms, remaining_ms_at_anchor, warning_seconds, overtime_enabled,
+        theme, message, message_visible, message_updated_at, revision,
         created_at, last_activity_at, expires_at
-      ) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(id) DO UPDATE SET
         room_id = excluded.room_id,
         control_token_hash = excluded.control_token_hash,
+        room_mode = excluded.room_mode,
         status = excluded.status,
         duration_ms = excluded.duration_ms,
+        cap_ms = excluded.cap_ms,
         anchor_server_ms = excluded.anchor_server_ms,
         remaining_ms_at_anchor = excluded.remaining_ms_at_anchor,
         warning_seconds = excluded.warning_seconds,
@@ -214,8 +237,10 @@ export class SyncRoomDO {
         expires_at = excluded.expires_at`,
       state.roomId,
       controlTokenHash,
+      state.roomMode,
       state.status,
       state.durationMs,
+      state.capMs,
       state.anchorServerMs,
       state.remainingMsAtAnchor,
       state.warningSeconds,
@@ -231,9 +256,6 @@ export class SyncRoomDO {
     );
   }
 
-  private computeExpiresAt(createdAt: number, lastActivityAt: number): number {
-    return Math.min(createdAt + MAX_LIFETIME_MS, lastActivityAt + INACTIVITY_TTL_MS);
-  }
 
   private async scheduleAlarmIfNeeded(expiresAt: number): Promise<void> {
     if (
@@ -406,8 +428,11 @@ export class SyncRoomDO {
     current: RoomSnapshot,
     command: RoomCommand,
     nowMs: number,
-  ): { next: RoomSnapshot; changed: boolean } {
-    const expiresAt = this.computeExpiresAt(current.createdAt, nowMs);
+  ): { next: RoomSnapshot; changed: boolean; capHit?: boolean } {
+    const expiresAt = computeRoomExpiresAt(current, nowMs);
+    const maxRoomMs = getMaxRoomDurationMs(current.roomMode);
+    const effectiveCapMs =
+      current.capMs !== null ? Math.min(maxRoomMs, current.capMs) : maxRoomMs;
     const touched = {
       ...current,
       lastActivityAt: nowMs,
@@ -432,6 +457,7 @@ export class SyncRoomDO {
             remainingMsAtAnchor: clampRemainingMs(
               startingRemaining,
               current.overtimeEnabled,
+              effectiveCapMs,
             ),
             revision: current.revision + 1,
           },
@@ -452,6 +478,7 @@ export class SyncRoomDO {
             remainingMsAtAnchor: clampRemainingMs(
               remaining,
               current.overtimeEnabled,
+              effectiveCapMs,
             ),
             revision: current.revision + 1,
           },
@@ -460,13 +487,15 @@ export class SyncRoomDO {
 
       case "reset": {
         const shouldClearMessage = command.clearMessage !== false;
+        const resetRemaining = clampDurationMs(current.durationMs, effectiveCapMs);
         return {
           changed: true,
           next: {
             ...touched,
             status: "idle",
+            durationMs: resetRemaining,
             anchorServerMs: nowMs,
-            remainingMsAtAnchor: current.durationMs,
+            remainingMsAtAnchor: resetRemaining,
             message: shouldClearMessage ? "" : current.message,
             messageVisible: shouldClearMessage ? false : current.messageVisible,
             messageUpdatedAt: shouldClearMessage ? nowMs : current.messageUpdatedAt,
@@ -478,16 +507,25 @@ export class SyncRoomDO {
       case "adjust_time": {
         const deltaMs = command.deltaSeconds * 1000;
         const baseRemaining = computeRemainingMs(current, nowMs);
+        const rawNextRemaining = baseRemaining + deltaMs;
         const nextRemaining = clampRemainingMs(
-          baseRemaining + deltaMs,
+          rawNextRemaining,
           current.overtimeEnabled,
+          effectiveCapMs,
         );
+        const rawNextDuration = current.durationMs + deltaMs;
         const nextDurationMs =
           current.status === "idle"
-            ? clampDurationMs(current.durationMs + deltaMs)
+            ? clampDurationMs(rawNextDuration, effectiveCapMs)
             : current.durationMs;
+        const capHit =
+          deltaMs > 0 &&
+          (current.status === "idle"
+            ? rawNextDuration > effectiveCapMs
+            : rawNextRemaining > effectiveCapMs);
         return {
           changed: true,
+          capHit,
           next: {
             ...touched,
             durationMs: nextDurationMs,
@@ -500,7 +538,10 @@ export class SyncRoomDO {
       }
 
       case "set_duration": {
-        const nextDurationMs = clampDurationMs(command.durationSeconds * 1000);
+        const nextDurationMs = clampDurationMs(
+          command.durationSeconds * 1000,
+          effectiveCapMs,
+        );
         const shouldResetClock = current.status === "idle" || command.restart === true;
         return {
           changed: true,
@@ -537,8 +578,16 @@ export class SyncRoomDO {
         const nextWarning = command.warningSeconds ?? current.warningSeconds;
         const nextOvertime = command.overtimeEnabled ?? current.overtimeEnabled;
         const nextTheme = command.theme ?? current.theme;
+        const nextCapMs =
+          command.capSeconds === undefined
+            ? current.capMs
+            : command.capSeconds === null
+              ? null
+              : clampDurationMs(command.capSeconds * 1000, maxRoomMs);
         let nextAnchor = current.anchorServerMs;
         let nextRemaining = current.remainingMsAtAnchor;
+        let nextDuration = current.durationMs;
+        let capHit = false;
 
         if (!nextOvertime && current.overtimeEnabled) {
           const liveRemaining = computeRemainingMs(current, nowMs);
@@ -559,10 +608,35 @@ export class SyncRoomDO {
           }
         }
 
+        if (nextCapMs !== null) {
+          const liveRemaining = computeRemainingMs(
+            {
+              status: current.status,
+              anchorServerMs: nextAnchor,
+              remainingMsAtAnchor: nextRemaining,
+              overtimeEnabled: nextOvertime,
+            },
+            nowMs,
+          );
+          if (liveRemaining > nextCapMs) {
+            nextAnchor = nowMs;
+            nextRemaining = nextCapMs;
+            capHit = true;
+          }
+          if (current.status === "idle" && nextDuration > nextCapMs) {
+            nextDuration = nextCapMs;
+            nextRemaining = nextCapMs;
+            capHit = true;
+          }
+        }
+
         return {
           changed: true,
+          capHit,
           next: {
             ...touched,
+            durationMs: nextDuration,
+            capMs: nextCapMs,
             warningSeconds: nextWarning,
             overtimeEnabled: nextOvertime,
             theme: nextTheme,
@@ -633,12 +707,22 @@ export class SyncRoomDO {
       return internalJson({ error: parsedConfig.error }, 400);
     }
 
-    const durationMs = clampDurationMs(parsedConfig.data.durationSeconds * 1000);
-    const expiresAt = this.computeExpiresAt(nowMs, nowMs);
+    const maxRoomMs = getMaxRoomDurationMs(parsedConfig.data.roomMode);
+    const capMs =
+      parsedConfig.data.capSeconds !== null
+        ? clampDurationMs(parsedConfig.data.capSeconds * 1000, maxRoomMs)
+        : null;
+    const effectiveMaxMs = capMs !== null ? Math.min(maxRoomMs, capMs) : maxRoomMs;
+    const durationMs = clampDurationMs(
+      parsedConfig.data.durationSeconds * 1000,
+      effectiveMaxMs,
+    );
     const state: RoomSnapshot = {
       roomId: body.roomId,
+      roomMode: parsedConfig.data.roomMode,
       status: "idle",
       durationMs,
+      capMs,
       anchorServerMs: nowMs,
       remainingMsAtAnchor: durationMs,
       warningSeconds: parsedConfig.data.warningSeconds,
@@ -650,11 +734,12 @@ export class SyncRoomDO {
       revision: 1,
       createdAt: nowMs,
       lastActivityAt: nowMs,
-      expiresAt,
+      expiresAt: nowMs,
     };
+    state.expiresAt = computeRoomExpiresAt(state, nowMs);
 
     this.writeRoomRow(state, body.controlTokenHash);
-    await this.scheduleAlarmIfNeeded(expiresAt);
+    await this.scheduleAlarmIfNeeded(state.expiresAt);
 
     return internalJson({ state, serverNowMs: nowMs }, 201);
   }
@@ -714,6 +799,10 @@ export class SyncRoomDO {
     }
 
     const current = rowToSnapshot(row);
+    const modeError = validateCommandForRoomMode(parsed.data, current.roomMode);
+    if (modeError) {
+      return internalJson({ error: modeError }, 400);
+    }
 
     if (this.isDuplicateCommand(parsed.data.commandId, nowMs)) {
       return internalJson({
@@ -738,7 +827,14 @@ export class SyncRoomDO {
       );
     }
 
-    const { next, changed } = this.applyCommand(current, parsed.data, nowMs);
+    const applied = this.applyCommand(current, parsed.data, nowMs);
+    const { changed, capHit } = applied;
+    // Expiry depends on the state after the command (a running subathon is
+    // kept until its projected end), so compute it from the new state.
+    const next: RoomSnapshot = {
+      ...applied.next,
+      expiresAt: computeRoomExpiresAt(applied.next, nowMs),
+    };
     this.recordCommandId(parsed.data.commandId, nowMs);
 
     if (changed) {
@@ -757,6 +853,7 @@ export class SyncRoomDO {
       presence,
       serverNowMs: nowMs,
       deduped: false,
+      ...(capHit ? { capHit: true } : {}),
     });
   }
 

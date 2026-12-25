@@ -384,7 +384,7 @@ export function PopupTimerStudio({
                   <Button
                     type="button"
                     variant="outline"
-                    onClick={host.toggleSound}
+                    onClick={() => host.toggleSound()}
                     aria-label={
                       host.state.soundEnabled ? labels.muteLabel : labels.unmuteLabel
                     }
@@ -457,7 +457,10 @@ export function PopupTimerStudio({
         </div>
       ) : (
         /* Instant Zero-Friction Ready Stage */
-        <div className="cyber-panel overflow-hidden border border-border/80 p-4 sm:p-7">
+        <div
+          aria-hidden={host.activeRenderMode === "mobile_fullscreen" || undefined}
+          className="cyber-panel overflow-hidden border border-border/80 p-4 sm:p-7"
+        >
           {/* Top segmented mode switcher + skin quick swatches */}
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div
@@ -513,7 +516,9 @@ export function PopupTimerStudio({
                     aria-label={labels.themeNames[themeId]}
                     title={labels.themeNames[themeId]}
                     data-testid={`skin-pill-${themeId}`}
-                    onClick={() => host.setTheme(themeId)}
+                    onClick={() =>
+                      host.setTheme(themeId, { trackControl: false })
+                    }
                     className={`inline-flex h-9 items-center gap-2 border px-2.5 text-xs transition-colors ${
                       selected
                         ? "border-primary bg-primary/12 text-foreground"
@@ -769,7 +774,7 @@ export function PopupTimerStudio({
                   <input
                     type="checkbox"
                     checked={host.state.soundEnabled}
-                    onChange={() => host.toggleSound()}
+                    onChange={() => host.toggleSound({ trackControl: false })}
                     className="size-3.5 accent-[#00FF88]"
                   />
                   <span>{labels.soundLabel}</span>
@@ -848,7 +853,7 @@ export function PopupTimerStudio({
               onTogglePlayPause={host.togglePlayPause}
               onAddOneMinute={host.addOneMinute}
               onReset={host.reset}
-              onToggleSound={host.toggleSound}
+              onToggleSound={() => host.toggleSound()}
               onCycleTheme={host.cycleTheme}
             />,
             host.pipContainer,
@@ -867,7 +872,7 @@ export function PopupTimerStudio({
               onTogglePlayPause={host.togglePlayPause}
               onAddOneMinute={host.addOneMinute}
               onReset={host.reset}
-              onToggleSound={host.toggleSound}
+              onToggleSound={() => host.toggleSound()}
               onCycleTheme={host.cycleTheme}
               onClose={host.closeFloating}
               onEnterMobilePip={host.launchMobileVideoPip}

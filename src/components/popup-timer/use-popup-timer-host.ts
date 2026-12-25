@@ -740,9 +740,9 @@ export function usePopupTimerHost({
   }, [commitState]);
 
   const setTheme = useCallback(
-    (theme: PopupThemeId) => {
+    (theme: PopupThemeId, options: { trackControl?: boolean } = {}) => {
       commitState((current) => setPopupTimerTheme(current, theme));
-      if (activeRenderModeRef.current) {
+      if (options.trackControl !== false && activeRenderModeRef.current) {
         trackPopupControlUsed({
           popupAction: "theme",
           popupRenderMode: activeRenderModeRef.current,
@@ -752,16 +752,19 @@ export function usePopupTimerHost({
     [commitState],
   );
 
-  const toggleSound = useCallback(() => {
-    ensureAudio().unlock();
-    commitState((current) => togglePopupTimerSound(current));
-    if (activeRenderModeRef.current) {
-      trackPopupControlUsed({
-        popupAction: "mute",
-        popupRenderMode: activeRenderModeRef.current,
-      });
-    }
-  }, [commitState, ensureAudio]);
+  const toggleSound = useCallback(
+    (options: { trackControl?: boolean } = {}) => {
+      ensureAudio().unlock();
+      commitState((current) => togglePopupTimerSound(current));
+      if (options.trackControl !== false && activeRenderModeRef.current) {
+        trackPopupControlUsed({
+          popupAction: "mute",
+          popupRenderMode: activeRenderModeRef.current,
+        });
+      }
+    },
+    [commitState, ensureAudio],
+  );
 
   /** Sets sound flag cleanly without touching AudioContext (safe on SSR/mount). */
   const setSoundEnabled = useCallback(

@@ -115,8 +115,9 @@ describe("localized SEO helpers", () => {
     // + /pro sales page × 17 locales
     // + (5 supporting + 6 guides + 1 comparison) × 2 locales
     // + 1 English-only product page (/presenter-timer) and its 4 topic pages
-    // + 4 English-only live synced stage timer pages.
-    expect(entries.length).toBe(118);
+    // + 4 English-only live synced stage timer pages
+    // + 2 English-only TM-12 pages (/subathon-timer, /stopwatch-overlay).
+    expect(entries.length).toBe(120);
     expect(entries.length).toBe(
       17 +
         17 +
@@ -125,7 +126,8 @@ describe("localized SEO helpers", () => {
         (5 + 6 + 1) * 2 +
         1 +
         4 +
-        STAGE_TOOL_PATHS.length,
+        STAGE_TOOL_PATHS.length +
+        2,
     );
 
     const homepageRoots = entries.filter((entry) => {

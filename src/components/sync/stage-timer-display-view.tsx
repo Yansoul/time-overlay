@@ -7,7 +7,11 @@ import {
   formatStageCountdown,
   getStageTimerPhase,
 } from "@/lib/sync/clock";
-import { STAGE_THEME_PALETTES, type StageThemeId } from "@/lib/sync/types";
+import {
+  STAGE_THEME_PALETTES,
+  type RoomMode,
+  type StageThemeId,
+} from "@/lib/sync/types";
 
 export type StageDisplayVariant = "preview" | "fullscreen" | "transparent";
 
@@ -21,6 +25,12 @@ export type StageTimerDisplayViewProps = {
   messageVisible: boolean;
   status: "idle" | "running" | "paused";
   variant: StageDisplayVariant;
+  roomMode?: RoomMode;
+  /**
+   * Size digits to this view's own width instead of the viewport. Use it when
+   * the view sits inside a smaller in-page preview box.
+   */
+  fitContainer?: boolean;
 };
 
 const WARNING_COLOR = "#FFB800";
@@ -36,10 +46,15 @@ export function StageTimerDisplayView({
   messageVisible,
   status,
   variant,
+  roomMode = "stage",
+  fitContainer = false,
 }: StageTimerDisplayViewProps) {
   const palette = STAGE_THEME_PALETTES[theme] ?? STAGE_THEME_PALETTES["stage-dark"];
+  const isSubathon = roomMode === "subathon";
   const phase = getStageTimerPhase(remainingMs, warningSeconds, overtimeEnabled);
-  const formatted = formatStageCountdown(remainingMs);
+  const formatted = formatStageCountdown(remainingMs, {
+    alwaysShowHours: isSubathon,
+  });
   const progress = computeProgressRatio(remainingMs, durationMs);
   const showCue = messageVisible && message.trim().length > 0;
   const isTransparent = variant === "transparent";
@@ -65,13 +80,42 @@ export function StageTimerDisplayView({
   const isFreshOvertime =
     phase === "overtime" && remainingMs <= 0 && remainingMs > -3_000;
 
-  const digitSizeClass = isPreview
+  const charCount = formatted.length;
+  // Stage rooms keep the exact pre-TM-12 sizes. Only subathon readouts, which
+  // can reach HHH:MM:SS, step down by character count.
+  const stageDigitSizeClass = isPreview
     ? showCue
       ? "text-[clamp(2.75rem,7.2vw,5.25rem)]"
       : "text-[clamp(3.25rem,8.4vw,6.25rem)]"
     : showCue
       ? "text-[clamp(3.75rem,17vw,16.5rem)]"
       : "text-[clamp(4.5rem,22vw,22rem)]";
+  const subathonDigitSizeClass = isPreview
+    ? charCount >= 10
+      ? "text-[clamp(2rem,5.2vw,3.75rem)]"
+      : charCount >= 9
+        ? "text-[clamp(2.25rem,5.8vw,4.25rem)]"
+        : showCue
+          ? "text-[clamp(2.5rem,6.5vw,4.75rem)]"
+          : "text-[clamp(2.85rem,7.4vw,5.5rem)]"
+    : charCount >= 10
+      ? "text-[clamp(2.75rem,12vw,13.5rem)]"
+      : charCount >= 9
+        ? "text-[clamp(3.25rem,14vw,15.5rem)]"
+        : showCue
+          ? "text-[clamp(3.75rem,16vw,16rem)]"
+          : "text-[clamp(4.25rem,19vw,20rem)]";
+  const digitSizeClass = isSubathon ? subathonDigitSizeClass : stageDigitSizeClass;
+
+  // Monospace digits take about 0.56em each with the tight tracking, so these
+  // container widths keep 8, 9 and 10+ characters inside about 90% of the box.
+  const containerFontSize = fitContainer
+    ? charCount >= 10
+      ? "14.5cqw"
+      : charCount >= 9
+        ? "16cqw"
+        : "18cqw"
+    : undefined;
 
   const cueSizeClass = isPreview
     ? "px-4 py-1.5 text-sm sm:text-base"
@@ -86,6 +130,7 @@ export function StageTimerDisplayView({
       }`}
       style={{
         backgroundColor: isTransparent ? "transparent" : palette.surfaceBg,
+        ...(fitContainer ? { containerType: "inline-size" as const } : {}),
       }}
     >
       {/* Subtle status pill only in preview or paused fullscreen */}
@@ -102,10 +147,14 @@ export function StageTimerDisplayView({
       <div
         dir="ltr"
         data-testid="stage-timer-digits"
-        className={`font-mono font-bold leading-none tracking-[-0.04em] tabular-nums transition-colors duration-200 ${digitSizeClass} ${
+        data-room-mode={roomMode}
+        className={`${isSubathon ? "whitespace-nowrap " : ""}font-mono font-bold leading-none tracking-[-0.04em] tabular-nums transition-colors duration-200 ${
+          fitContainer ? "" : digitSizeClass
+        } ${
           isFreshOvertime ? "motion-safe:animate-pulse" : ""
         }`}
         style={{
+          ...(containerFontSize ? { fontSize: containerFontSize } : {}),
           color: digitColor,
           textShadow: isTransparent
             ? "0 3px 16px rgba(0, 0, 0, 0.92), 0 0 2px rgba(0, 0, 0, 0.98)"

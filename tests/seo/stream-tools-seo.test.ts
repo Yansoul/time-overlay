@@ -168,7 +168,7 @@ const EXPECTED_STREAM_TABLE: Record<
 > = {
   en: {
     title:
-      "Stream Timer | Transparent Countdown for OBS, Twitch & TikTok LIVE | Time Overlay",
+      "Stream Timer | Countdown Timer for Stream (OBS, Twitch & TikTok LIVE) | Time Overlay",
     h1: "Stream Timer",
     tier: "en",
   },
@@ -395,9 +395,9 @@ describe("TM-4/TM-5/TM-10 SEO expansion: /obs-countdown-timer and /stream-timer 
     }
   });
 
-  it("lists all 34 published stream tool URLs in sitemap (118 total URLs) with complete 18-entry bidirectional hreflang alternates", () => {
+  it("lists all 34 published stream tool URLs in sitemap (120 total URLs) with complete 18-entry bidirectional hreflang alternates", () => {
     const entries = buildSitemapEntries();
-    expect(entries).toHaveLength(118);
+    expect(entries).toHaveLength(120);
 
     const obsEntries = entries.filter((entry) =>
       /\/obs-countdown-timer$/.test(entry.url),

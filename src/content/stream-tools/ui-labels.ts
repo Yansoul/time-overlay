@@ -699,7 +699,7 @@ export const homepageStreamEntryCopy: Record<
       "Copy a transparent OBS timer Browser Source link with 3-step setup and zero video export.",
     streamLabel: "Stream Timer",
     streamSummary:
-      "Live countdown overlay ready for OBS Studio, Twitch, YouTube Live, and TikTok LIVE.",
+      "Live countdown timer for stream scenes on OBS Studio, Twitch, YouTube Live, and TikTok LIVE.",
     openLabel: "Open tool",
   },
   ru: {

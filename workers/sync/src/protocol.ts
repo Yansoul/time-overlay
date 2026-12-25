@@ -1,5 +1,8 @@
 export const MIN_DURATION_MS = 5_000;
 export const MAX_DURATION_MS = 86_400_000;
+export const MAX_SUBATHON_DURATION_MS = 720 * 60 * 60 * 1000; // 720 hours (30 days)
+export const MAX_STAGE_ADJUST_DELTA_SECONDS = 3_600; // +/-1h per command
+export const MAX_ADJUST_DELTA_SECONDS = 86_400; // +/-24h per command (subathon)
 export const MAX_OVERTIME_MS = 3_600_000;
 export const MAX_WARNING_SECONDS = 3_600;
 export const MAX_MESSAGE_CHARS = 120;
@@ -8,6 +11,10 @@ export const MAX_WS_MESSAGE_BYTES = 2_048;
 
 export const INACTIVITY_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 export const MAX_LIFETIME_MS = 30 * 24 * 60 * 60 * 1000;
+/** Subathon rooms can run up to 720h, so they live up to 45 days. */
+export const MAX_SUBATHON_LIFETIME_MS = 45 * 24 * 60 * 60 * 1000;
+/** A running subathon stays alive until at least this long after its projected end. */
+export const SUBATHON_RUNNING_GRACE_MS = 24 * 60 * 60 * 1000;
 export const ALARM_UPDATE_MIN_DELTA_MS = 60 * 60 * 1000;
 
 export const MAX_DISPLAY_SOCKETS = 32;
@@ -23,14 +30,19 @@ export const STAGE_THEMES = [
   "stage-green",
 ] as const;
 
+export const ROOM_MODES = ["stage", "subathon"] as const;
+
 export type StageThemeId = (typeof STAGE_THEMES)[number];
+export type RoomMode = (typeof ROOM_MODES)[number];
 export type RoomStatus = "idle" | "running" | "paused";
 export type SocketRole = "display" | "controller";
 
 export type RoomSnapshot = {
   roomId: string;
+  roomMode: RoomMode;
   status: RoomStatus;
   durationMs: number;
+  capMs: number | null;
   anchorServerMs: number;
   remainingMsAtAnchor: number;
   warningSeconds: number;
@@ -51,7 +63,9 @@ export type RoomPresence = {
 };
 
 export type CreateRoomInput = {
+  roomMode: RoomMode;
   durationSeconds: number;
+  capSeconds: number | null;
   warningSeconds: number;
   overtimeEnabled: boolean;
   theme: StageThemeId;
@@ -92,6 +106,7 @@ export type RoomCommand =
       warningSeconds?: number;
       overtimeEnabled?: boolean;
       theme?: StageThemeId;
+      capSeconds?: number | null;
       commandId?: string;
       expectedRevision?: number;
     };
@@ -109,6 +124,74 @@ export function isStageThemeId(value: unknown): value is StageThemeId {
     typeof value === "string" &&
     (STAGE_THEMES as readonly string[]).includes(value)
   );
+}
+
+export function isRoomMode(value: unknown): value is RoomMode {
+  return (
+    typeof value === "string" &&
+    (ROOM_MODES as readonly string[]).includes(value)
+  );
+}
+
+export function getMaxRoomDurationMs(roomMode: RoomMode = "stage"): number {
+  return roomMode === "subathon" ? MAX_SUBATHON_DURATION_MS : MAX_DURATION_MS;
+}
+
+/**
+ * Room expiry. Stage rooms: 7 days after the last update, at most 30 days
+ * after creation. Subathon rooms: the same 7-day idle rule, but while the
+ * clock runs the room also stays until its projected end plus 24h, at most
+ * 45 days after creation, so a long marathon nobody touches is never deleted
+ * mid-stream.
+ */
+export function computeRoomExpiresAt(
+  state: Pick<
+    RoomSnapshot,
+    "roomMode" | "createdAt" | "status" | "anchorServerMs" | "remainingMsAtAnchor"
+  >,
+  lastActivityAt: number,
+): number {
+  if (state.roomMode !== "subathon") {
+    return Math.min(
+      state.createdAt + MAX_LIFETIME_MS,
+      lastActivityAt + INACTIVITY_TTL_MS,
+    );
+  }
+  let keepUntil = lastActivityAt + INACTIVITY_TTL_MS;
+  if (state.status === "running") {
+    const projectedEndMs =
+      state.anchorServerMs + Math.max(0, state.remainingMsAtAnchor);
+    keepUntil = Math.max(keepUntil, projectedEndMs + SUBATHON_RUNNING_GRACE_MS);
+  }
+  return Math.min(state.createdAt + MAX_SUBATHON_LIFETIME_MS, keepUntil);
+}
+
+/**
+ * Mode-specific command limits checked after the room mode is known. Stage
+ * rooms keep the pre-TM-12 limits (+/-1h adjust, 24h duration) and reject
+ * anything larger with 400 instead of clamping.
+ */
+export function validateCommandForRoomMode(
+  command: RoomCommand,
+  roomMode: RoomMode,
+): string | null {
+  const maxDurationSeconds = getMaxRoomDurationMs(roomMode) / 1000;
+  const maxDeltaSeconds =
+    roomMode === "subathon" ? MAX_ADJUST_DELTA_SECONDS : MAX_STAGE_ADJUST_DELTA_SECONDS;
+  if (command.type === "adjust_time" && Math.abs(command.deltaSeconds) > maxDeltaSeconds) {
+    return "invalid_delta_seconds";
+  }
+  if (command.type === "set_duration" && command.durationSeconds > maxDurationSeconds) {
+    return "invalid_duration";
+  }
+  if (
+    command.type === "update_settings" &&
+    typeof command.capSeconds === "number" &&
+    command.capSeconds > maxDurationSeconds
+  ) {
+    return "invalid_cap_seconds";
+  }
+  return null;
 }
 
 export function isValidRoomId(value: string): boolean {
@@ -145,13 +228,17 @@ export function computeRemainingMs(
 export function clampRemainingMs(
   valueMs: number,
   overtimeEnabled: boolean,
+  maxMs: number = MAX_DURATION_MS,
 ): number {
   const minMs = overtimeEnabled ? -MAX_OVERTIME_MS : 0;
-  return Math.max(minMs, Math.min(MAX_DURATION_MS, Math.round(valueMs)));
+  return Math.max(minMs, Math.min(maxMs, Math.round(valueMs)));
 }
 
-export function clampDurationMs(valueMs: number): number {
-  return Math.max(MIN_DURATION_MS, Math.min(MAX_DURATION_MS, Math.round(valueMs)));
+export function clampDurationMs(
+  valueMs: number,
+  maxMs: number = MAX_DURATION_MS,
+): number {
+  return Math.max(MIN_DURATION_MS, Math.min(maxMs, Math.round(valueMs)));
 }
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
@@ -165,7 +252,9 @@ export function parseCreateRoomPayload(
     return {
       ok: true,
       data: {
+        roomMode: "stage",
         durationSeconds: 1200,
+        capSeconds: null,
         warningSeconds: 120,
         overtimeEnabled: true,
         theme: "stage-dark",
@@ -177,20 +266,43 @@ export function parseCreateRoomPayload(
     return { ok: false, error: "invalid_payload" };
   }
 
-  let durationSeconds = 1200;
+  let roomMode: RoomMode = "stage";
+  if (raw.roomMode !== undefined) {
+    if (!isRoomMode(raw.roomMode)) {
+      return { ok: false, error: "invalid_room_mode" };
+    }
+    roomMode = raw.roomMode;
+  }
+
+  const maxDurationSeconds = getMaxRoomDurationMs(roomMode) / 1000;
+
+  let durationSeconds = roomMode === "subathon" ? 14_400 : 1200;
   if (raw.durationSeconds !== undefined) {
     if (
       typeof raw.durationSeconds !== "number" ||
       !Number.isInteger(raw.durationSeconds) ||
       raw.durationSeconds < MIN_DURATION_MS / 1000 ||
-      raw.durationSeconds > MAX_DURATION_MS / 1000
+      raw.durationSeconds > maxDurationSeconds
     ) {
       return { ok: false, error: "invalid_duration" };
     }
     durationSeconds = raw.durationSeconds;
   }
 
-  let warningSeconds = 120;
+  let capSeconds: number | null = null;
+  if (raw.capSeconds !== undefined && raw.capSeconds !== null) {
+    if (
+      typeof raw.capSeconds !== "number" ||
+      !Number.isInteger(raw.capSeconds) ||
+      raw.capSeconds < MIN_DURATION_MS / 1000 ||
+      raw.capSeconds > maxDurationSeconds
+    ) {
+      return { ok: false, error: "invalid_cap_seconds" };
+    }
+    capSeconds = raw.capSeconds;
+  }
+
+  let warningSeconds = roomMode === "subathon" ? 0 : 120;
   if (raw.warningSeconds !== undefined) {
     if (
       typeof raw.warningSeconds !== "number" ||
@@ -203,7 +315,7 @@ export function parseCreateRoomPayload(
     warningSeconds = raw.warningSeconds;
   }
 
-  let overtimeEnabled = true;
+  let overtimeEnabled = roomMode === "subathon" ? false : true;
   if (raw.overtimeEnabled !== undefined) {
     if (typeof raw.overtimeEnabled !== "boolean") {
       return { ok: false, error: "invalid_overtime_enabled" };
@@ -230,7 +342,9 @@ export function parseCreateRoomPayload(
   return {
     ok: true,
     data: {
+      roomMode,
       durationSeconds,
+      capSeconds,
       warningSeconds,
       overtimeEnabled,
       theme,
@@ -294,8 +408,8 @@ export function parseRoomCommandPayload(
         typeof raw.deltaSeconds !== "number" ||
         !Number.isInteger(raw.deltaSeconds) ||
         raw.deltaSeconds === 0 ||
-        raw.deltaSeconds < -3600 ||
-        raw.deltaSeconds > 3600
+        raw.deltaSeconds < -MAX_ADJUST_DELTA_SECONDS ||
+        raw.deltaSeconds > MAX_ADJUST_DELTA_SECONDS
       ) {
         return { ok: false, error: "invalid_delta_seconds" };
       }
@@ -313,7 +427,7 @@ export function parseRoomCommandPayload(
         typeof raw.durationSeconds !== "number" ||
         !Number.isInteger(raw.durationSeconds) ||
         raw.durationSeconds < MIN_DURATION_MS / 1000 ||
-        raw.durationSeconds > MAX_DURATION_MS / 1000
+        raw.durationSeconds > MAX_SUBATHON_DURATION_MS / 1000
       ) {
         return { ok: false, error: "invalid_duration" };
       }
@@ -351,7 +465,8 @@ export function parseRoomCommandPayload(
       const hasAny =
         raw.warningSeconds !== undefined ||
         raw.overtimeEnabled !== undefined ||
-        raw.theme !== undefined;
+        raw.theme !== undefined ||
+        raw.capSeconds !== undefined;
       if (!hasAny) {
         return { ok: false, error: "empty_settings_update" };
       }
@@ -373,6 +488,16 @@ export function parseRoomCommandPayload(
       if (raw.theme !== undefined && !isStageThemeId(raw.theme)) {
         return { ok: false, error: "invalid_theme" };
       }
+      if (
+        raw.capSeconds !== undefined &&
+        raw.capSeconds !== null &&
+        (typeof raw.capSeconds !== "number" ||
+          !Number.isInteger(raw.capSeconds) ||
+          raw.capSeconds < MIN_DURATION_MS / 1000 ||
+          raw.capSeconds > MAX_SUBATHON_DURATION_MS / 1000)
+      ) {
+        return { ok: false, error: "invalid_cap_seconds" };
+      }
       return {
         ok: true,
         data: {
@@ -380,6 +505,7 @@ export function parseRoomCommandPayload(
           warningSeconds: raw.warningSeconds as number | undefined,
           overtimeEnabled: raw.overtimeEnabled as boolean | undefined,
           theme: raw.theme as StageThemeId | undefined,
+          capSeconds: raw.capSeconds as number | null | undefined,
           ...base,
         },
       };

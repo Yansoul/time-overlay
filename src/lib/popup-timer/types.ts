@@ -28,7 +28,8 @@ export type PopupSourcePage =
   | "stage-timer"
   | "event-timer"
   | "presentation-timer"
-  | "speaker-timer";
+  | "speaker-timer"
+  | "stopwatch-overlay";
 
 export type PopupTimerStatus = "idle" | "running" | "paused" | "finished";
 

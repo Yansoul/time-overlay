@@ -37,9 +37,33 @@ export function RootStreamToolsSection({ locale }: RootStreamToolsSectionProps) 
     openLabel: popupCopy.openLabel,
   };
 
+  const englishExtraCards =
+    locale === "en"
+      ? [
+          {
+            href: "/subathon-timer",
+            title: "Subathon Timer",
+            summary:
+              "Free, no-login OBS subathon timer with a remote link for moderators to add time beyond 24 hours.",
+            featured: false,
+            badge: "OBS + Mod",
+            openLabel: "Open subathon timer",
+          },
+          {
+            href: "/stopwatch-overlay",
+            title: "Stopwatch Overlay",
+            summary:
+              "Transparent count-up stopwatch overlay for speedruns, video edits, and live OBS Browser Sources.",
+            featured: false,
+            badge: undefined,
+            openLabel: "Open stopwatch overlay",
+          },
+        ]
+      : [];
+
   const cards = copy.featuredStreamFirst
-    ? [streamCard, obsCard, popupCard]
-    : [obsCard, streamCard, popupCard];
+    ? [streamCard, obsCard, popupCard, ...englishExtraCards]
+    : [obsCard, streamCard, popupCard, ...englishExtraCards];
 
   return (
     <section
@@ -56,7 +80,11 @@ export function RootStreamToolsSection({ locale }: RootStreamToolsSectionProps) 
           </h2>
         </div>
 
-        <div className="grid gap-4 md:grid-cols-3">
+        <div
+          className={`grid gap-4 ${
+            cards.length > 3 ? "sm:grid-cols-2 lg:grid-cols-3" : "md:grid-cols-3"
+          }`}
+        >
           {cards.map((card) => (
             <Link
               key={card.href}
@@ -71,7 +99,9 @@ export function RootStreamToolsSection({ locale }: RootStreamToolsSectionProps) 
                     {card.title}
                   </span>
                   {(card.featured && copy.featuredBadge) ||
-                  (card.href.endsWith("/popup-timer") && card.badge) ? (
+                  ((card.href.endsWith("/popup-timer") ||
+                    card.href === "/subathon-timer") &&
+                    card.badge) ? (
                     <span className="border border-primary/60 bg-primary/15 px-2 py-0.5 font-mono text-[10px] uppercase tracking-[0.2em] text-primary">
                       {card.badge}
                     </span>

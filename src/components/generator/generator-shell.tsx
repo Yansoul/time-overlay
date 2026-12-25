@@ -29,6 +29,7 @@ import {
   DEFAULT_EXPORT_PROGRESS_STATE,
   DEFAULT_GENERATOR_SETTINGS,
   GENERATOR_CANVAS_PRESETS,
+  createGeneratorSettings,
   getProExportBlockReason,
   getProFallbackReasons,
   getProFeatureUsage,
@@ -148,12 +149,14 @@ import type {
   PlacementAnchor,
   ResolutionPresetId,
   TemplateId,
+  TimerDirection,
   TimerDisplayFormat,
 } from "@/lib/generator/types";
+import type { PopupSourcePage } from "@/lib/popup-timer/types";
 import type { ProTrigger, ProUpsellSource } from "@/lib/pro/entitlements";
 import type { ExportWorkerMessage } from "@/lib/generator/export/job";
 
-type GeneratorShellProps = {
+export type GeneratorShellProps = {
   hero: RootPageContent["generatorHero"];
   ui: RootPageContent["generatorUi"];
   /**
@@ -161,6 +164,12 @@ type GeneratorShellProps = {
    * stay mounted in GeneratorShellFrame so H1 never unmounts during chunk load.
    */
   embedded?: boolean;
+  initialDirection?: TimerDirection;
+  initialTemplateId?: TemplateId;
+  initialDurationSeconds?: number;
+  sourcePath?: string;
+  showDirectionToggle?: boolean;
+  popOutSourcePage?: PopupSourcePage;
 };
 
 type CompletedExportArtifact = {
@@ -270,13 +279,19 @@ export function GeneratorShell({
   hero,
   ui,
   embedded = false,
+  initialDirection,
+  initialTemplateId,
+  initialDurationSeconds,
+  sourcePath,
+  showDirectionToggle = false,
+  popOutSourcePage = "home",
 }: GeneratorShellProps) {
   const editorViewedRef = useRef(false);
   useEffect(() => {
     if (editorViewedRef.current) return;
     editorViewedRef.current = true;
-    trackEvent("editor_viewed", {});
-  }, []);
+    trackEvent("editor_viewed", sourcePath ? { sourcePath } : {});
+  }, [sourcePath]);
   const { status: proStatus } = usePro();
   const isPro = proStatus === "pro";
   const clientEnvironment = useMemo(() => detectClientEnvironment(), []);
@@ -301,6 +316,19 @@ export function GeneratorShell({
       deviceType: clientEnvironment.deviceType,
       supportsMp4: initialSupport.supportsMp4,
     });
+    if (initialTemplateId || initialDirection || initialDurationSeconds) {
+      return createGeneratorSettings({
+        ...(initialTemplateId ? { templateId: initialTemplateId } : {}),
+        timer: {
+          ...(initialDurationSeconds
+            ? { durationSeconds: initialDurationSeconds }
+            : {}),
+          ...(initialDirection ? { direction: initialDirection } : {}),
+        },
+        canvas: { backgroundMode: "transparent" },
+        export: { format: initialFormat },
+      });
+    }
     return {
       ...DEFAULT_GENERATOR_SETTINGS,
       export: {
@@ -459,8 +487,9 @@ export function GeneratorShell({
       supportsHevcAlpha: support.supportsHevcAlpha ?? "unknown",
       supportsMp4: support.supportsMp4 ?? "unknown",
       hasWorkerSupport: support.hasWorkerSupport ?? "unknown",
+      ...(sourcePath ? { sourcePath } : {}),
     };
-  }, [support, clientEnvironment]);
+  }, [support, clientEnvironment, sourcePath]);
   const activeTemplate = useMemo(
     () => getGeneratorTemplateById(settings.templateId),
     [settings.templateId],
@@ -2222,6 +2251,7 @@ export function GeneratorShell({
         outputMode: "opfs",
         partNumber: part.partNumber,
         partBytes: part.bytes,
+        ...(sourcePath ? { sourcePath } : {}),
       });
     } catch {
       setPngResult((current) =>
@@ -2940,6 +2970,7 @@ export function GeneratorShell({
             ui={ui.previewPanel}
             onToggleSafeArea={handleToggleSafeArea}
             locale={isEnabledLocale(liveLinkLocale) ? liveLinkLocale : "en"}
+            popOutSourcePage={popOutSourcePage}
           />
         </div>
         <div className="xl:col-start-1 xl:row-start-1">
@@ -2947,6 +2978,16 @@ export function GeneratorShell({
             settings={settings}
             canvasPresets={GENERATOR_CANVAS_PRESETS}
             ui={ui.controlPanel}
+            showDirectionToggle={showDirectionToggle}
+            onDirectionChange={(direction) =>
+              setSettings((current) => ({
+                ...current,
+                timer: {
+                  ...current.timer,
+                  direction,
+                },
+              }))
+            }
             maxDurationSeconds={
               isPro ? PRO_MAX_DURATION_SECONDS : GENERATOR_DURATION_LIMIT_SECONDS
             }
@@ -3079,6 +3120,10 @@ export function GeneratorShell({
         settings={settings}
         isPro={isPro}
         locale={liveLinkLocale}
+        initialMode={
+          settings.timer.direction === "countup" ? "countup" : "countdown"
+        }
+        sourcePath={sourcePath}
         onClose={() => setLiveLinkOpen(false)}
         onUnlockPro={() => {
           setLiveLinkOpen(false);

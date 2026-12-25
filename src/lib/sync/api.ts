@@ -9,6 +9,17 @@ import type {
 const DEFAULT_SYNC_API_ORIGIN = "https://sync.timeoverlay.co";
 const COMMAND_TIMEOUT_MS = 8_000;
 const CONTROL_TOKEN_PATTERN = /^[A-Za-z0-9_-]{32,128}$/;
+const MAX_RATE_LIMIT_RETRIES = 3;
+const MAX_RETRY_AFTER_MS = 2_000;
+
+function waitForRetryAfter(header: string | null): Promise<void> {
+  const seconds = Number(header);
+  const delayMs =
+    Number.isFinite(seconds) && seconds > 0
+      ? Math.min(MAX_RETRY_AFTER_MS, seconds * 1000)
+      : 1_000;
+  return new Promise((resolve) => setTimeout(resolve, delayMs));
+}
 
 export class SyncApiError extends Error {
   constructor(
@@ -151,6 +162,7 @@ export async function sendSyncCommand(
   };
 
   let lastError: unknown;
+  let rateLimitRetries = 0;
   for (let attempt = 0; attempt < 2; attempt += 1) {
     const requestStartPerfMs = performance.now();
     try {
@@ -170,6 +182,15 @@ export async function sendSyncCommand(
       const responsePerfMs = performance.now();
       if (!response.ok) {
         const error = await parseError(response);
+        // The room's command bucket rejected this request before applying it,
+        // so waiting and resending the same commandId cannot double-apply.
+        // Rapid moderator taps must not be dropped on a short burst.
+        if (response.status === 429 && rateLimitRetries < MAX_RATE_LIMIT_RETRIES) {
+          rateLimitRetries += 1;
+          attempt -= 1;
+          await waitForRetryAfter(response.headers.get("Retry-After"));
+          continue;
+        }
         // Never retry deterministic 4xx failures.
         if (response.status >= 400 && response.status < 500) {
           throw error;

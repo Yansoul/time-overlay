@@ -613,6 +613,7 @@ export function applyGeneratorTemplate(
     timer: {
       ...templateSettings.timer,
       durationSeconds: current.timer.durationSeconds,
+      ...(current.timer.direction ? { direction: current.timer.direction } : {}),
     },
     canvas: {
       ...templateSettings.canvas,

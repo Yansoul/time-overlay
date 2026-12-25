@@ -191,7 +191,7 @@ export function FloatingTimerSurface({
       }}
       onClick={(event) => {
         if (
-          event.target instanceof HTMLElement &&
+          event.target instanceof Element &&
           event.target.closest("button")
         ) {
           return;
@@ -227,7 +227,10 @@ export function FloatingTimerSurface({
           {onClose ? (
             <button
               type="button"
-              onClick={onClose}
+              onClick={(event) => {
+                event.stopPropagation();
+                onClose();
+              }}
               aria-label={labels.mobileFullscreenClose}
               style={{
                 backgroundColor: palette.controlBg,
@@ -316,7 +319,10 @@ export function FloatingTimerSurface({
       >
         <button
           type="button"
-          onClick={onTogglePlayPause}
+          onClick={(event) => {
+            event.stopPropagation();
+            onTogglePlayPause();
+          }}
           aria-label={playPauseLabel}
           title={playPauseLabel}
           className="inline-flex h-8 items-center justify-center gap-1 rounded-full px-2.5 text-xs font-semibold transition-colors hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60"
@@ -328,7 +334,10 @@ export function FloatingTimerSurface({
         {!isStopwatch ? (
           <button
             type="button"
-            onClick={onAddOneMinute}
+            onClick={(event) => {
+              event.stopPropagation();
+              onAddOneMinute();
+            }}
             aria-label={labels.addOneMinLabel}
             title={labels.addOneMinLabel}
             className="inline-flex h-8 items-center justify-center gap-0.5 rounded-full px-2 font-mono text-[11px] font-semibold transition-colors hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60"
@@ -340,7 +349,10 @@ export function FloatingTimerSurface({
 
         <button
           type="button"
-          onClick={onReset}
+          onClick={(event) => {
+            event.stopPropagation();
+            onReset();
+          }}
           aria-label={labels.resetLabel}
           title={labels.resetLabel}
           className="inline-flex h-8 w-8 items-center justify-center rounded-full transition-colors hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60"
@@ -351,7 +363,11 @@ export function FloatingTimerSurface({
         {!isStopwatch ? (
           <button
             type="button"
-            onClick={onToggleSound}
+            data-testid="floating-mute-btn"
+            onClick={(event) => {
+              event.stopPropagation();
+              onToggleSound();
+            }}
             aria-label={state.soundEnabled ? labels.muteLabel : labels.unmuteLabel}
             title={state.soundEnabled ? labels.muteLabel : labels.unmuteLabel}
             aria-pressed={!state.soundEnabled}
@@ -367,7 +383,11 @@ export function FloatingTimerSurface({
 
         <button
           type="button"
-          onClick={onCycleTheme}
+          data-testid="floating-theme-btn"
+          onClick={(event) => {
+            event.stopPropagation();
+            onCycleTheme();
+          }}
           aria-label={labels.switchThemeLabel}
           title={labels.switchThemeLabel}
           className="inline-flex h-8 w-8 items-center justify-center rounded-full transition-colors hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60"
@@ -378,7 +398,10 @@ export function FloatingTimerSurface({
         {isMobileFullscreen && showMobilePipButton && onEnterMobilePip ? (
           <button
             type="button"
-            onClick={onEnterMobilePip}
+            onClick={(event) => {
+              event.stopPropagation();
+              onEnterMobilePip();
+            }}
             aria-label={labels.mobilePipCta}
             title={labels.mobilePipCta}
             className="inline-flex h-8 items-center gap-1.5 rounded-full border border-white/20 px-3 text-xs font-medium transition-colors hover:bg-white/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60"

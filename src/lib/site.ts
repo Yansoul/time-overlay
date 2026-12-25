@@ -148,9 +148,19 @@ type PopupToolRouteDefinition = {
   readonly lastReviewed: string;
 };
 
+// Dedicated English-only Subathon & Stopwatch overlay landing pages.
+type StandaloneToolRouteDefinition = {
+  readonly href: "/subathon-timer" | "/stopwatch-overlay";
+  readonly changeFrequency: "weekly";
+  readonly priority: 0.9;
+  readonly locales: readonly AppLocale[];
+  readonly lastReviewed: string;
+};
+
 type PublicRouteDefinition =
   | HomepageRouteDefinition
   | PopupToolRouteDefinition
+  | StandaloneToolRouteDefinition
   | StreamToolRouteDefinition
   | StageToolRouteDefinition
   | GuideRouteDefinition
@@ -274,7 +284,7 @@ const stageToolRoutes: readonly StageToolRouteDefinition[] =
 
 export const POPUP_TIMER_PATH = "/popup-timer" as const;
 export const POPUP_TIMER_WINDOW_PATH = "/popup-timer/window" as const;
-export const POPUP_TIMER_REVIEWED_AT = "2026-12-18";
+export const POPUP_TIMER_REVIEWED_AT = "2026-12-26";
 
 const popupToolRoute: PopupToolRouteDefinition = {
   href: POPUP_TIMER_PATH,
@@ -284,9 +294,31 @@ const popupToolRoute: PopupToolRouteDefinition = {
   lastReviewed: POPUP_TIMER_REVIEWED_AT,
 };
 
+export const SUBATHON_TIMER_PATH = "/subathon-timer" as const;
+export const STOPWATCH_OVERLAY_PATH = "/stopwatch-overlay" as const;
+export const STANDALONE_TOOLS_REVIEWED_AT = "2026-12-26";
+
+const standaloneToolRoutes: readonly StandaloneToolRouteDefinition[] = [
+  {
+    href: SUBATHON_TIMER_PATH,
+    changeFrequency: "weekly",
+    priority: 0.9,
+    locales: [defaultLocale],
+    lastReviewed: STANDALONE_TOOLS_REVIEWED_AT,
+  },
+  {
+    href: STOPWATCH_OVERLAY_PATH,
+    changeFrequency: "weekly",
+    priority: 0.9,
+    locales: [defaultLocale],
+    lastReviewed: STANDALONE_TOOLS_REVIEWED_AT,
+  },
+];
+
 export const publicRouteDefinitions: readonly PublicRouteDefinition[] = [
   homepageRoute,
   popupToolRoute,
+  ...standaloneToolRoutes,
   ...streamToolRoutes,
   proRoute,
   ...supportingRoutes,

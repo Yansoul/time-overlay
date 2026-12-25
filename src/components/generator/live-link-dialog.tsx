@@ -40,6 +40,8 @@ type LiveLinkDialogProps = {
   settings: GeneratorSettings;
   isPro: boolean;
   locale: string;
+  initialMode?: LiveTimerMode;
+  sourcePath?: string;
   onClose: () => void;
   onUnlockPro: () => void;
 };
@@ -170,6 +172,8 @@ function LiveLinkDialogContent({
   settings,
   isPro,
   locale,
+  initialMode = "countdown",
+  sourcePath,
   onClose,
   onUnlockPro,
   card,
@@ -189,7 +193,7 @@ function LiveLinkDialogContent({
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
 
-  const [mode, setMode] = useState<LiveTimerMode>("countdown");
+  const [mode, setMode] = useState<LiveTimerMode>(initialMode);
   const [minutesInput, setMinutesInput] = useState(() =>
     String(Math.floor(settings.timer.durationSeconds / 60)),
   );
@@ -261,6 +265,7 @@ function LiveLinkDialogContent({
     resolution: settings.canvas.resolutionPresetId,
     isPro,
     proTemplate,
+    ...(sourcePath ? { sourcePath } : {}),
   });
 
   const askAfterCopy = () => {
@@ -318,6 +323,7 @@ function LiveLinkDialogContent({
     trackEvent("live_link_preview_opened", {
       mode,
       templateId: settings.templateId,
+      ...(sourcePath ? { sourcePath } : {}),
     });
   };
 
@@ -329,8 +335,9 @@ function LiveLinkDialogContent({
     trackEvent("live_link_dialog_opened", {
       templateId: settings.templateId,
       isPro,
+      ...(sourcePath ? { sourcePath } : {}),
     });
-  }, [isPro, settings.templateId]);
+  }, [isPro, settings.templateId, sourcePath]);
 
   useEffect(() => {
     if (!locked || lockReportedRef.current) {

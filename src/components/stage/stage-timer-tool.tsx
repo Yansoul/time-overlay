@@ -17,7 +17,7 @@ import {
   STAGE_THEME_PALETTES,
   STAGE_THEMES,
   type StageThemeId,
-  type SyncSourcePage,
+  type StageToolSlug,
 } from "@/lib/sync/types";
 
 const WARNING_OPTIONS = [
@@ -38,7 +38,7 @@ type CreatedRoom = {
 };
 
 type StageTimerToolProps = {
-  slug: SyncSourcePage;
+  slug: StageToolSlug;
   preset: StageToolPreset;
 };
 

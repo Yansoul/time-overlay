@@ -13,11 +13,11 @@ export const popupTimerEnCopy: PopupTimerPageCopy = {
     {
       heading: "Always on top timer for every workflow",
       paragraphs: [
-        "When you are presenting slides, facilitating a workshop, coding, or running a timed exam, switching tabs just to check the clock breaks focus. A dedicated always on top timer stays pinned in the corner of your screen so you can pace every minute at a glance.",
+        "When you are presenting slides, facilitating a workshop, coding, or running a timed exam, switching tabs just to check the clock breaks focus. A dedicated always on top timer stays pinned in the corner of your screen as a lightweight on screen timer so you can pace every minute at a glance.",
         "Pick a preset duration or click the digits to type any time, choose from four high-contrast skins, and click Pop Out Timer. The floating window starts right away and keeps accurate time using real wall-clock timestamps even when tabs move to the background.",
       ],
       bullets: [
-        "Instant 1-click launch with 1m, 5m, 10m, 15m, 25m, and 45m presets plus inline digit editing.",
+        "Instant 1-click launch with 1m, 5m, 10m, 15m, 25m, 45m, and 60m presets plus inline digit editing.",
         "Four readable skins: Minimal Dark, Crisp Light, Stage High-Contrast (black, amber, red), and Focus Green.",
         "Gentle synthesized chime and optional overtime red count-up (+MM:SS) so you never lose track after zero.",
       ],
@@ -39,7 +39,7 @@ export const popupTimerEnCopy: PopupTimerPageCopy = {
     {
       heading: "Popular ways people use a floating timer",
       paragraphs: [
-        "Save any setup as a shareable preset link or browser bookmark so your favorite duration, mode, and skin open ready to pop out in one click.",
+        "Save any on screen timer setup as a shareable preset link or browser bookmark so your favorite duration, mode, and skin open ready to pop out in one click.",
       ],
       bullets: [
         "Presentations and webinars: float a Stage High-Contrast countdown beside Zoom, Teams, Keynote, or PowerPoint.",
@@ -54,7 +54,7 @@ export const popupTimerEnCopy: PopupTimerPageCopy = {
     {
       question: "How does the pop up timer stay always on top of other apps?",
       answer:
-        "On desktop browsers, clicking Pop Out Timer opens a native always-on-top Picture-in-Picture window that floats above slides, video calls, and code editors. You can also launch an independent mini window if you prefer to close the main browser tab.",
+        "On desktop browsers, clicking Pop Out Timer opens a native always-on-top Picture-in-Picture window that floats above slides, video calls, and code editors like a clean on screen timer. You can also launch an independent mini window if you prefer to close the main browser tab.",
     },
     {
       question: "Does the timer stay accurate when my browser tab is in the background?",

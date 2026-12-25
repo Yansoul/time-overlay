@@ -9,7 +9,7 @@ import {
   measureRenderTextBox,
   renderStyledFrame,
 } from "@/lib/generator/render-frame";
-import { formatCountdownTime, getRemainingDurationSeconds } from "@/lib/generator/time";
+import { formatCountdownTime, getTimerDisplaySeconds } from "@/lib/generator/time";
 
 export type WebmExportErrorCode =
   | "exportCancelled"
@@ -299,9 +299,10 @@ export async function exportWebmLocally(
       onTick({ elapsedSeconds, completedFrames, shouldRender }) {
         if (shouldRender) {
           const displayText = formatCountdownTime(
-            getRemainingDurationSeconds(
+            getTimerDisplaySeconds(
               settings.timer.durationSeconds,
               elapsedSeconds,
+              settings.timer.direction,
             ),
             settings.timer.displayFormat,
           );

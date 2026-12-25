@@ -20,14 +20,20 @@ import {
   renderStyledFrame,
   resolveCanvasFontFamily,
 } from "@/lib/generator/render-frame";
-import { formatCountdownTime, getRemainingDurationSeconds } from "@/lib/generator/time";
+import {
+  formatCountdownTime,
+  getRemainingDurationSeconds,
+  getTimerDisplaySeconds,
+} from "@/lib/generator/time";
 import type { GeneratorSettings } from "@/lib/generator/types";
+import type { PopupSourcePage } from "@/lib/popup-timer/types";
 
 type PreviewPanelProps = {
   settings: GeneratorSettings;
   ui: RootPageContent["generatorUi"]["previewPanel"];
   onToggleSafeArea: () => void;
   locale?: EnabledLocale;
+  popOutSourcePage?: PopupSourcePage;
 };
 
 export function PreviewPanel({
@@ -35,6 +41,7 @@ export function PreviewPanel({
   ui,
   onToggleSafeArea,
   locale = "en",
+  popOutSourcePage = "home",
 }: PreviewPanelProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const rafRef = useRef<number | null>(null);
@@ -64,13 +71,23 @@ export function PreviewPanel({
       width: "100%",
     };
   }, [settings.canvas.height, settings.canvas.width]);
+  const isCountup = settings.timer.direction === "countup";
   const displayText = useMemo(
     () =>
       formatCountdownTime(
-        getRemainingDurationSeconds(settings.timer.durationSeconds, elapsedSeconds),
+        getTimerDisplaySeconds(
+          settings.timer.durationSeconds,
+          elapsedSeconds,
+          settings.timer.direction,
+        ),
         settings.timer.displayFormat,
       ),
-    [elapsedSeconds, settings.timer.displayFormat, settings.timer.durationSeconds],
+    [
+      elapsedSeconds,
+      settings.timer.direction,
+      settings.timer.displayFormat,
+      settings.timer.durationSeconds,
+    ],
   );
 
   useEffect(() => {
@@ -242,9 +259,29 @@ export function PreviewPanel({
         <div className="relative flex min-h-72 items-center justify-center overflow-hidden border border-border/80 bg-[linear-gradient(180deg,rgba(8,11,16,0.96),rgba(9,10,14,0.98))] p-3 sm:p-4">
           <QuickPopOutButton
             locale={locale}
-            sourcePage="home"
+            sourcePage={popOutSourcePage}
             className="absolute right-2.5 top-2.5 z-20"
             getLaunchConfig={() => {
+              const mappedTheme =
+                settings.canvas.backgroundMode === "solid" &&
+                settings.canvas.backgroundColor.toLowerCase() === "#ffffff"
+                  ? "light"
+                  : "dark";
+              if (isCountup) {
+                return {
+                  mode: "stopwatch",
+                  durationSec: Math.max(
+                    1,
+                    Math.round(settings.timer.durationSeconds),
+                  ),
+                  initialElapsedMs: Math.max(
+                    0,
+                    Math.round(elapsedSeconds * 1000),
+                  ),
+                  theme: mappedTheme,
+                  autoStart: true,
+                };
+              }
               const remaining = Math.max(
                 1,
                 Math.round(
@@ -261,11 +298,7 @@ export function PreviewPanel({
                 durationSec: useRemaining
                   ? remaining
                   : Math.max(1, Math.round(settings.timer.durationSeconds)),
-                theme:
-                  settings.canvas.backgroundMode === "solid" &&
-                  settings.canvas.backgroundColor.toLowerCase() === "#ffffff"
-                    ? "light"
-                    : "dark",
+                theme: mappedTheme,
                 autoStart: true,
               };
             }}

@@ -157,6 +157,9 @@ export type RootPageContent = {
       subtitle: string;
       timerSetupTitle: string;
       durationLabel: string;
+      // Shown after a duration below the minimum was raised to it on commit.
+      // "{min}" is replaced with the minimum in seconds.
+      durationMinNotice: string;
       displayFormatLabel: string;
       displayFormatOptions: Record<TimerDisplayFormat, string>;
       canvasTitle: string;

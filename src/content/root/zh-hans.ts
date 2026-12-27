@@ -81,6 +81,7 @@ const zhHansRootPageContent = {
       subtitle: "输入面板",
       timerSetupTitle: "计时器设置",
       durationLabel: "时长（秒）",
+      durationMinNotice: "时长最短为 {min} 秒，已调整为 {min} 秒。",
       displayFormatLabel: "显示格式",
       displayFormatOptions: {
         ss: "SS",

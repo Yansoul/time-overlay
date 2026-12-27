@@ -81,6 +81,7 @@ const jaRootPageContent = {
       subtitle: "入力スタック",
       timerSetupTitle: "タイマー設定",
       durationLabel: "長さ（秒）",
+      durationMinNotice: "最短の長さは{min}秒です。{min}秒に調整しました。",
       displayFormatLabel: "表示フォーマット",
       displayFormatOptions: {
         ss: "SS",

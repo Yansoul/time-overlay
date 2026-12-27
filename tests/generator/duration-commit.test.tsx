@@ -12,10 +12,13 @@ import {
 
 let root: Root, container: HTMLDivElement;
 const onDurationCommit = vi.fn();
+const onDurationDraftChange = vi.fn();
 const noop = () => undefined;
 
 function durationInput() {
-  return container.querySelector<HTMLInputElement>("input[type=number]")!;
+  return container.querySelector<HTMLInputElement>(
+    '[data-testid="duration-input"]',
+  )!;
 }
 
 describe("duration commit", () => {
@@ -31,7 +34,8 @@ describe("duration commit", () => {
           canvasPresets={GENERATOR_CANVAS_PRESETS}
           ui={en.generatorUi.controlPanel}
           uploadedFontName={null}
-          onDurationChange={noop}
+          durationInputValue="30"
+          onDurationDraftChange={onDurationDraftChange}
           onDurationCommit={onDurationCommit}
           onDisplayFormatChange={noop}
           onResolutionPresetChange={noop}
@@ -58,6 +62,7 @@ describe("duration commit", () => {
       durationInput().blur();
     });
     expect(onDurationCommit).toHaveBeenCalledTimes(1);
+    expect(onDurationCommit).toHaveBeenCalledWith("blur");
   });
 
   it("fires on Enter but not on other keys", async () => {
@@ -66,5 +71,31 @@ describe("duration commit", () => {
       durationInput().dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
     });
     expect(onDurationCommit).toHaveBeenCalledTimes(1);
+    expect(onDurationCommit).toHaveBeenCalledWith("enter");
+  });
+
+  it("passes raw digits through, including an empty field, and rejects the rest", async () => {
+    const setter = Object.getOwnPropertyDescriptor(
+      HTMLInputElement.prototype,
+      "value",
+    )?.set;
+    const edit = async (value: string) => {
+      await act(async () => {
+        setter?.call(durationInput(), value);
+        durationInput().dispatchEvent(new Event("input", { bubbles: true }));
+      });
+    };
+    await edit("");
+    await edit("1");
+    await edit("1e");
+    await edit("-1");
+    await edit("600");
+    expect(onDurationDraftChange.mock.calls.map(([text]) => text)).toEqual([
+      "",
+      "1",
+      "600",
+    ]);
+    // Editing never commits by itself.
+    expect(onDurationCommit).not.toHaveBeenCalled();
   });
 });

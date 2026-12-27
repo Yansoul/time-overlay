@@ -82,6 +82,7 @@ const ptRootPageContent = {
       subtitle: "Pilha de entrada",
       timerSetupTitle: "Configuração do timer",
       durationLabel: "Duração (segundos)",
+      durationMinNotice: "A duração mínima é de {min} segundos. Ajustada para {min} s.",
       displayFormatLabel: "Formato de exibição",
       displayFormatOptions: {
         ss: "SS",

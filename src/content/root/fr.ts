@@ -82,6 +82,7 @@ const frRootPageContent = {
       subtitle: "Pile d'entrée",
       timerSetupTitle: "Configuration du timer",
       durationLabel: "Durée (secondes)",
+      durationMinNotice: "La durée minimale est de {min} secondes. Ajustée à {min} s.",
       displayFormatLabel: "Format d'affichage",
       displayFormatOptions: {
         ss: "SS",

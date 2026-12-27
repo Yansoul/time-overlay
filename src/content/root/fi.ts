@@ -82,6 +82,7 @@ const fiRootPageContent = {
       subtitle: "Syöttökerros",
       timerSetupTitle: "Ajastimen asetukset",
       durationLabel: "Kesto (sekuntia)",
+      durationMinNotice: "Lyhin kesto on {min} sekuntia. Muutettu arvoon {min} s.",
       displayFormatLabel: "Näyttömuoto",
       displayFormatOptions: {
         ss: "SS",

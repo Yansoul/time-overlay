@@ -79,6 +79,7 @@ const csRootPageContent = {
       subtitle: "Vstupní vrstva",
       timerSetupTitle: "Nastavení timeru",
       durationLabel: "Délka (sekundy)",
+      durationMinNotice: "Minimální délka je {min} sekundy. Upraveno na {min} s.",
       displayFormatLabel: "Formát zobrazení",
       displayFormatOptions: {
         ss: "SS",

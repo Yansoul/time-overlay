@@ -82,6 +82,7 @@ const deRootPageContent = {
       subtitle: "Eingabestapel",
       timerSetupTitle: "Timer-Setup",
       durationLabel: "Dauer (Sekunden)",
+      durationMinNotice: "Die Mindestdauer beträgt {min} Sekunden. Auf {min} s angepasst.",
       displayFormatLabel: "Anzeigeformat",
       displayFormatOptions: {
         ss: "SS",

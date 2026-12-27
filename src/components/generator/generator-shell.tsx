@@ -8,6 +8,7 @@ import {
   useCallback,
   useDeferredValue,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -45,11 +46,17 @@ import {
 } from "@/lib/generator/templates";
 import {
   GENERATOR_DURATION_LIMIT_SECONDS,
+  GENERATOR_MIN_DURATION_SECONDS,
 } from "@/lib/generator/defaults";
 import {
   resolveDurationLimitState,
   type DurationLimitState,
 } from "@/lib/generator/duration-limit";
+import {
+  getActiveDurationDraft,
+  resolveDurationDraftCommit,
+  type DurationDraft,
+} from "@/lib/generator/duration-input";
 import { PRO_MAX_DURATION_SECONDS, isProFormat, isProResolution } from "@/lib/pro/entitlements";
 import {
   restorePro,
@@ -306,6 +313,32 @@ export function GeneratorShell({
   const durationLimitStateRef = useRef<DurationLimitState>({
     aboveLimit: false,
   });
+  // The duration field edits raw text and only touches settings on commit
+  // (TM-13). The ref mirrors the state so a commit in the same event as an
+  // edit, or a second commit (Enter, then the blur a paywall causes), reads
+  // the latest draft instead of a stale render.
+  const [durationDraft, setDurationDraftState] = useState<DurationDraft | null>(
+    null,
+  );
+  const durationDraftRef = useRef<DurationDraft | null>(null);
+  const [durationMinAdjusted, setDurationMinAdjusted] = useState(false);
+  // Set when a blur commit clamped a free request above the cap. Clicking
+  // Export (or Live Link, Play, Pop Out) is what blurs the field, so the click
+  // that follows in the same gesture is stopped instead of running with the
+  // clamped value the user has not seen yet. The next pointerdown or keydown
+  // starts a new gesture and clears it.
+  const durationCapBlurRef = useRef(false);
+  useEffect(() => {
+    const clearCapBlur = () => {
+      durationCapBlurRef.current = false;
+    };
+    window.addEventListener("pointerdown", clearCapBlur, true);
+    window.addEventListener("keydown", clearCapBlur, true);
+    return () => {
+      window.removeEventListener("pointerdown", clearCapBlur, true);
+      window.removeEventListener("keydown", clearCapBlur, true);
+    };
+  }, []);
   const [support, setSupport] = useState<LocalExportSupport>(
     () => getCachedLocalExportSupport() ?? getInitialLocalExportSupport(),
   );
@@ -355,6 +388,15 @@ export function GeneratorShell({
   // override a choice the user made themselves.
   const hasUserSelectedFormatRef = useRef(false);
   const deferredSettings = useDeferredValue(settings);
+  // Synchronous mirror of the committed settings. A blur commit and the click
+  // that caused it can run in the same task, before React re-renders, so the
+  // click handler still closes over the old `settings`. Duration commits write
+  // here directly and action handlers read from here; every committed render
+  // syncs it back so other setSettings paths are reflected too.
+  const committedSettingsRef = useRef(settings);
+  useLayoutEffect(() => {
+    committedSettingsRef.current = settings;
+  }, [settings]);
   const exportRuntimeRef = useRef<LazyExportRuntime | null>(null);
   const exportTotalsRef = useRef(0);
   const lastUnsupportedCodeRef = useRef<string | null>(null);
@@ -675,13 +717,20 @@ export function GeneratorShell({
     return exportRuntimeRef.current;
   };
 
+  const writeDurationDraft = (draft: DurationDraft | null) => {
+    if (durationDraftRef.current === draft) {
+      return;
+    }
+    durationDraftRef.current = draft;
+    setDurationDraftState(draft);
+  };
+
   // Most free users who hit the duration cap never clicked the small inline
   // CTA, so surface the paywall once they finish editing the field. Phones
   // without MP4 stay capped at 60s whatever the plan, so skip them.
-  const handleDurationCommit = () => {
+  const maybeAutoOpenDurationPaywall = () => {
     if (
       isPro ||
-      durationLimitHitSeconds === null ||
       durationPaywallAutoOpened ||
       (isMobileDevice && support.supportsMp4 !== true)
     ) {
@@ -691,38 +740,118 @@ export function GeneratorShell({
     openPaywall("duration", "auto");
   };
 
-  const handleDurationChange = (durationSeconds: number) => {
+  // Typing only updates the draft: no clamping, no limit event, no paywall.
+  const handleDurationDraftChange = (text: string) => {
+    writeDurationDraft({
+      text,
+      baseSeconds: committedSettingsRef.current.timer.durationSeconds,
+    });
+    if (
+      durationMinAdjusted &&
+      text !== "" &&
+      Number.parseInt(text, 10) >= GENERATOR_MIN_DURATION_SECONDS
+    ) {
+      setDurationMinAdjusted(false);
+    }
+  };
+
+  /**
+   * Validates the pending draft and applies it. Runs on blur, Enter, and
+   * before any action that reads the duration. Without a draft it is a no-op,
+   * so Enter followed by the blur a paywall causes reports once.
+   * Returns the settings the caller should use and whether a free request
+   * above the cap was clamped by this commit.
+   */
+  const commitDurationDraft = (
+    source: "blur" | "enter" | "action",
+  ): { settings: GeneratorSettings; clampedAboveCap: boolean } => {
+    const committed = committedSettingsRef.current;
+    const draft = getActiveDurationDraft(
+      durationDraftRef.current,
+      committed.timer.durationSeconds,
+    );
+    writeDurationDraft(null);
+    if (!draft) {
+      return { settings: committed, clampedAboveCap: false };
+    }
     const durationLimit = isPro
       ? PRO_MAX_DURATION_SECONDS
       : GENERATOR_DURATION_LIMIT_SECONDS;
-    // The field is not clamped, so a free user sits "above" the cap until they
-    // type back under it. Only the crossing itself is a signal of intent.
+    const result = resolveDurationDraftCommit(draft.text, {
+      minSeconds: GENERATOR_MIN_DURATION_SECONDS,
+      maxSeconds: durationLimit,
+    });
+    // An emptied field falls back to the duration it had before editing.
+    if (result.kind === "restore") {
+      return { settings: committed, clampedAboveCap: false };
+    }
+    const { requestedSeconds } = result;
+    // Only crossing the cap is a signal of intent; repeated requests above it
+    // do not report again until a commit lands back under it.
     const { state: limitState, crossedUp } = resolveDurationLimitState(
       durationLimitStateRef.current,
-      durationSeconds,
+      requestedSeconds,
       durationLimit,
     );
     durationLimitStateRef.current = limitState;
-    if (durationSeconds > durationLimit) {
-      if (!isPro) {
-        setDurationLimitHitSeconds(durationSeconds);
-        if (crossedUp) {
-          trackEvent("duration_limit_hit", {
-            requestedSeconds: durationSeconds,
-          });
-        }
+    setDurationMinAdjusted(result.adjustedToMin);
+    let clampedAboveCap = false;
+    if (result.aboveMax && !isPro) {
+      clampedAboveCap = true;
+      setDurationLimitHitSeconds(requestedSeconds);
+      if (crossedUp) {
+        trackEvent("duration_limit_hit", { requestedSeconds });
       }
-    } else if (durationLimitHitSeconds !== null) {
+      maybeAutoOpenDurationPaywall();
+      if (source === "blur") {
+        durationCapBlurRef.current = true;
+      }
+    } else {
+      // Unconditional: this handler may run from a stale render.
       setDurationLimitHitSeconds(null);
     }
-    updateSettings((current) => ({
-      ...current,
-      timer: {
-        ...current.timer,
-        durationSeconds,
-      },
-    }));
+    const applyDuration = (current: GeneratorSettings) =>
+      normalizeGeneratorSettings(
+        {
+          ...current,
+          timer: { ...current.timer, durationSeconds: requestedSeconds },
+        },
+        { isPro },
+      );
+    setProFallbackReasons([]);
+    const nextSettings = applyDuration(committed);
+    committedSettingsRef.current = nextSettings;
+    // Not a transition: the next render must show the new duration at once.
+    setSettings(applyDuration);
+    return { settings: nextSettings, clampedAboveCap };
   };
+
+  const handleDurationCommit = (source: "blur" | "enter") => {
+    commitDurationDraft(source);
+  };
+
+  /**
+   * Export, Live Link, Play and Pop Out call this first so an unconfirmed
+   * draft is applied before they read the duration. Returns null when the
+   * action should stop because a free request above the cap was just clamped
+   * (the notice and, once per session, the paywall show instead).
+   */
+  const prepareDurationForAction = (): GeneratorSettings | null => {
+    const { settings: nextSettings, clampedAboveCap } =
+      commitDurationDraft("action");
+    if (clampedAboveCap || durationCapBlurRef.current) {
+      durationCapBlurRef.current = false;
+      return null;
+    }
+    return nextSettings;
+  };
+
+  const activeDurationDraft = getActiveDurationDraft(
+    durationDraft,
+    settings.timer.durationSeconds,
+  );
+  const durationInputValue =
+    activeDurationDraft?.text ?? String(settings.timer.durationSeconds);
 
   const handleDisplayFormatChange = (displayFormat: TimerDisplayFormat) => {
     updateSettings(
@@ -2636,9 +2765,31 @@ export function GeneratorShell({
   const handleExport = async () => {
     // A synchronous ref closes the tiny gap before React commits disabled=true,
     // so a double click cannot start two jobs against the same worker.
-    if (isExportingRef.current || exportAdvisory.severity === "error") {
+    if (isExportingRef.current) {
       return;
     }
+    const preparedSettings = prepareDurationForAction();
+    if (!preparedSettings) {
+      return;
+    }
+    // The advisory memo describes the rendered settings; a draft committed by
+    // this click needs its own check (e.g. the 60s cap on phones).
+    const advisory =
+      preparedSettings === settings
+        ? exportAdvisory
+        : getExportAdvisory(
+            preparedSettings,
+            support,
+            clientEnvironment.deviceType,
+          );
+    if (advisory.severity === "error") {
+      return;
+    }
+    await runExport(preparedSettings);
+  };
+
+  // `settings` here is the snapshot the export was started with.
+  const runExport = async (settings: GeneratorSettings) => {
     // Free users may select and preview Pro templates, but the export click is
     // where the paywall intercepts (spec 6.1).
     if (getProExportBlockReason(settings.templateId, isPro) === "template") {
@@ -2971,6 +3122,7 @@ export function GeneratorShell({
             onToggleSafeArea={handleToggleSafeArea}
             locale={isEnabledLocale(liveLinkLocale) ? liveLinkLocale : "en"}
             popOutSourcePage={popOutSourcePage}
+            prepareAction={prepareDurationForAction}
           />
         </div>
         <div className="xl:col-start-1 xl:row-start-1">
@@ -3000,9 +3152,18 @@ export function GeneratorShell({
             proBadgeLabel={
               ui.pro?.proBadgeLabel ?? DEFAULT_PRO_BADGE_LABEL
             }
+            durationMinNotice={
+              durationMinAdjusted
+                ? ui.controlPanel.durationMinNotice.replaceAll(
+                    "{min}",
+                    String(GENERATOR_MIN_DURATION_SECONDS),
+                  )
+                : null
+            }
+            durationInputValue={durationInputValue}
             onUnlockPro={() => openPaywall("duration", "inline")}
             uploadedFontName={uploadedFont?.family ?? null}
-            onDurationChange={handleDurationChange}
+            onDurationDraftChange={handleDurationDraftChange}
             onDurationCommit={handleDurationCommit}
             onDisplayFormatChange={handleDisplayFormatChange}
             onResolutionPresetChange={handleResolutionPresetChange}
@@ -3040,7 +3201,11 @@ export function GeneratorShell({
             etaMs={etaMs}
             previewBitmap={previewBitmap}
             isMobile={isMobileDevice}
-            onOpenLiveLink={() => setLiveLinkOpen(true)}
+            onOpenLiveLink={() => {
+              if (prepareDurationForAction()) {
+                setLiveLinkOpen(true);
+              }
+            }}
             onUnlockPro={
               isPro
                 ? undefined

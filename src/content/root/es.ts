@@ -82,6 +82,7 @@ const esRootPageContent = {
       subtitle: "Pila de entrada",
       timerSetupTitle: "Configuración del temporizador",
       durationLabel: "Duración (segundos)",
+      durationMinNotice: "La duración mínima es de {min} segundos. Se ajustó a {min} s.",
       displayFormatLabel: "Formato de visualización",
       displayFormatOptions: {
         ss: "SS",

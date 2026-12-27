@@ -79,6 +79,7 @@ const nlRootPageContent = {
       subtitle: "Inputstack",
       timerSetupTitle: "Timerinstelling",
       durationLabel: "Duur (seconden)",
+      durationMinNotice: "De minimale duur is {min} seconden. Aangepast naar {min} s.",
       displayFormatLabel: "Weergaveformaat",
       displayFormatOptions: {
         ss: "SS",

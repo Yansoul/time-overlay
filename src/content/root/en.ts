@@ -81,6 +81,7 @@ const enRootPageContent = {
       subtitle: "Input stack",
       timerSetupTitle: "Timer setup",
       durationLabel: "Duration (seconds)",
+      durationMinNotice: "Minimum duration is {min} seconds. Adjusted to {min}s.",
       displayFormatLabel: "Display format",
       displayFormatOptions: {
         ss: "SS",

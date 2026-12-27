@@ -78,6 +78,7 @@ const zhHantRootPageContent = {
       subtitle: "輸入堆疊",
       timerSetupTitle: "計時器設定",
       durationLabel: "時長（秒）",
+      durationMinNotice: "時長最短為 {min} 秒，已調整為 {min} 秒。",
       displayFormatLabel: "顯示格式",
       displayFormatOptions: {
         ss: "SS",

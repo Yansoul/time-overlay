@@ -79,6 +79,7 @@ const arRootPageContent = {
       subtitle: "طبقة الإدخال",
       timerSetupTitle: "إعداد المؤقت",
       durationLabel: "المدة (بالثواني)",
+      durationMinNotice: "الحد الأدنى للمدة هو {min} ثوانٍ. تم الضبط على {min} ثوانٍ.",
       displayFormatLabel: "صيغة العرض",
       displayFormatOptions: {
         ss: "SS",

@@ -1,5 +1,5 @@
 import { Upload, X } from "lucide-react";
-import { useRef } from "react";
+import { useId, useRef } from "react";
 
 import { ColorPicker } from "@/components/generator/color-picker";
 import type {
@@ -18,7 +18,13 @@ import {
   GENERATOR_DURATION_LIMIT_SECONDS,
   GENERATOR_MIN_DURATION_SECONDS,
 } from "@/lib/generator/defaults";
+import {
+  sanitizeDurationDraft,
+  stepDurationDraft,
+} from "@/lib/generator/duration-input";
 import { isProResolution } from "@/lib/pro/entitlements";
+
+export type DurationCommitSource = "blur" | "enter";
 
 type ControlPanelProps = {
   settings: GeneratorSettings;
@@ -30,14 +36,22 @@ type ControlPanelProps = {
   durationLimitNotice?: string | null;
   // Label for the inline upgrade CTA shown next to durationLimitNotice.
   durationUpsellCtaLabel?: string | null;
+  // Shown under the duration input after a request below the minimum was
+  // raised to it on commit.
+  durationMinNotice?: string | null;
+  // Raw text in the duration field. While the user edits, this is their draft
+  // (it may be empty or out of range); otherwise the committed duration.
+  durationInputValue: string;
   // Pro badge shown on resolution presets that need Pro (4K).
   proBadgeLabel?: string;
   uploadedFontName: string | null;
-  onDurationChange: (durationSeconds: number) => void;
+  // Receives every edit as raw digits. Nothing is validated or clamped here.
+  onDurationDraftChange: (text: string) => void;
   onDirectionChange?: (direction: TimerDirection) => void;
   showDirectionToggle?: boolean;
-  // Fires when the user finishes editing the duration (blur or Enter).
-  onDurationCommit?: () => void;
+  // Fires when the user finishes editing the duration (blur or Enter); the
+  // draft is validated, clamped and applied only then.
+  onDurationCommit: (source: DurationCommitSource) => void;
   // Opens the Pro paywall with the "duration" trigger when the notice shows.
   onUnlockPro?: () => void;
   onDisplayFormatChange: (displayFormat: TimerDisplayFormat) => void;
@@ -61,9 +75,11 @@ export function ControlPanel({
   maxDurationSeconds = GENERATOR_DURATION_LIMIT_SECONDS,
   durationLimitNotice = null,
   durationUpsellCtaLabel = null,
+  durationMinNotice = null,
+  durationInputValue,
   proBadgeLabel = "Pro",
   uploadedFontName,
-  onDurationChange,
+  onDurationDraftChange,
   onDirectionChange,
   showDirectionToggle = false,
   onDurationCommit,
@@ -79,6 +95,7 @@ export function ControlPanel({
   onAudioVariantChange,
 }: ControlPanelProps) {
   const fontInputRef = useRef<HTMLInputElement | null>(null);
+  const durationMinNoticeId = useId();
 
   const handleUploadClick = () => {
     fontInputRef.current?.click();
@@ -145,20 +162,61 @@ export function ControlPanel({
           ) : null}
           <label className="mt-4 block text-sm font-medium text-foreground">
             {ui.durationLabel}
+            {/* A text field with a numeric keypad instead of type="number":
+                number inputs report "" for partial values, change on scroll
+                and differ across browsers, which made mid-edit states
+                impossible to keep. */}
             <input
               className={fieldClassName}
-              onChange={(event) => onDurationChange(Number(event.target.value))}
-              onBlur={onDurationCommit}
-              onKeyDown={(event) => {
-                if (event.key === "Enter") onDurationCommit?.();
+              data-testid="duration-input"
+              onChange={(event) => {
+                const text = sanitizeDurationDraft(event.target.value);
+                if (text !== null) onDurationDraftChange(text);
               }}
-              value={settings.timer.durationSeconds}
-              min={GENERATOR_MIN_DURATION_SECONDS}
-              max={durationMax}
-              step={1}
-              type="number"
+              onBlur={() => onDurationCommit("blur")}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") {
+                  event.preventDefault();
+                  onDurationCommit("enter");
+                  return;
+                }
+                if (event.key === "ArrowUp" || event.key === "ArrowDown") {
+                  event.preventDefault();
+                  onDurationDraftChange(
+                    stepDurationDraft(
+                      durationInputValue,
+                      settings.timer.durationSeconds,
+                      event.key === "ArrowUp" ? 1 : -1,
+                      {
+                        minSeconds: GENERATOR_MIN_DURATION_SECONDS,
+                        maxSeconds: durationMax,
+                      },
+                    ),
+                  );
+                }
+              }}
+              value={durationInputValue}
+              type="text"
+              inputMode="numeric"
+              pattern="[0-9]*"
+              enterKeyHint="done"
+              autoComplete="off"
+              aria-describedby={
+                durationMinNotice ? durationMinNoticeId : undefined
+              }
             />
           </label>
+          <p
+            id={durationMinNoticeId}
+            className={
+              durationMinNotice ? "mt-2 text-[12px] leading-5 text-secondary" : "sr-only"
+            }
+            data-testid="duration-min-notice"
+            role="status"
+            aria-live="polite"
+          >
+            {durationMinNotice}
+          </p>
           {durationLimitNotice ? (
             <p
               className="mt-2 text-[12px] leading-5 text-secondary"

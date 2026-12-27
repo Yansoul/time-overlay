@@ -38,13 +38,16 @@ vi.mock("@/lib/generator/feature-detection", async (importOriginal) => {
 let root: Root | null = null;
 let container: HTMLDivElement;
 
+// Type a value and confirm it (TM-13: the field only validates on commit).
 function setNumber(input: HTMLInputElement, value: number) {
   const setter = Object.getOwnPropertyDescriptor(
     HTMLInputElement.prototype,
     "value",
   )?.set;
+  input.focus();
   setter?.call(input, String(value));
   input.dispatchEvent(new Event("input", { bubbles: true }));
+  input.blur();
 }
 
 function durationHits() {
@@ -53,7 +56,7 @@ function durationHits() {
     .map(([, payload]) => (payload as { requestedSeconds: number }).requestedSeconds);
 }
 
-describe("duration_limit_hit crossing", () => {
+describe("duration_limit_hit crossing (per committed value)", () => {
   beforeEach(async () => {
     (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
     window.localStorage.clear();
@@ -74,8 +77,10 @@ describe("duration_limit_hit crossing", () => {
     vi.resetAllMocks();
   });
 
-  it("reports one hit per crossing, not one per keystroke", async () => {
-    const input = container.querySelector<HTMLInputElement>("input[type=number]");
+  it("reports one hit per crossing, not one per commit above the cap", async () => {
+    const input = container.querySelector<HTMLInputElement>(
+      '[data-testid="duration-input"]',
+    );
     expect(input).not.toBeNull();
 
     for (const value of [320, 600, 900, 1200]) {
@@ -90,7 +95,9 @@ describe("duration_limit_hit crossing", () => {
   });
 
   it("does not report while the field stays at or below the cap", async () => {
-    const input = container.querySelector<HTMLInputElement>("input[type=number]")!;
+    const input = container.querySelector<HTMLInputElement>(
+      '[data-testid="duration-input"]',
+    )!;
     for (const value of [60, 120, 300]) {
       await act(async () => setNumber(input, value));
     }

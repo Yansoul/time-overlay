@@ -79,6 +79,7 @@ const thRootPageContent = {
       subtitle: "ชุดค่าป้อนเข้า",
       timerSetupTitle: "ตั้งค่าไทเมอร์",
       durationLabel: "ระยะเวลา (วินาที)",
+      durationMinNotice: "ระยะเวลาขั้นต่ำคือ {min} วินาที ปรับเป็น {min} วินาทีแล้ว",
       displayFormatLabel: "รูปแบบการแสดงผล",
       displayFormatOptions: {
         ss: "SS",

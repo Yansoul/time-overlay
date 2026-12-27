@@ -79,6 +79,7 @@ const svRootPageContent = {
       subtitle: "Inmatningsstack",
       timerSetupTitle: "Timerinställning",
       durationLabel: "Längd (sekunder)",
+      durationMinNotice: "Minsta längd är {min} sekunder. Justerad till {min} s.",
       displayFormatLabel: "Visningsformat",
       displayFormatOptions: {
         ss: "SS",

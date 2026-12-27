@@ -15,7 +15,8 @@ import type {
 type QuickPopOutButtonProps = {
   locale?: EnabledLocale;
   sourcePage: PopupSourcePage;
-  getLaunchConfig: () => Partial<PopupTimerConfig>;
+  // Returning null cancels the launch (e.g. the host page blocked the action).
+  getLaunchConfig: () => Partial<PopupTimerConfig> | null;
   className?: string;
 };
 
@@ -39,6 +40,9 @@ export function QuickPopOutButton({
       return;
     }
     const config = getLaunchConfig();
+    if (!config) {
+      return;
+    }
     void host.launch({
       configOverride: {
         ...config,

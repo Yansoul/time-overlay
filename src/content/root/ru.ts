@@ -82,6 +82,7 @@ const ruRootPageContent = {
       subtitle: "Входные настройки",
       timerSetupTitle: "Настройка таймера",
       durationLabel: "Длительность (секунды)",
+      durationMinNotice: "Минимальная длительность {min} секунды. Установлено {min} с.",
       displayFormatLabel: "Формат отображения",
       displayFormatOptions: {
         ss: "SS",

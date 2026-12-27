@@ -34,6 +34,9 @@ type PreviewPanelProps = {
   onToggleSafeArea: () => void;
   locale?: EnabledLocale;
   popOutSourcePage?: PopupSourcePage;
+  // Applies an unconfirmed duration draft before Play or Pop Out reads the
+  // duration. Returns null when the action should stop (free cap clamp).
+  prepareAction?: () => GeneratorSettings | null;
 };
 
 export function PreviewPanel({
@@ -42,6 +45,7 @@ export function PreviewPanel({
   onToggleSafeArea,
   locale = "en",
   popOutSourcePage = "home",
+  prepareAction,
 }: PreviewPanelProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const rafRef = useRef<number | null>(null);
@@ -230,7 +234,11 @@ export function PreviewPanel({
   }, [displayText, elapsedSeconds, settings]);
 
   const handlePlay = () => {
-    if (elapsedSeconds >= settings.timer.durationSeconds) {
+    const playSettings = prepareAction ? prepareAction() : settings;
+    if (!playSettings) {
+      return;
+    }
+    if (elapsedSeconds >= playSettings.timer.durationSeconds) {
       setElapsedSeconds(0);
       startedAtRef.current = null;
     }
@@ -262,9 +270,13 @@ export function PreviewPanel({
             sourcePage={popOutSourcePage}
             className="absolute right-2.5 top-2.5 z-20"
             getLaunchConfig={() => {
+              const launchSettings = prepareAction ? prepareAction() : settings;
+              if (!launchSettings) {
+                return null;
+              }
               const mappedTheme =
-                settings.canvas.backgroundMode === "solid" &&
-                settings.canvas.backgroundColor.toLowerCase() === "#ffffff"
+                launchSettings.canvas.backgroundMode === "solid" &&
+                launchSettings.canvas.backgroundColor.toLowerCase() === "#ffffff"
                   ? "light"
                   : "dark";
               if (isCountup) {
@@ -272,7 +284,7 @@ export function PreviewPanel({
                   mode: "stopwatch",
                   durationSec: Math.max(
                     1,
-                    Math.round(settings.timer.durationSeconds),
+                    Math.round(launchSettings.timer.durationSeconds),
                   ),
                   initialElapsedMs: Math.max(
                     0,
@@ -286,18 +298,18 @@ export function PreviewPanel({
                 1,
                 Math.round(
                   getRemainingDurationSeconds(
-                    settings.timer.durationSeconds,
+                    launchSettings.timer.durationSeconds,
                     elapsedSeconds,
                   ),
                 ),
               );
               const useRemaining =
-                elapsedSeconds > 0 && remaining < settings.timer.durationSeconds;
+                elapsedSeconds > 0 && remaining < launchSettings.timer.durationSeconds;
               return {
                 mode: "countdown",
                 durationSec: useRemaining
                   ? remaining
-                  : Math.max(1, Math.round(settings.timer.durationSeconds)),
+                  : Math.max(1, Math.round(launchSettings.timer.durationSeconds)),
                 theme: mappedTheme,
                 autoStart: true,
               };

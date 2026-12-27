@@ -79,6 +79,7 @@ const hiRootPageContent = {
       subtitle: "इनपुट स्टैक",
       timerSetupTitle: "टाइमर सेटअप",
       durationLabel: "अवधि (सेकंड)",
+      durationMinNotice: "न्यूनतम अवधि {min} सेकंड है। इसे {min} सेकंड कर दिया गया है।",
       displayFormatLabel: "डिस्प्ले फॉर्मैट",
       displayFormatOptions: {
         ss: "SS",

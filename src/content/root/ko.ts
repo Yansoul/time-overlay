@@ -82,6 +82,7 @@ const koRootPageContent = {
       subtitle: "입력 스택",
       timerSetupTitle: "타이머 설정",
       durationLabel: "길이(초)",
+      durationMinNotice: "최소 길이는 {min}초입니다. {min}초로 조정했습니다.",
       displayFormatLabel: "표시 형식",
       displayFormatOptions: {
         ss: "SS",

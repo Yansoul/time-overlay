@@ -19,12 +19,27 @@ export type DurationDraft = {
 };
 
 /**
- * Accepts digits only (surrounding whitespace from a paste is trimmed).
- * Returns null when the text should be rejected, so the field keeps its
- * previous draft instead of showing letters, signs or decimals.
+ * CJK input methods type and paste full-width digits (U+FF10..U+FF19), and
+ * Arabic keyboards type Arabic-Indic (U+0660..U+0669) or Eastern
+ * Arabic-Indic (U+06F0..U+06F9) digits. Map them all to ASCII 0-9.
+ */
+function toAsciiDigits(text: string): string {
+  return text.replace(/[\uFF10-\uFF19\u0660-\u0669\u06F0-\u06F9]/g, (digit) => {
+    const code = digit.charCodeAt(0);
+    if (code >= 0xff10) return String(code - 0xff10);
+    if (code >= 0x06f0) return String(code - 0x06f0);
+    return String(code - 0x0660);
+  });
+}
+
+/**
+ * Accepts digits only (surrounding whitespace from a paste is trimmed, and
+ * full-width or Arabic-Indic digits become ASCII). Returns null when the text
+ * should be rejected, so the field keeps its previous draft instead of
+ * showing letters, signs or decimals.
  */
 export function sanitizeDurationDraft(raw: string): string | null {
-  const text = raw.trim();
+  const text = toAsciiDigits(raw.trim());
   if (!/^\d*$/.test(text) || text.length > MAX_DRAFT_DIGITS) {
     return null;
   }

@@ -8,6 +8,7 @@ import {
   useCallback,
   useDeferredValue,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -387,6 +388,15 @@ export function GeneratorShell({
   // override a choice the user made themselves.
   const hasUserSelectedFormatRef = useRef(false);
   const deferredSettings = useDeferredValue(settings);
+  // Synchronous mirror of the committed settings. A blur commit and the click
+  // that caused it can run in the same task, before React re-renders, so the
+  // click handler still closes over the old `settings`. Duration commits write
+  // here directly and action handlers read from here; every committed render
+  // syncs it back so other setSettings paths are reflected too.
+  const committedSettingsRef = useRef(settings);
+  useLayoutEffect(() => {
+    committedSettingsRef.current = settings;
+  }, [settings]);
   const exportRuntimeRef = useRef<LazyExportRuntime | null>(null);
   const exportTotalsRef = useRef(0);
   const lastUnsupportedCodeRef = useRef<string | null>(null);
@@ -734,7 +744,7 @@ export function GeneratorShell({
   const handleDurationDraftChange = (text: string) => {
     writeDurationDraft({
       text,
-      baseSeconds: settings.timer.durationSeconds,
+      baseSeconds: committedSettingsRef.current.timer.durationSeconds,
     });
     if (
       durationMinAdjusted &&
@@ -755,13 +765,14 @@ export function GeneratorShell({
   const commitDurationDraft = (
     source: "blur" | "enter" | "action",
   ): { settings: GeneratorSettings; clampedAboveCap: boolean } => {
+    const committed = committedSettingsRef.current;
     const draft = getActiveDurationDraft(
       durationDraftRef.current,
-      settings.timer.durationSeconds,
+      committed.timer.durationSeconds,
     );
     writeDurationDraft(null);
     if (!draft) {
-      return { settings, clampedAboveCap: false };
+      return { settings: committed, clampedAboveCap: false };
     }
     const durationLimit = isPro
       ? PRO_MAX_DURATION_SECONDS
@@ -772,7 +783,7 @@ export function GeneratorShell({
     });
     // An emptied field falls back to the duration it had before editing.
     if (result.kind === "restore") {
-      return { settings, clampedAboveCap: false };
+      return { settings: committed, clampedAboveCap: false };
     }
     const { requestedSeconds } = result;
     // Only crossing the cap is a signal of intent; repeated requests above it
@@ -795,7 +806,8 @@ export function GeneratorShell({
       if (source === "blur") {
         durationCapBlurRef.current = true;
       }
-    } else if (durationLimitHitSeconds !== null) {
+    } else {
+      // Unconditional: this handler may run from a stale render.
       setDurationLimitHitSeconds(null);
     }
     const applyDuration = (current: GeneratorSettings) =>
@@ -807,10 +819,11 @@ export function GeneratorShell({
         { isPro },
       );
     setProFallbackReasons([]);
-    // Not a transition: a click right after this commit must see the new
-    // duration.
+    const nextSettings = applyDuration(committed);
+    committedSettingsRef.current = nextSettings;
+    // Not a transition: the next render must show the new duration at once.
     setSettings(applyDuration);
-    return { settings: applyDuration(settings), clampedAboveCap };
+    return { settings: nextSettings, clampedAboveCap };
   };
 
   const handleDurationCommit = (source: "blur" | "enter") => {

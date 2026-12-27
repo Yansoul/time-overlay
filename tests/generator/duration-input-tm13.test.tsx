@@ -42,6 +42,34 @@ vi.mock("@/lib/generator/feature-detection", async (importOriginal) => {
   };
 });
 
+// jsdom has no Document Picture-in-Picture or popup windows; capture the
+// launch config the Pop Out button hands to the popup host instead.
+const { popupLaunch } = vi.hoisted(() => ({ popupLaunch: vi.fn(async () => {}) }));
+vi.mock("@/components/popup-timer/use-popup-timer-host", () => ({
+  usePopupTimerHost: () => ({
+    activeRenderMode: null,
+    popupBlocked: false,
+    launch: popupLaunch,
+    focusFloating: () => undefined,
+    prewarmVideoPipNow: () => undefined,
+    clearPopupBlocked: () => undefined,
+  }),
+}));
+
+function popOutButton() {
+  return container.querySelector<HTMLButtonElement>(
+    'button[data-testid^="quick-pop-out-"]',
+  )!;
+}
+
+function popOutDurations() {
+  return popupLaunch.mock.calls.map(
+    (call) =>
+      (call as unknown as [{ configOverride: { durationSec: number } }])[0]
+        .configOverride.durationSec,
+  );
+}
+
 const PRO_STORAGE_KEY = "timeoverlay.pro.v1";
 
 let root: Root;
@@ -204,6 +232,7 @@ afterEach(async () => {
   container.remove();
   window.localStorage.clear();
   trackEvent.mockReset();
+  popupLaunch.mockClear();
 });
 
 describe.each(VARIANTS)("TM-13 duration field ($name)", ({ props }) => {
@@ -345,6 +374,89 @@ describe.each(VARIANTS)("TM-13 duration field ($name)", ({ props }) => {
     expect(minNotice()).toBe("");
     expect(paywallOpen()).toBe(false);
     expect(eventsNamed("duration_limit_hit")).toEqual([]);
+  });
+
+  it("accepts full-width and Arabic-Indic digits, typed or pasted", async () => {
+    await mountShell(props);
+    await focus();
+    // A CJK input method commits each full-width digit as it is typed.
+    await act(async () => setRaw("\uFF11"));
+    expect(input().value).toBe("1");
+    await act(async () => setRaw("1\uFF12"));
+    expect(input().value).toBe("12");
+    await act(async () => setRaw("12\uFF10"));
+    expect(input().value).toBe("120");
+    await blur();
+    expect(input().value).toBe("120");
+
+    await focus();
+    await act(async () => setRaw(" \uFF19\uFF10 "));
+    expect(input().value).toBe("90");
+    await blur();
+    expect(input().value).toBe("90");
+
+    await focus();
+    await act(async () => setRaw("\u0664\u0665"));
+    expect(input().value).toBe("45");
+    await act(async () => setRaw("\u06F6\u06F0"));
+    expect(input().value).toBe("60");
+    await blur();
+    expect(input().value).toBe("60");
+    expect(eventsNamed("duration_limit_hit")).toEqual([]);
+  });
+
+  it("blur and an Export click in the same task export the new 120", async () => {
+    await mountShell(props);
+    await focus();
+    await typeDigits("120", { selectAll: true });
+    // No re-render between the blur commit and the click: the click handler
+    // still closes over the 30s settings.
+    await act(async () => {
+      input().blur();
+      exportButton().click();
+    });
+    expect(exportAttempts()[0]).toBe(120);
+    expect(input().value).toBe("120");
+  });
+
+  it("blur and a Pop Out click in the same task launch with the new 120", async () => {
+    await mountShell(props);
+    await focus();
+    await typeDigits("120", { selectAll: true });
+    await act(async () => {
+      input().blur();
+      popOutButton().click();
+    });
+    expect(popOutDurations()).toEqual([120]);
+  });
+
+  it("blur and an Export click in the same task with 600 stop the export", async () => {
+    await mountShell(props);
+    await focus();
+    await typeDigits("600", { selectAll: true });
+    await act(async () => {
+      window.dispatchEvent(new Event("pointerdown"));
+      input().blur();
+      exportButton().click();
+    });
+    expect(exportAttempts()).toEqual([]);
+    expect(input().value).toBe("300");
+    expect(eventsNamed("duration_limit_hit")).toHaveLength(1);
+  });
+
+  it("Pop Out without leaving the field uses 120 and stops on 600", async () => {
+    await mountShell(props);
+    await focus();
+    await typeDigits("120", { selectAll: true });
+    await act(async () => popOutButton().click());
+    expect(popOutDurations()).toEqual([120]);
+
+    await focus();
+    await typeDigits("600", { selectAll: true });
+    await act(async () => popOutButton().click());
+    expect(popOutDurations()).toEqual([120]);
+    expect(input().value).toBe("300");
+    expect(eventsNamed("duration_limit_hit")).toHaveLength(1);
   });
 
   it("ignores letters, signs and decimals but accepts a pasted number", async () => {

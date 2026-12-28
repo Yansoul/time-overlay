@@ -62,6 +62,15 @@ function setTouch({ coarse = false, ios = false }) {
   })) as unknown as typeof window.matchMedia;
   vi.stubGlobal("CSS", { supports: (name: string) => ios && name === "-webkit-touch-callout" });
 }
+function setReadyState(value: DocumentReadyState) {
+  Object.defineProperty(document, "readyState", { configurable: true, get: () => value });
+}
+function allowPvuvStorage() {
+  document.cookie = "_pv_id=visitor-1; Path=/; Secure";
+}
+const cookieWrites: string[] = [];
+const cookieProperty = Object.getOwnPropertyDescriptor(Document.prototype, "cookie")!;
+
 async function render(node: React.ReactNode) {
   await act(async () => root.render(node));
 }
@@ -79,10 +88,20 @@ beforeEach(() => {
   shell.loaded = false;
   resetHomeEntryExposure();
   setVisibility("visible");
+  setReadyState("complete");
   setTouch({});
   for (const name of ["_pv_id", "to_home_entry"]) {
     document.cookie = `${name}=; Max-Age=0; Path=/; Secure`;
   }
+  cookieWrites.length = 0;
+  Object.defineProperty(document, "cookie", {
+    configurable: true,
+    get: () => cookieProperty.get!.call(document),
+    set: (value: string) => {
+      cookieWrites.push(value);
+      cookieProperty.set!.call(document, value);
+    },
+  });
   localStorage.clear();
   sessionStorage.clear();
   container = document.createElement("div");
@@ -149,17 +168,67 @@ describe("TM-15 exposure", () => {
 });
 
 describe("TM-15 storage", () => {
-  it.each(VARIANTS)("keeps %s where PVUV may store its own identifier", async (variant) => {
-    document.cookie = "_pv_id=visitor-1; Path=/; Secure";
+  const writes = () => cookieWrites.filter((value) => value.startsWith("to_home_entry="));
+
+  it.each(VARIANTS)("keeps %s for 30 days, site wide, on HTTPS", async (variant) => {
+    allowPvuvStorage();
     await render(<HomeEntryExposure {...assignment(variant)} />);
     expect(document.cookie).toContain(`to_home_entry=${variant}`);
+    expect(writes()).toEqual([
+      `to_home_entry=${variant}; Max-Age=2592000; Path=/; SameSite=Lax; Secure`,
+    ]);
+  });
+
+  it("writes the same group again on the next visit, which renews it", async () => {
+    allowPvuvStorage();
+    await render(<HomeEntryExposure {...assignment("control")} />);
+    await newPageLoad();
+    await render(<HomeEntryExposure {...assignment("control")} />);
+    expect(writes()).toHaveLength(2);
+    expect(writes()[1]).toContain("Max-Age=2592000");
+  });
+
+  it.each(["DOMContentLoaded", "load"])("waits for PVUV's decision and writes at %s", async (moment) => {
+    setReadyState("interactive");
+    delete window.pvuv;
+    document.cookie = "_pv_id=visitor-1; Path=/; Secure";
+    await render(<HomeEntryExposure {...assignment("control")} />);
+    // The exposure is queued. PVUV has not run, so an old identifier is no answer yet.
+    expect((window as Window).pvuv?.q).toHaveLength(1);
+    expect(writes()).toEqual([]);
+
+    window.pvuv = pvuv;
+    if (moment === "load") setReadyState("complete");
+    (moment === "load" ? window : document).dispatchEvent(new Event(moment));
+    expect(writes()).toHaveLength(1);
+    window.dispatchEvent(new Event("load"));
+    expect(writes()).toHaveLength(1);
+  });
+
+  it("does not wait for load once PVUV has decided", async () => {
+    setReadyState("interactive");
+    allowPvuvStorage();
+    await render(<HomeEntryExposure {...assignment("control")} />);
+    expect(sent("exposure")).toHaveLength(1);
+    expect(writes()).toHaveLength(1);
+  });
+
+  it("writes nothing until a background tab is shown", async () => {
+    allowPvuvStorage();
+    setVisibility("hidden");
+    await render(<HomeEntryExposure {...assignment("control")} />);
+    window.dispatchEvent(new Event("load"));
+    expect(writes()).toEqual([]);
+    setVisibility("visible");
+    document.dispatchEvent(new Event("visibilitychange"));
+    expect(writes()).toHaveLength(1);
   });
 
   it.each([
     ["the visitor is in Europe", true, false],
     ["PVUV stored nothing", false, true],
   ])("writes nothing and removes an earlier group when %s", async (_name, pvuvId, mayStore) => {
-    if (pvuvId) document.cookie = "_pv_id=visitor-1; Path=/; Secure";
+    if (pvuvId) allowPvuvStorage();
     const cookieBefore = document.cookie;
     await render(<HomeEntryExposure {...assignment("use_case_entry", { mayStore })} />);
     expect(document.cookie).toBe(cookieBefore);
@@ -220,26 +289,54 @@ describe("TM-15 entries", () => {
     }
   });
 
-  it("finishes an early click once the editor has loaded", async () => {
+  it("shows that the entries are not ready yet, then finishes an early click once", async () => {
+    const states = () =>
+      ["live", "edit", "popup"].map((entry) => button(entry).dataset.state);
+    const hint = (entry: string) =>
+      [...button(entry).querySelectorAll("span.col-start-1")]
+        .filter((node) => !node.classList.contains("invisible"))
+        .map((node) => node.textContent);
     await render(shellNode());
+    expect(states()).toEqual(["loading", "loading", "loading"]);
+    expect(hint("live")).toEqual(["Getting ready"]);
     expect(button("popup").disabled).toBe(true);
-    button("live").click();
+
+    await act(async () => { for (let index = 0; index < 3; index += 1) button("live").click(); });
+    await act(async () => button("live").click());
+    expect(states()).toEqual(["opening", "loading", "loading"]);
+    expect(hint("live")).toEqual(["Opening soon"]);
     expect(shell.actions.live).not.toHaveBeenCalled();
+    expect(sent("home_entry_clicked")).toEqual([{ entry: "live" }]);
+
     shell.loaded = true;
     await render(shellNode());
     expect(shell.actions.live).toHaveBeenCalledTimes(1);
+    expect(states()).toEqual(["ready", "ready", "ready"]);
+    expect(hint("live")).toEqual(["Copy a link for OBS"]);
     expect(button("popup").disabled).toBe(false);
     await render(shellNode());
     expect(shell.actions.live).toHaveBeenCalledTimes(1);
     expect(sent("home_entry_clicked")).toEqual([{ entry: "live" }]);
   });
 
-  it("does not report clicks on a forced visit", async () => {
+  it("opens the last of two different early clicks and reports both", async () => {
+    await render(shellNode());
+    await act(async () => { button("live").click(); button("edit").click(); });
     shell.loaded = true;
-    await render(shellNode(false));
+    await render(shellNode());
+    expect(shell.actions.live).not.toHaveBeenCalled();
+    expect(shell.actions.edit).toHaveBeenCalledTimes(1);
+    expect(sent("home_entry_clicked")).toEqual([{ entry: "live" }, { entry: "edit" }]);
+  });
+
+  it.each([[true, 0], [false, 1]])("on the homepage, a forced visit (%s) reports %i clicks", async (forced, reports) => {
+    shell.loaded = true;
+    await render(
+      <RootPage locale="en" content={en} homeEntry={assignment("use_case_entry", { forced })} />,
+    );
     button("edit").click();
     expect(shell.actions.edit).toHaveBeenCalledTimes(1);
-    expect(pvuv).not.toHaveBeenCalled();
+    expect(sent("home_entry_clicked")).toHaveLength(reports);
   });
 
   it("passes the editor nothing new without the entries", async () => {

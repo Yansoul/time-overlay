@@ -89,6 +89,30 @@ it("live shows the copy button and leaves copying to the visitor", async () => {
   expect(events().filter((name) => name === "live_link_copied")).toHaveLength(1);
 });
 
+it.each([
+  ["the entry", 160, true],
+  ["the entry", 700, false],
+  ["the Live Link button", 160, false],
+])("a click on the backdrop after opening from %s, %i ms later", async (opener, delay, staysOpen) => {
+  let now = 1000;
+  vi.spyOn(performance, "now").mockImplementation(() => now);
+  // The other opener first, so its setting cannot leak into this one.
+  const byButton = () => container.querySelector<HTMLButtonElement>("[data-live-link-opener]")!.click();
+  const byEntry = () => actions.current!.live();
+  const dialog = () => container.querySelector<HTMLElement>('[role="dialog"]');
+  const [first, second] = opener === "the entry" ? [byButton, byEntry] : [byEntry, byButton];
+  await act(async () => first());
+  now += 5000;
+  await act(async () => dialog()!.click());
+  expect(dialog()).toBeNull();
+
+  await act(async () => second());
+  now += delay;
+  await act(async () => dialog()!.click());
+  expect(dialog() !== null).toBe(staysOpen);
+  vi.mocked(performance.now).mockRestore();
+});
+
 it("edit brings the export button into view and leaves exporting to the visitor", async () => {
   const start = container.querySelector<HTMLButtonElement>('[data-export-action="start"]')!;
   const exportClicked = vi.fn();

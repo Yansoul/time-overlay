@@ -3,6 +3,7 @@
 import { useEffect } from "react";
 
 import {
+  hasPvuvDecidedStorage,
   isTouchTablet,
   storeHomeEntryVariant,
   trackHomeEntryExposure,
@@ -23,6 +24,19 @@ export function HomeEntryExposure({
       return;
     }
 
+    // Not before PVUV's deferred script has decided what it may store. It runs
+    // before DOMContentLoaded; by load, a script that never ran means no.
+    const store = () => {
+      if (hasPvuvDecidedStorage() || document.readyState === "complete") {
+        stopWaiting();
+        storeHomeEntryVariant(variant, mayStore);
+      }
+    };
+    const stopWaiting = () => {
+      document.removeEventListener("DOMContentLoaded", store);
+      window.removeEventListener("load", store);
+    };
+
     // A tab opened in the background has not shown the homepage yet.
     const report = () => {
       if (document.visibilityState !== "visible") {
@@ -30,21 +44,16 @@ export function HomeEntryExposure({
       }
       document.removeEventListener("visibilitychange", report);
       trackHomeEntryExposure(variant);
+      document.addEventListener("DOMContentLoaded", store);
+      window.addEventListener("load", store);
+      store();
     };
     document.addEventListener("visibilitychange", report);
     report();
 
-    // PVUV's deferred script has made its storage decision by the load event.
-    const store = () => storeHomeEntryVariant(variant, mayStore);
-    if (document.readyState === "complete") {
-      store();
-    } else {
-      window.addEventListener("load", store, { once: true });
-    }
-
     return () => {
       document.removeEventListener("visibilitychange", report);
-      window.removeEventListener("load", store);
+      stopWaiting();
     };
   }, [forced, mayStore, variant]);
 

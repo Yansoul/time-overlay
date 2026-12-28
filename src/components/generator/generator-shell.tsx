@@ -429,6 +429,7 @@ export function GeneratorShell({
   const [previewBitmap, setPreviewBitmap] = useState<ImageBitmap | null>(null);
   const [isTemplateCustomized, setIsTemplateCustomized] = useState(false);
   const [liveLinkOpen, setLiveLinkOpen] = useState(false);
+  const [liveLinkFromEntry, setLiveLinkFromEntry] = useState(false);
   // Set when a free session loses a Pro-only canvas or format to the fallback,
   // so the downgrade is visible instead of silent.
   const [proFallbackReasons, setProFallbackReasons] = useState<
@@ -896,15 +897,16 @@ export function GeneratorShell({
     return nextSettings;
   };
 
-  const openLiveLink = () => {
+  const openLiveLink = (fromEntry: boolean) => {
     if (prepareDurationForAction()) {
+      setLiveLinkFromEntry(fromEntry);
       setLiveLinkOpen(true);
     }
   };
 
   const popOutRef = useRef<QuickPopOutHandle | null>(null);
   useImperativeHandle(actionsRef, () => ({
-    live: openLiveLink,
+    live: () => openLiveLink(true),
     edit: revealExportButton,
     popup: () => popOutRef.current?.launch(),
     prewarmPopup: () => popOutRef.current?.prewarm(),
@@ -3266,7 +3268,7 @@ export function GeneratorShell({
             etaMs={etaMs}
             previewBitmap={previewBitmap}
             isMobile={isMobileDevice}
-            onOpenLiveLink={openLiveLink}
+            onOpenLiveLink={() => openLiveLink(false)}
             onUnlockPro={
               isPro
                 ? undefined
@@ -3350,6 +3352,7 @@ export function GeneratorShell({
           settings.timer.direction === "countup" ? "countup" : "countdown"
         }
         sourcePath={sourcePath}
+        ignoreSecondClick={liveLinkFromEntry}
         onClose={() => setLiveLinkOpen(false)}
         onUnlockPro={() => {
           setLiveLinkOpen(false);

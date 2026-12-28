@@ -42,6 +42,11 @@ type LiveLinkDialogProps = {
   locale: string;
   initialMode?: LiveTimerMode;
   sourcePath?: string;
+  /**
+   * Set when the click that opened the dialog may be the first of a double
+   * click. The second one lands on the backdrop and must not close it.
+   */
+  ignoreSecondClick?: boolean;
   onClose: () => void;
   onUnlockPro: () => void;
 };
@@ -51,6 +56,9 @@ const labelClassName =
 
 const fieldClassName =
   "mt-2 h-10 w-full rounded-none border border-border/80 bg-background/65 px-3 text-sm text-foreground outline-none transition-colors placeholder:text-muted-foreground/70 focus:border-tertiary";
+
+/** The default double click time on Windows and macOS. */
+const SECOND_CLICK_MS = 500;
 
 /** Lets "Copied" register before the question appears. */
 const QUESTION_DELAY_MS = 400;
@@ -174,6 +182,7 @@ function LiveLinkDialogContent({
   locale,
   initialMode = "countdown",
   sourcePath,
+  ignoreSecondClick = false,
   onClose,
   onUnlockPro,
   card,
@@ -189,6 +198,7 @@ function LiveLinkDialogContent({
   const previousFocusRef = useRef<HTMLElement | null>(null);
   const copyResetRef = useRef<number | null>(null);
   const openedReportedRef = useRef(false);
+  const [openedAt] = useState(() => performance.now());
   const lockReportedRef = useRef(false);
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
@@ -435,7 +445,13 @@ function LiveLinkDialogContent({
       ref={rootRef}
       className="fixed inset-0 z-50 flex flex-col items-center bg-background/80 p-4"
       onClick={(event) => {
-        if (event.target === event.currentTarget) {
+        if (event.target !== event.currentTarget) {
+          return;
+        }
+        if (
+          !ignoreSecondClick ||
+          performance.now() - openedAt > SECOND_CLICK_MS
+        ) {
           onClose();
         }
       }}

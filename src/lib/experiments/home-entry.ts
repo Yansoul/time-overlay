@@ -34,9 +34,19 @@ export function isTouchTablet(): boolean {
 }
 
 /**
+ * PVUV's script replaces the queue function when it runs, after deciding
+ * whether it may store its own identifier.
+ */
+export function hasPvuvDecidedStorage(): boolean {
+  return typeof window.pvuv === "function" && window.pvuv.q === undefined;
+}
+
+/**
  * Keeps the group for later visits, following PVUV's own storage decision: its
  * script writes `_pv_id` only for visitors it may store something for, and
  * removes it when consent is denied. Without it, any earlier group is removed.
+ * Written again on every visit, because browsers such as Safari shorten the
+ * life of cookies set by scripts.
  */
 export function storeHomeEntryVariant(
   variant: HomeEntryVariant,
@@ -44,18 +54,11 @@ export function storeHomeEntryVariant(
 ): void {
   const secure = window.location.protocol === "https:" ? "; Secure" : "";
   const attributes = `; Path=/; SameSite=Lax${secure}`;
-  const stored = new RegExp(`(?:^|;\\s*)${HOME_ENTRY_COOKIE}=([^;]*)`).exec(
-    document.cookie,
-  )?.[1];
 
-  if (!mayStore || !/(?:^|;\s*)_pv_id=[^;]/.test(document.cookie)) {
-    if (stored !== undefined) {
-      document.cookie = `${HOME_ENTRY_COOKIE}=; Max-Age=0${attributes}`;
-    }
-    return;
-  }
-  if (stored !== variant) {
+  if (mayStore && /(?:^|;\s*)_pv_id=[^;]/.test(document.cookie)) {
     document.cookie = `${HOME_ENTRY_COOKIE}=${variant}; Max-Age=${HOME_ENTRY_COOKIE_MAX_AGE}${attributes}`;
+  } else if (new RegExp(`(?:^|;\\s*)${HOME_ENTRY_COOKIE}=`).test(document.cookie)) {
+    document.cookie = `${HOME_ENTRY_COOKIE}=; Max-Age=0${attributes}`;
   }
 }
 

@@ -193,7 +193,10 @@ export function LazyGeneratorShell({
   }, []);
 
   const actionsRef = useRef<GeneratorShellActions | null>(null);
+  // The last entry clicked while the editor loads, and those already reported.
+  const [pending, setPending] = useState<"live" | "edit" | null>(null);
   const pendingRef = useRef<"live" | "edit" | null>(null);
+  const earlyClicksRef = useRef(new Set<HomeEntryUseCase>());
   const [actionsReady, setActionsReady] = useState(false);
 
   const registerActions = useCallback(
@@ -203,24 +206,29 @@ export function LazyGeneratorShell({
         return;
       }
       setActionsReady(true);
-      const pending = pendingRef.current;
+      const waiting = pendingRef.current;
       pendingRef.current = null;
-      if (pending) {
-        actions[pending]();
+      if (waiting) {
+        actions[waiting]();
       }
     },
     [],
   );
 
   const handleUseCase = (useCase: HomeEntryUseCase) => {
-    if (useCaseEntry?.report) {
+    const actions = actionsRef.current;
+    const repeatedWhileLoading =
+      !actions && earlyClicksRef.current.has(useCase);
+    if (useCaseEntry?.report && !repeatedWhileLoading) {
       trackPvuvOnlyEvent("home_entry_clicked", { entry: useCase });
     }
-    if (actionsRef.current) {
-      actionsRef.current[useCase]();
+    if (actions) {
+      actions[useCase]();
     } else if (useCase !== "popup") {
       // The editor is still loading. Finish the click as soon as it is there.
+      earlyClicksRef.current.add(useCase);
       pendingRef.current = useCase;
+      setPending(useCase);
     }
   };
 
@@ -230,7 +238,8 @@ export function LazyGeneratorShell({
       heroAction={
         useCaseEntry ? (
           <HomeUseCaseEntry
-            popupReady={actionsReady}
+            ready={actionsReady}
+            pending={pending}
             onSelect={handleUseCase}
             onPopupIntent={() => actionsRef.current?.prewarmPopup()}
           />

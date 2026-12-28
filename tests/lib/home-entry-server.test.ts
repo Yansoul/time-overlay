@@ -1,8 +1,9 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   assignHomeEntryVariant,
   isHomeEntryEnabled,
+  resetHomeEntryFailureLog,
   resolveHomeEntry,
 } from "@/lib/experiments/home-entry-server";
 
@@ -27,11 +28,23 @@ function resolve(
   extra: { storedVariant?: string; forcedVariant?: string } = {},
   fetchImpl = answer(true),
 ) {
+  vi.stubGlobal("fetch", fetchImpl);
   return resolveHomeEntry(
     { headers: request(overrides), ...extra },
-    { env, fetchImpl, now: () => NOW },
+    { env, now: () => NOW },
   );
 }
+const logged = () => vi.mocked(console.error).mock.calls.map((call) => call.join(" "));
+
+beforeEach(() => {
+  resetHomeEntryFailureLog();
+  vi.spyOn(console, "error").mockImplementation(() => undefined);
+});
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
 
 describe("TM-15 group split", () => {
   it("splits visitors about evenly", () => {
@@ -81,7 +94,40 @@ describe("TM-15 group split", () => {
     );
   });
 
-  it.each(["DE", "FR", "IE", "NO", "IS", "LI", "GB", "CH", "RE", "de"])(
+  it("uses each of the day, the address and the browser", () => {
+    const groups = (vary: (index: number) => [Headers, Date]) =>
+      new Set(Array.from({ length: 40 }, (_, index) => assignHomeEntryVariant(...vary(index)))).size;
+    expect(groups(() => [request(), NOW])).toBe(1);
+    expect(groups((index) => [request({ "x-real-ip": `198.51.100.${index}` }), NOW])).toBe(2);
+    expect(groups((index) => [request(), new Date(NOW.getTime() + index * 86_400_000)])).toBe(2);
+    expect(groups((index) => [request({ "user-agent": CHROME.replace("143", String(100 + index)) }), NOW])).toBe(2);
+  });
+
+  it.each([
+    ["Firefox", (index: number) => `Mozilla/5.0 (Windows NT 10.0; rv:145.0) Gecko/20100101 Firefox/145.${index}`],
+    ["Safari", (index: number) => `Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.${index} Safari/605.1.15`],
+    ["Chrome", () => CHROME],
+  ])("gives %s visitors both versions", (_name, ua) => {
+    const entry = Array.from({ length: 400 }, (_, index) =>
+      assignHomeEntryVariant(
+        request({ "user-agent": ua(index % 5), "x-real-ip": `10.1.${index >> 8}.${index & 255}` }),
+        NOW,
+      ),
+    ).filter((variant) => variant === "use_case_entry").length;
+    expect(entry).toBeGreaterThan(150);
+    expect(entry).toBeLessThan(250);
+  });
+
+  it.each([
+    // The 27 EU members
+    "AT", "BE", "BG", "HR", "CY", "CZ", "DK", "EE", "FI", "FR", "DE", "GR", "HU", "IE",
+    "IT", "LV", "LT", "LU", "MT", "NL", "PL", "PT", "RO", "SK", "SI", "ES", "SE",
+    // EU regions with their own code, and Svalbard
+    "GF", "GP", "MQ", "MF", "RE", "YT", "AX", "SJ",
+    // The rest of the EEA, the UK and Switzerland
+    "IS", "LI", "NO", "GB", "CH",
+    "de",
+  ])(
     "does not let the browser store a group in %s",
     async (country) => {
       const result = await resolve({ "x-vercel-ip-country": country });
@@ -111,6 +157,8 @@ describe("TM-15 audience", () => {
     ["AhrefsBot", "Mozilla/5.0 (compatible; AhrefsBot/7.0; +http://ahrefs.com/robot/)"],
     ["ChatGPT-User", "Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko); compatible; ChatGPT-User/1.0; +https://openai.com/bot"],
     ["Meta crawler", "meta-externalagent/1.1 Chrome/143.0.0.0 Safari/537.36"],
+    ["GoogleOther", "Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; GoogleOther) Chrome/143.0.0.0 Safari/537.36"],
+    ["WebPageTest", `${CHROME} PTST/250101.000000`],
     ["Lighthouse", `${CHROME} Chrome-Lighthouse`],
     ["headless Chrome", CHROME.replace("Chrome/", "HeadlessChrome/")],
     ["curl", "curl/8.7.1"],
@@ -138,23 +186,37 @@ describe("TM-15 audience", () => {
 });
 
 describe("TM-15 switch", () => {
+  const enabled = (value: typeof fetch, environment: Record<string, string> = env) => {
+    vi.stubGlobal("fetch", value);
+    return isHomeEntryEnabled(environment);
+  };
+
   it("reads one item with the store's token and never from a cache", async () => {
-    const fetchImpl = answer(true);
-    expect(await isHomeEntryEnabled({ env, fetchImpl })).toBe(true);
-    const [url, init] = vi.mocked(fetchImpl).mock.calls[0];
+    const read = answer(true);
+    expect(await enabled(read)).toBe(true);
+    const [url, init] = vi.mocked(read).mock.calls[0];
     expect(url).toBe(
       "https://global-config.vercel.com/ecfg_test/item/home_use_case_entry?version=1",
     );
-    expect(init).toMatchObject({
-      cache: "no-store",
-      headers: { Authorization: "Bearer secret" },
-    });
+    expect(init?.cache).toBe("no-store");
+    expect(new Headers(init?.headers).get("authorization")).toBe("Bearer secret");
+    expect(logged()).toEqual([]);
   });
 
   it("accepts the older EDGE_CONFIG variable", async () => {
+    expect(await enabled(answer(true), { EDGE_CONFIG: env.GLOBAL_CONFIG })).toBe(true);
+  });
+
+  it("does not fall back to an earlier true when a later read fails", async () => {
+    const tagged = vi.fn(async () =>
+      Response.json(true, { headers: { etag: '"1"' } }),
+    ) as unknown as typeof fetch;
+    const store = { GLOBAL_CONFIG: "https://global-config.vercel.com/ecfg_stale?token=t" };
+    expect(await enabled(tagged, store)).toBe(true);
+    expect(await enabled(answer(true, 503), store)).toBe(false);
     expect(
-      await isHomeEntryEnabled({ env: { EDGE_CONFIG: env.GLOBAL_CONFIG }, fetchImpl: answer(true) }),
-    ).toBe(true);
+      await enabled(vi.fn(async () => { throw new TypeError("fetch failed"); }) as unknown as typeof fetch, store),
+    ).toBe(false);
   });
 
   it.each([
@@ -172,23 +234,49 @@ describe("TM-15 switch", () => {
     expect(await resolve({}, { storedVariant: "use_case_entry" }, fetchImpl)).toBeNull();
   });
 
-  it("gives up on a switch that does not answer", async () => {
-    const hanging = vi.fn(
-      (_url: unknown, init?: RequestInit) =>
-        new Promise<Response>((_resolve, reject) => {
-          init?.signal?.addEventListener("abort", () => reject(init.signal?.reason));
-        }),
-    ) as unknown as typeof fetch;
-    const startedAt = Date.now();
-    expect(await resolve({}, {}, hanging)).toBeNull();
-    expect(Date.now() - startedAt).toBeLessThan(1500);
+  it("waits 300 ms for the switch and no longer", async () => {
+    vi.useFakeTimers();
+    let result: unknown = "waiting";
+    const hanging = vi.fn(() => new Promise<Response>(() => undefined)) as unknown as typeof fetch;
+    void resolve({}, {}, hanging).then((value) => { result = value; });
+    await vi.advanceTimersByTimeAsync(299);
+    expect(result).toBe("waiting");
+    await vi.advanceTimersByTimeAsync(1);
+    expect(result).toBeNull();
+    expect(logged()).toEqual([expect.stringContaining("TimeoutError")]);
   });
 
   it("is off without a store or with an unreadable connection string", async () => {
-    const fetchImpl = answer(true);
-    expect(await isHomeEntryEnabled({ env: {}, fetchImpl })).toBe(false);
-    expect(await isHomeEntryEnabled({ env: { GLOBAL_CONFIG: "nonsense" }, fetchImpl })).toBe(false);
-    expect(fetchImpl).not.toHaveBeenCalled();
+    const read = answer(true);
+    expect(await enabled(read, {})).toBe(false);
+    expect(await enabled(read, { GLOBAL_CONFIG: "nonsense" })).toBe(false);
+    expect(read).not.toHaveBeenCalled();
+    expect(logged()).toHaveLength(2);
+  });
+
+  it("logs a failure once per ten minutes without the visitor or the token", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const failing = vi.fn(async () => {
+      throw new TypeError("fetch https://global-config.vercel.com/?token=secret failed");
+    }) as unknown as typeof fetch;
+    for (let index = 0; index < 5; index += 1) await resolve({}, {}, failing);
+    expect(logged()).toEqual(["[home-entry] switch unavailable, test is off: TypeError"]);
+
+    await resolve({}, {}, answer(true, 401));
+    expect(logged()).toHaveLength(2);
+    expect(logged()[1]).toContain("Unauthorized");
+
+    vi.setSystemTime(Date.now() + 10 * 60_000);
+    await resolve({}, {}, failing);
+    expect(logged()).toHaveLength(3);
+    expect(logged().join()).not.toMatch(/secret|203\.0\.113|Mozilla/);
+  });
+
+  it("logs a missing or mistyped item, and nothing when the test is simply off", async () => {
+    await enabled(answer(false));
+    expect(logged()).toEqual([]);
+    await enabled(answer("true"));
+    expect(logged()).toEqual([expect.stringContaining("item missing or not true/false")]);
   });
 });
 

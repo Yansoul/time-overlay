@@ -6,27 +6,77 @@
 ## 开关
 
 开关是 Vercel Global Config（原名 Edge Config）里的一项：`home_use_case_entry`。
-只有值为布尔 `true` 时测试才开启。没有连接 store、没有这一项、值是别的、300 毫秒内没读到、读取报错，一律显示旧版。
+只有值为布尔 `true` 时测试才开启。没有连接 store、没有这一项、值是别的、300 毫秒内没读到、读取报错，一律显示旧版，也不上报 `exposure`。
+代码用官方 SDK `@vercel/global-config` 读取，并关掉了 SDK 默认的“读取失败时沿用最多一周前的旧值”。
+
+下面的命令按发布机上的 Vercel CLI 53.2.0 写，主命令是 `vercel edge-config`。新版 CLI 改名为 `vercel global-config`。
 
 ### 首次准备（发布 TM-15 之前做一次）
 
-1. 在 Vercel 团队 `spongylabs` 建一个 store，例如 `time-overlay-flags`，先写入 `home_use_case_entry: false`。
-2. 在 store 的 Projects 里连接 `time-overlay` 的 Production。Vercel 会自动加环境变量 `GLOBAL_CONFIG`（旧名 `EDGE_CONFIG` 也能识别）。
+1. 建 store，先写成关闭：
+
+   ```sh
+   vercel edge-config add time-overlay-flags --scope spongylabs \
+     --items '{"home_use_case_entry":false}'
+   ```
+
+2. 在 Vercel 网页的 Storage 里打开这个 store，在 Projects 里连接 `time-overlay` 的 Production。
+   Vercel 会自动加环境变量 `GLOBAL_CONFIG`（旧名 `EDGE_CONFIG` 也能识别）。
 3. 按 `local-prebuilt-release.md` 发布。环境变量只对之后的部署生效，所以要先连接再发布。
 
-读取按次计费，每百万次 3 美元，走现有 Vercel 账单。只有符合条件的电脑端首页访问才读一次。
+费用走现有 Vercel 账单：读取每 100 万次 3 美元，写入每 100 次 1 美元。
+只有符合条件的电脑端英文首页访问才读，每次访问读一次；每次开或关算一次写入。
 
 ### 开启和关闭
 
-在 Vercel 的 Storage 页面把值改成 `true` 或 `false`，或者用命令：
+关闭用 `false`，开启用 `true`：
 
 ```sh
 vercel edge-config update time-overlay-flags --scope spongylabs \
   --patch '{"items":[{"operation":"upsert","key":"home_use_case_entry","value":false}]}'
 ```
 
-不用发版。Vercel 标明最多 10 秒同步到全球，之后每次打开首页都是旧版，也不再上报 `exposure`。
-已经打开的页面要刷新后才变。准确的上线时间就是把值改成 `true` 的时间。
+不用发版。Vercel 标明最多 10 秒同步到全球，之后每次打开首页都按新值显示。
+已经打开的页面要刷新后才变。准确的上线时间就是把值改成 `true` 并确认生效的时间。
+
+### 确认真的生效
+
+开启和关闭后都要做。改完等 10 秒：
+
+1. 看存进去的值：
+
+   ```sh
+   vercel edge-config items time-overlay-flags --key home_use_case_entry --scope spongylabs
+   ```
+
+2. 看线上页面。命令带着新版的分组 Cookie，开启时每行都是 `1`，关闭时每行都是 `0`。
+   连续请求 20 次，是为了多碰到几个服务端实例。`curl` 不运行页面脚本，不会产生统计数据：
+
+   ```sh
+   for i in $(seq 20); do
+     curl -s https://timeoverlay.co/ -H 'Cookie: to_home_entry=use_case_entry' \
+       -A 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36' \
+       | grep -c 'data-testid="home-use-case-entry"'
+   done
+   ```
+
+3. 开启后仍有 `0`，查读取失败的日志：
+
+   ```sh
+   vercel logs --project time-overlay --scope spongylabs --environment production \
+     --since 1h --query "home-entry" --expand
+   ```
+
+   | 日志里的原因 | 处理 |
+   | -- | -- |
+   | `no store connected` | 没连接项目，或者连接后没有重新发布 |
+   | `Unauthorized`、`Global Config not found` | 令牌或 store 不对，重新连接后再发布 |
+   | `item missing or not true/false` | 缺这一项，或值写成了文字 `"true"` |
+   | `TimeoutError` | 超过 300 毫秒没读到。偶尔出现没关系，一直出现要查 |
+
+   同一种原因在每个服务端实例里最多 10 分钟记一条，日志不含访客信息。开关正常关闭时没有日志。
+4. 开启一两个小时后，在 PVUV 的实验列表里确认 `home_use_case_entry` 两组都有 `exposure`，人数接近。
+5. 关闭后等一分钟仍有 `1`，说明有服务端实例还拿着旧值。重新发布当前版本，会换掉所有实例；或按发布文档回滚。
 
 ## 谁参加
 
@@ -37,7 +87,10 @@ vercel edge-config update time-overlay-flags --scope spongylabs \
 ## 同一个人看到同一版
 
 - 首次访问按“当天日期（UTC）+ IP + 浏览器”的哈希分组，哈希不保存、不上报。
-- 非欧盟访客：PVUV 已经写了自己的 `_pv_id` 时，才写 Cookie `to_home_entry`（只存组名，30 天），以后一直是同一版。
+- 非欧盟访客：上报 `exposure` 时写 Cookie `to_home_entry`（只存组名，30 天），以后一直是同一版。每次访问都重写，重新算 30 天，
+  因为 Safari 会把脚本写的 Cookie 缩短到 7 天。超过 7 天没来的 Safari 访客仍可能重新分组。
+- 写之前必须等 PVUV 的脚本先决定能不能存储，并且它确实写了自己的 `_pv_id`。脚本还没运行时，等到 DOMContentLoaded；
+  到 load 仍没运行（例如被拦截）就不写，并删掉以前的分组。
 - 欧盟、欧洲经济区、英国、瑞士，以及国家未知的访客：不写任何东西。同一天、同一网络和浏览器看到同一版；换一天或换网络会重新分，有一半机会看到另一版。
 - 对数据的影响：PVUV 对这些访客也是每天换一个编号，隔天回来算新访客，所以 PVUV 里很少会出现“一个访客看到两版”。
   但同一个真人可能先后进两组，会让两组差距看起来偏小。读结果时可以按国家拆开核对。
@@ -45,7 +98,8 @@ vercel edge-config update time-overlay-flags --scope spongylabs \
 ## 事件（只发 PVUV）
 
 - `exposure`：`experiment=home_use_case_entry`，`variant=control` 或 `use_case_entry`。页面可见后上报，每次页面加载最多一次，两组用同一段代码。
-- `home_entry_clicked`：`entry=live`、`edit` 或 `popup`。
+- `home_entry_clicked`：`entry=live`、`edit` 或 `popup`。同一个人可以点多次，分析时按访客去重，不要用次数算比例。
+  编辑器加载完之前，同一个入口连点只报一次；“桌面悬浮”这时还不能点，不上报。
 - `live_link_copied`、`popup_launched`、`export_started` 没有改动。入口只打开直播链接窗口、滚到导出按钮，不会替访客复制或导出。
 
 ## 测试时强制看某一版

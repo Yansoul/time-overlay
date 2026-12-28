@@ -77,7 +77,7 @@ export function HomeUseCaseEntry({
             onClick={() => onSelect(useCase)}
             onFocus={useCase === "popup" ? onPopupIntent : undefined}
             onPointerEnter={useCase === "popup" ? onPopupIntent : undefined}
-            className="flex h-10 min-w-0 items-center gap-2.5 border border-border/80 bg-background/65 px-3 text-left text-sm font-medium text-foreground transition-colors hover:border-primary/70 hover:bg-primary/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary data-[state=loading]:cursor-progress data-[state=loading]:border-dashed data-[state=loading]:text-muted-foreground data-[state=opening]:cursor-progress data-[state=opening]:border-primary/70"
+            className="flex h-10 min-w-0 items-center gap-2.5 border border-border/80 bg-background/65 px-3 text-left text-sm font-medium text-foreground transition-colors enabled:hover:border-primary/70 enabled:hover:bg-primary/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary data-[state=loading]:cursor-progress data-[state=loading]:border-dashed data-[state=loading]:text-muted-foreground data-[state=opening]:cursor-progress data-[state=opening]:border-primary/70"
           >
             <Icon
               aria-hidden="true"

@@ -1,10 +1,14 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
+import type { GeneratorShellActions } from "@/components/generator/generator-shell";
 import { GeneratorShellFrame } from "@/components/site/generator-shell-frame";
+import { HomeUseCaseEntry } from "@/components/site/home-use-case-entry";
 import type { RootPageContent } from "@/content/root/types";
+import { trackPvuvOnlyEvent } from "@/lib/analytics/events";
+import type { HomeEntryUseCase } from "@/lib/experiments/home-entry";
 import type { TemplateId, TimerDirection } from "@/lib/generator/types";
 import type { PopupSourcePage } from "@/lib/popup-timer/types";
 
@@ -17,6 +21,8 @@ type LazyGeneratorShellProps = {
   sourcePath?: string;
   showDirectionToggle?: boolean;
   popOutSourcePage?: PopupSourcePage;
+  /** Shows the TM-15 use case entries. `report` is false on forced test visits. */
+  useCaseEntry?: { report: boolean };
 };
 
 /**
@@ -175,7 +181,10 @@ const DynamicGeneratorShell = dynamic(
   },
 );
 
-export function LazyGeneratorShell(props: LazyGeneratorShellProps) {
+export function LazyGeneratorShell({
+  useCaseEntry,
+  ...props
+}: LazyGeneratorShellProps) {
   const [isHydrated, setIsHydrated] = useState(false);
 
   useEffect(() => {
@@ -183,10 +192,57 @@ export function LazyGeneratorShell(props: LazyGeneratorShellProps) {
     setIsHydrated(true);
   }, []);
 
+  const actionsRef = useRef<GeneratorShellActions | null>(null);
+  const pendingRef = useRef<"live" | "edit" | null>(null);
+  const [actionsReady, setActionsReady] = useState(false);
+
+  const registerActions = useCallback(
+    (actions: GeneratorShellActions | null) => {
+      actionsRef.current = actions;
+      if (!actions) {
+        return;
+      }
+      setActionsReady(true);
+      const pending = pendingRef.current;
+      pendingRef.current = null;
+      if (pending) {
+        actions[pending]();
+      }
+    },
+    [],
+  );
+
+  const handleUseCase = (useCase: HomeEntryUseCase) => {
+    if (useCaseEntry?.report) {
+      trackPvuvOnlyEvent("home_entry_clicked", { entry: useCase });
+    }
+    if (actionsRef.current) {
+      actionsRef.current[useCase]();
+    } else if (useCase !== "popup") {
+      // The editor is still loading. Finish the click as soon as it is there.
+      pendingRef.current = useCase;
+    }
+  };
+
   return (
-    <GeneratorShellFrame hero={props.hero}>
+    <GeneratorShellFrame
+      hero={props.hero}
+      heroAction={
+        useCaseEntry ? (
+          <HomeUseCaseEntry
+            popupReady={actionsReady}
+            onSelect={handleUseCase}
+            onPopupIntent={() => actionsRef.current?.prewarmPopup()}
+          />
+        ) : null
+      }
+    >
       {isHydrated ? (
-        <DynamicGeneratorShell {...props} embedded />
+        <DynamicGeneratorShell
+          {...props}
+          {...(useCaseEntry ? { actionsRef: registerActions } : {})}
+          embedded
+        />
       ) : (
         <GeneratorWorkspaceFallback />
       )}

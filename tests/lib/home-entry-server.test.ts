@@ -1,0 +1,208 @@
+import { describe, expect, it, vi } from "vitest";
+
+import {
+  assignHomeEntryVariant,
+  isHomeEntryEnabled,
+  resolveHomeEntry,
+} from "@/lib/experiments/home-entry-server";
+
+const CHROME =
+  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36";
+const env = { GLOBAL_CONFIG: "https://global-config.vercel.com/ecfg_test?token=secret" };
+const NOW = new Date("2027-01-02T12:00:00Z");
+
+function answer(value: unknown, status = 200) {
+  return vi.fn(async () => Response.json(value, { status })) as unknown as typeof fetch;
+}
+function request(overrides: Record<string, string> = {}) {
+  return new Headers({
+    "user-agent": CHROME,
+    "x-real-ip": "203.0.113.7",
+    "x-vercel-ip-country": "US",
+    ...overrides,
+  });
+}
+function resolve(
+  overrides: Record<string, string> = {},
+  extra: { storedVariant?: string; forcedVariant?: string } = {},
+  fetchImpl = answer(true),
+) {
+  return resolveHomeEntry(
+    { headers: request(overrides), ...extra },
+    { env, fetchImpl, now: () => NOW },
+  );
+}
+
+describe("TM-15 group split", () => {
+  it("splits visitors about evenly", () => {
+    let entry = 0;
+    const total = 10_000;
+    for (let index = 0; index < total; index += 1) {
+      const ip = `10.${index >> 16}.${(index >> 8) & 255}.${index & 255}`;
+      if (assignHomeEntryVariant(request({ "x-real-ip": ip }), NOW) === "use_case_entry") {
+        entry += 1;
+      }
+    }
+    // Five standard deviations either side of half.
+    expect(entry / total).toBeGreaterThan(0.475);
+    expect(entry / total).toBeLessThan(0.525);
+  });
+
+  it("also splits visitors whose address is missing", () => {
+    const headers = new Headers({ "user-agent": CHROME });
+    const seen = new Set(
+      Array.from({ length: 60 }, () => assignHomeEntryVariant(headers, NOW)),
+    );
+    expect(seen.size).toBe(2);
+  });
+
+  it("keeps a visitor without storage in one group all day", async () => {
+    for (let index = 1; index <= 20; index += 1) {
+      const ip = { "x-real-ip": `198.51.100.${index}`, "x-vercel-ip-country": "DE" };
+      const morning = assignHomeEntryVariant(request(ip), new Date("2027-01-02T00:01:00Z"));
+      const night = assignHomeEntryVariant(request(ip), new Date("2027-01-02T23:59:00Z"));
+      expect(night).toBe(morning);
+      expect((await resolve(ip))?.variant).toBe(morning);
+    }
+  });
+
+  it("keeps the stored group on later days and from other addresses", async () => {
+    for (const storedVariant of ["control", "use_case_entry"]) {
+      for (let index = 1; index <= 10; index += 1) {
+        const result = await resolve({ "x-real-ip": `198.51.100.${index}` }, { storedVariant });
+        expect(result?.variant).toBe(storedVariant);
+      }
+    }
+  });
+
+  it("ignores a stored value that is not a group", async () => {
+    expect((await resolve({}, { storedVariant: "winner" }))?.variant).toBe(
+      assignHomeEntryVariant(request(), NOW),
+    );
+  });
+
+  it.each(["DE", "FR", "IE", "NO", "IS", "LI", "GB", "CH", "RE", "de"])(
+    "does not let the browser store a group in %s",
+    async (country) => {
+      const result = await resolve({ "x-vercel-ip-country": country });
+      expect(result).toMatchObject({ mayStore: false, forced: false });
+    },
+  );
+
+  it("does not let the browser store a group when the country is unknown", async () => {
+    expect((await resolve({ "x-vercel-ip-country": "" }))?.mayStore).toBe(false);
+    expect((await resolve({ "x-vercel-ip-country": "XX" }))?.mayStore).toBe(false);
+  });
+
+  it("lets the browser store a group elsewhere", async () => {
+    expect((await resolve())?.mayStore).toBe(true);
+    expect((await resolve({ "x-vercel-ip-country": "JP" }))?.mayStore).toBe(true);
+  });
+});
+
+describe("TM-15 audience", () => {
+  it.each([
+    ["iPhone", "Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1"],
+    ["Android phone", "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Mobile Safari/537.36"],
+    ["Android tablet", "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"],
+    ["iPad", "Mozilla/5.0 (iPad; CPU OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/143.0.0.0 Mobile/15E148 Safari/604.1"],
+    ["Googlebot", "Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; Googlebot/2.1; +http://www.google.com/bot.html) Chrome/143.0.0.0 Safari/537.36"],
+    ["Bingbot", "Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; bingbot/2.0; +http://www.bing.com/bingbot.htm) Chrome/143.0.0.0 Safari/537.36"],
+    ["AhrefsBot", "Mozilla/5.0 (compatible; AhrefsBot/7.0; +http://ahrefs.com/robot/)"],
+    ["ChatGPT-User", "Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko); compatible; ChatGPT-User/1.0; +https://openai.com/bot"],
+    ["Meta crawler", "meta-externalagent/1.1 Chrome/143.0.0.0 Safari/537.36"],
+    ["Lighthouse", `${CHROME} Chrome-Lighthouse`],
+    ["headless Chrome", CHROME.replace("Chrome/", "HeadlessChrome/")],
+    ["curl", "curl/8.7.1"],
+    ["no user agent", ""],
+  ])("leaves out %s, even with a stored or forced group", async (_name, ua) => {
+    const fetchImpl = answer(true);
+    for (const extra of [{}, { storedVariant: "use_case_entry" }, { forcedVariant: "use_case_entry" }]) {
+      expect(await resolve({ "user-agent": ua }, extra, fetchImpl)).toBeNull();
+    }
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
+  it("leaves out a phone that asks for the desktop site", async () => {
+    expect(await resolve({ "sec-ch-ua-mobile": "?1" })).toBeNull();
+  });
+
+  it.each([
+    ["Edge", `${CHROME} Edg/143.0.0.0`],
+    ["Firefox", "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:145.0) Gecko/20100101 Firefox/145.0"],
+    ["Safari", "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Safari/605.1.15"],
+    ["Linux Chrome", "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"],
+  ])("includes desktop %s", async (_name, ua) => {
+    expect(await resolve({ "user-agent": ua })).not.toBeNull();
+  });
+});
+
+describe("TM-15 switch", () => {
+  it("reads one item with the store's token and never from a cache", async () => {
+    const fetchImpl = answer(true);
+    expect(await isHomeEntryEnabled({ env, fetchImpl })).toBe(true);
+    const [url, init] = vi.mocked(fetchImpl).mock.calls[0];
+    expect(url).toBe(
+      "https://global-config.vercel.com/ecfg_test/item/home_use_case_entry?version=1",
+    );
+    expect(init).toMatchObject({
+      cache: "no-store",
+      headers: { Authorization: "Bearer secret" },
+    });
+  });
+
+  it("accepts the older EDGE_CONFIG variable", async () => {
+    expect(
+      await isHomeEntryEnabled({ env: { EDGE_CONFIG: env.GLOBAL_CONFIG }, fetchImpl: answer(true) }),
+    ).toBe(true);
+  });
+
+  it.each([
+    ["false", answer(false)],
+    ["the text true", answer("true")],
+    ["null", answer(null)],
+    ["an object", answer({ enabled: true })],
+    ["a missing item", answer({ error: "not found" }, 404)],
+    ["a rejected token", answer(true, 401)],
+    ["a server error", answer(true, 500)],
+    ["a network error", vi.fn(async () => { throw new TypeError("fetch failed"); }) as unknown as typeof fetch],
+    ["a broken body", vi.fn(async () => new Response("<html>")) as unknown as typeof fetch],
+  ])("shows everyone the current homepage on %s", async (_name, fetchImpl) => {
+    expect(await resolve({}, {}, fetchImpl)).toBeNull();
+    expect(await resolve({}, { storedVariant: "use_case_entry" }, fetchImpl)).toBeNull();
+  });
+
+  it("gives up on a switch that does not answer", async () => {
+    const hanging = vi.fn(
+      (_url: unknown, init?: RequestInit) =>
+        new Promise<Response>((_resolve, reject) => {
+          init?.signal?.addEventListener("abort", () => reject(init.signal?.reason));
+        }),
+    ) as unknown as typeof fetch;
+    const startedAt = Date.now();
+    expect(await resolve({}, {}, hanging)).toBeNull();
+    expect(Date.now() - startedAt).toBeLessThan(1500);
+  });
+
+  it("is off without a store or with an unreadable connection string", async () => {
+    const fetchImpl = answer(true);
+    expect(await isHomeEntryEnabled({ env: {}, fetchImpl })).toBe(false);
+    expect(await isHomeEntryEnabled({ env: { GLOBAL_CONFIG: "nonsense" }, fetchImpl })).toBe(false);
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+});
+
+describe("TM-15 forced groups", () => {
+  it.each(["control", "use_case_entry"])("shows %s without the switch and stores nothing", async (forcedVariant) => {
+    expect(await resolve({}, { forcedVariant }, answer(false))).toEqual({
+      variant: forcedVariant,
+      forced: true,
+      mayStore: false,
+    });
+  });
+
+  it("ignores anything else in the parameter", async () => {
+    expect(await resolve({}, { forcedVariant: "b" }, answer(false))).toBeNull();
+    expect((await resolve({}, { forcedVariant: "b" }))?.forced).toBe(false);
+  });
+});

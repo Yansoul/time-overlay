@@ -61,7 +61,9 @@ export type AnalyticsEventName =
 /** Events Google Analytics has no use for. They go to pvuv only. */
 export type PvuvOnlyEventName =
   | "live_link_question_shown"
-  | "live_link_question_skipped";
+  | "live_link_question_skipped"
+  | "exposure"
+  | "home_entry_clicked";
 
 /** Empty values are left out, so links without a number carry no `linkId`. */
 function withoutEmpty(

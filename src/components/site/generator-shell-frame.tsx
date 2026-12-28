@@ -5,6 +5,8 @@ import type { RootPageContent } from "@/content/root/types";
 type GeneratorShellFrameProps = {
   hero: RootPageContent["generatorHero"];
   children: ReactNode;
+  /** Extra row inside the hero card, below the intro. */
+  heroAction?: ReactNode;
 };
 
 /**
@@ -15,6 +17,7 @@ type GeneratorShellFrameProps = {
 export function GeneratorShellFrame({
   hero,
   children,
+  heroAction,
 }: GeneratorShellFrameProps) {
   return (
     <main id="tool" className="bg-background text-foreground">
@@ -40,6 +43,7 @@ export function GeneratorShellFrame({
               <p className="text-sm leading-6 text-muted-foreground">
                 {hero.intro}
               </p>
+              {heroAction}
             </div>
           </div>
 

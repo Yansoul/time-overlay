@@ -10,6 +10,7 @@ describe("privacy page, homepage version cookie (TM-15)", () => {
     const text = getInfoPageContent(locale, "privacy")
       .sections.flatMap((section) => section.paragraphs ?? [])
       .filter((paragraph) => paragraph.includes("to_home_entry"));
+    expect(getInfoPageContent(locale, "privacy").updatedAt).toBe("2026-12-31");
     expect(text).toHaveLength(1);
     for (const fact of facts) expect(text[0]).toMatch(fact);
     expect(text[0]).not.toMatch(/[\u2012-\u2015]/);

@@ -181,6 +181,9 @@ const DynamicGeneratorShell = dynamic(
   },
 );
 
+/** A finger resting on a trackpad can scroll a few pixels during a click. */
+const SCROLL_CANCEL_PX = 10;
+
 export function LazyGeneratorShell({
   useCaseEntry,
   ...props
@@ -208,12 +211,52 @@ export function LazyGeneratorShell({
       setActionsReady(true);
       const waiting = pendingRef.current;
       pendingRef.current = null;
+      setPending(null);
       if (waiting) {
         actions[waiting]();
       }
     },
     [],
   );
+
+  // A visitor who moves on while waiting must not be interrupted later.
+  useEffect(() => {
+    if (!pending) {
+      return;
+    }
+    const startY = window.scrollY;
+    const cancel = () => {
+      pendingRef.current = null;
+      setPending(null);
+    };
+    const onEntry = (event: Event) =>
+      event.target instanceof Element &&
+      event.target.closest(`[data-home-entry="${pending}"]`) !== null;
+    const onPointerDown = (event: PointerEvent) => {
+      if (!onEntry(event)) {
+        cancel();
+      }
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      // Enter and Space on the entry are the same click again, or a held key.
+      if (!onEntry(event) || (event.key !== "Enter" && event.key !== " ")) {
+        cancel();
+      }
+    };
+    const onScroll = () => {
+      if (Math.abs(window.scrollY - startY) > SCROLL_CANCEL_PX) {
+        cancel();
+      }
+    };
+    window.addEventListener("pointerdown", onPointerDown, true);
+    window.addEventListener("keydown", onKeyDown, true);
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      window.removeEventListener("pointerdown", onPointerDown, true);
+      window.removeEventListener("keydown", onKeyDown, true);
+      window.removeEventListener("scroll", onScroll);
+    };
+  }, [pending]);
 
   const handleUseCase = (useCase: HomeEntryUseCase) => {
     const actions = actionsRef.current;

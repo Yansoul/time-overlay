@@ -42,11 +42,26 @@ export function hasPvuvDecidedStorage(): boolean {
 }
 
 /**
- * Keeps the group for later visits, following PVUV's own storage decision: its
- * script writes `_pv_id` only for visitors it may store something for, and
- * removes it when consent is denied. Without it, any earlier group is removed.
- * Written again on every visit, because browsers such as Safari shorten the
- * life of cookies set by scripts.
+ * Whether PVUV stores its own identifier for this visitor on this page load.
+ * `_pv_id` alone is no proof: it can be left from an earlier visit when the
+ * script is blocked, or when it now counts the visitor without cookies. Each
+ * time it may store, it also writes `_pv_sid` as `<session>.<time>.<day>...`,
+ * so that time has to fall within this page load.
+ */
+export function pvuvStoresIdentifier(): boolean {
+  const sessionTime = /(?:^|;\s*)_pv_sid=[^.;]*\.(\d+)/.exec(document.cookie)?.[1];
+  return (
+    hasPvuvDecidedStorage() &&
+    /(?:^|;\s*)_pv_id=[^;]/.test(document.cookie) &&
+    Number(sessionTime ?? 0) >= performance.timeOrigin
+  );
+}
+
+/**
+ * Keeps the group for later visits, but only where PVUV stores its own
+ * identifier now. Everywhere else any earlier group is removed. Written again
+ * on every visit, because browsers such as Safari shorten the life of cookies
+ * set by scripts.
  */
 export function storeHomeEntryVariant(
   variant: HomeEntryVariant,
@@ -55,7 +70,7 @@ export function storeHomeEntryVariant(
   const secure = window.location.protocol === "https:" ? "; Secure" : "";
   const attributes = `; Path=/; SameSite=Lax${secure}`;
 
-  if (mayStore && /(?:^|;\s*)_pv_id=[^;]/.test(document.cookie)) {
+  if (mayStore && pvuvStoresIdentifier()) {
     document.cookie = `${HOME_ENTRY_COOKIE}=${variant}; Max-Age=${HOME_ENTRY_COOKIE_MAX_AGE}${attributes}`;
   } else if (new RegExp(`(?:^|;\\s*)${HOME_ENTRY_COOKIE}=`).test(document.cookie)) {
     document.cookie = `${HOME_ENTRY_COOKIE}=; Max-Age=0${attributes}`;

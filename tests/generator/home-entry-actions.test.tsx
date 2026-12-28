@@ -6,7 +6,9 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import en from "@/content/root/en";
 
-const { trackEvent, launch, prewarm } = vi.hoisted(() => ({
+const { trackEvent, launch, prewarm, focusFloating, popup } = vi.hoisted(() => ({
+  focusFloating: vi.fn(),
+  popup: { activeRenderMode: null as string | null },
   prewarm: vi.fn(),
   trackEvent: vi.fn(),
   launch: vi.fn(async () => null),
@@ -14,10 +16,10 @@ const { trackEvent, launch, prewarm } = vi.hoisted(() => ({
 vi.mock("@/lib/analytics/events", () => ({ trackEvent, trackPvuvOnlyEvent: vi.fn() }));
 vi.mock("@/components/popup-timer/use-popup-timer-host", () => ({
   usePopupTimerHost: () => ({
-    activeRenderMode: null,
+    activeRenderMode: popup.activeRenderMode,
     popupBlocked: false,
     launch,
-    focusFloating: () => undefined,
+    focusFloating,
     prewarmVideoPipNow: prewarm,
     clearPopupBlocked: () => undefined,
   }),
@@ -166,4 +168,17 @@ it("edit does not put focus on Cancel while an export runs", async () => {
   await act(async () => actions.current!.edit());
   expect(scrollIntoView).toHaveBeenCalledTimes(1);
   expect(document.activeElement).not.toBe(button);
+});
+
+it("popup brings an open floating timer forward instead of starting another", async () => {
+  popup.activeRenderMode = "video_pip";
+  await act(async () => {
+    root.render(
+      <GeneratorShell hero={en.generatorHero} ui={en.generatorUi} embedded actionsRef={actions} />,
+    );
+  });
+  popup.activeRenderMode = null;
+  actions.current!.popup();
+  expect(focusFloating).toHaveBeenCalledTimes(1);
+  expect(launch).not.toHaveBeenCalled();
 });

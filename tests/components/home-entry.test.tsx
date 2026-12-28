@@ -65,8 +65,10 @@ function setTouch({ coarse = false, ios = false }) {
 function setReadyState(value: DocumentReadyState) {
   Object.defineProperty(document, "readyState", { configurable: true, get: () => value });
 }
-function allowPvuvStorage() {
+/** What PVUV's script leaves behind when it may store, at the given moment. */
+function allowPvuvStorage(at = Date.now()) {
   document.cookie = "_pv_id=visitor-1; Path=/; Secure";
+  document.cookie = `_pv_sid=session-1.${at}.2026-12-31.%7C%7C; Path=/; Secure`;
 }
 const cookieWrites: string[] = [];
 const cookieProperty = Object.getOwnPropertyDescriptor(Document.prototype, "cookie")!;
@@ -90,7 +92,7 @@ beforeEach(() => {
   setVisibility("visible");
   setReadyState("complete");
   setTouch({});
-  for (const name of ["_pv_id", "to_home_entry"]) {
+  for (const name of ["_pv_id", "_pv_sid", "to_home_entry"]) {
     document.cookie = `${name}=; Max-Age=0; Path=/; Secure`;
   }
   cookieWrites.length = 0;
@@ -139,7 +141,7 @@ describe("TM-15 exposure", () => {
   });
 
   it.each(VARIANTS)("leaves out touch tablets with a desktop user agent, %s", async (variant) => {
-    document.cookie = "_pv_id=visitor-1; Path=/; Secure";
+    allowPvuvStorage();
     for (const touch of [{ coarse: true }, { ios: true }]) {
       setTouch(touch);
       await newPageLoad();
@@ -150,7 +152,7 @@ describe("TM-15 exposure", () => {
   });
 
   it.each(VARIANTS)("reports and stores nothing on a forced visit, %s", async (variant) => {
-    document.cookie = "_pv_id=visitor-1; Path=/; Secure";
+    allowPvuvStorage();
     await render(<HomeEntryExposure {...assignment(variant, { forced: true })} />);
     expect(pvuv).not.toHaveBeenCalled();
     expect(document.cookie).not.toContain("to_home_entry");
@@ -191,18 +193,64 @@ describe("TM-15 storage", () => {
   it.each(["DOMContentLoaded", "load"])("waits for PVUV's decision and writes at %s", async (moment) => {
     setReadyState("interactive");
     delete window.pvuv;
-    document.cookie = "_pv_id=visitor-1; Path=/; Secure";
+    allowPvuvStorage(performance.timeOrigin - 60_000);
     await render(<HomeEntryExposure {...assignment("control")} />);
     // The exposure is queued. PVUV has not run, so an old identifier is no answer yet.
     expect((window as Window).pvuv?.q).toHaveLength(1);
     expect(writes()).toEqual([]);
 
     window.pvuv = pvuv;
+    allowPvuvStorage();
     if (moment === "load") setReadyState("complete");
     (moment === "load" ? window : document).dispatchEvent(new Event(moment));
     expect(writes()).toHaveLength(1);
     window.dispatchEvent(new Event("load"));
     expect(writes()).toHaveLength(1);
+  });
+
+  it.each(["blocked", "running without cookies"])(
+    "with old PVUV cookies but its script %s, writes nothing, removes an earlier group and still reports",
+    async (script) => {
+      const hour = 60 * 60_000;
+      allowPvuvStorage(performance.timeOrigin - hour);
+      document.cookie = "to_home_entry=control; Path=/; Secure";
+      cookieWrites.length = 0;
+      setReadyState("interactive");
+      if (script === "blocked") delete window.pvuv;
+      await render(<HomeEntryExposure {...assignment("control")} />);
+      const exposures = script === "blocked" ? (window as Window).pvuv?.q : sent("exposure");
+      expect(exposures).toHaveLength(1);
+
+      setReadyState("complete");
+      window.dispatchEvent(new Event("load"));
+      expect(writes().filter((value) => !value.includes("Max-Age=0"))).toEqual([]);
+      expect(document.cookie).not.toContain("to_home_entry");
+      expect(script === "blocked" ? (window as Window).pvuv?.q : sent("exposure")).toHaveLength(1);
+    },
+  );
+
+  it("writes nothing when only another tab's PVUV has just stored", async () => {
+    // That tab's cookies are newer than this page, but the script is blocked here.
+    delete window.pvuv;
+    allowPvuvStorage();
+    await render(<HomeEntryExposure {...assignment("control")} />);
+    window.dispatchEvent(new Event("load"));
+    expect((window as Window).pvuv?.q).toHaveLength(1);
+    expect(writes()).toEqual([]);
+  });
+
+  it("writes nothing with a current session but no PVUV identifier", async () => {
+    allowPvuvStorage();
+    document.cookie = "_pv_id=; Max-Age=0; Path=/; Secure";
+    await render(<HomeEntryExposure {...assignment("control")} />);
+    expect(document.cookie).toContain("_pv_sid=");
+    expect(writes()).toEqual([]);
+  });
+
+  it.each(VARIANTS)("reports %s where nothing may be stored", async (variant) => {
+    await render(<HomeEntryExposure {...assignment(variant, { mayStore: false })} />);
+    expect(sent("exposure")).toEqual([{ experiment: "home_use_case_entry", variant }]);
+    expect(writes()).toEqual([]);
   });
 
   it("does not wait for load once PVUV has decided", async () => {
@@ -317,6 +365,105 @@ describe("TM-15 entries", () => {
     await render(shellNode());
     expect(shell.actions.live).toHaveBeenCalledTimes(1);
     expect(sent("home_entry_clicked")).toEqual([{ entry: "live" }]);
+  });
+
+  const scrollTo = (y: number) => {
+    Object.defineProperty(window, "scrollY", { configurable: true, value: y });
+    window.dispatchEvent(new Event("scroll"));
+  };
+  const press = (target: Element, key: string) =>
+    target.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+  const point = (target: Element) =>
+    target.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true }));
+
+  it.each<["live" | "edit", string, () => void]>([
+    ["live", "scrolls", () => scrollTo(300)],
+    ["edit", "scrolls", () => scrollTo(300)],
+    ["live", "clicks elsewhere", () => point(document.body)],
+    ["edit", "clicks elsewhere", () => point(document.body)],
+    ["live", "presses a key elsewhere", () => press(document.body, "Enter")],
+    ["live", "presses Escape on the entry", () => press(button("live"), "Escape")],
+    ["edit", "tabs away from the entry", () => press(button("edit"), "Tab")],
+  ])("forgets an early %s click when the visitor %s", async (entry, _name, act_) => {
+    scrollTo(0);
+    await render(shellNode());
+    await act(async () => button(entry).click());
+    expect(button(entry).dataset.state).toBe("opening");
+    await act(async () => act_());
+    expect(button(entry).dataset.state).toBe("loading");
+    shell.loaded = true;
+    await render(shellNode());
+    expect(shell.actions[entry]).not.toHaveBeenCalled();
+    expect(sent("home_entry_clicked")).toEqual([{ entry }]);
+
+    // The entry works as usual afterwards.
+    await act(async () => button(entry).click());
+    expect(shell.actions[entry]).toHaveBeenCalledTimes(1);
+    scrollTo(0);
+  });
+
+  it.each<[string, () => void]>([
+    ["pressing the mouse on it again", () => point(button("live").querySelector("span")!)],
+    ["a held or repeated Enter", () => press(button("live"), "Enter")],
+    ["a held or repeated Space", () => press(button("live"), " ")],
+    ["a trackpad twitch", () => scrollTo(4)],
+  ])("keeps an early click through %s", async (_name, act_) => {
+    scrollTo(0);
+    await render(shellNode());
+    await act(async () => button("live").click());
+    // No click follows here: it would start the wait again and hide a cancel.
+    await act(async () => act_());
+    expect(button("live").dataset.state).toBe("opening");
+    await act(async () => { button("live").click(); button("live").click(); });
+    shell.loaded = true;
+    await render(shellNode());
+    expect(shell.actions.live).toHaveBeenCalledTimes(1);
+    expect(sent("home_entry_clicked")).toEqual([{ entry: "live" }]);
+    scrollTo(0);
+  });
+
+  it("stops watching the visitor once the entry has opened", async () => {
+    const added = vi.spyOn(window, "addEventListener");
+    const removed = vi.spyOn(window, "removeEventListener");
+    const watching = () => {
+      const count = (calls: unknown[][]) =>
+        calls.filter(([type]) => ["pointerdown", "keydown", "scroll"].includes(type as string)).length;
+      return count(added.mock.calls) - count(removed.mock.calls);
+    };
+    await render(shellNode());
+    expect(watching()).toBe(0);
+    await act(async () => button("live").click());
+    expect(watching()).toBe(3);
+    shell.loaded = true;
+    await render(shellNode());
+    expect(shell.actions.live).toHaveBeenCalledTimes(1);
+    expect(watching()).toBe(0);
+    added.mockRestore();
+    removed.mockRestore();
+  });
+
+  it("lets a cancelled entry be clicked again while loading, reported once", async () => {
+    await render(shellNode());
+    await act(async () => button("live").click());
+    await act(async () => point(document.body));
+    await act(async () => button("live").click());
+    shell.loaded = true;
+    await render(shellNode());
+    expect(shell.actions.live).toHaveBeenCalledTimes(1);
+    expect(sent("home_entry_clicked")).toEqual([{ entry: "live" }]);
+  });
+
+  it("prepares the floating timer on hover and on keyboard focus", async () => {
+    shell.loaded = true;
+    await render(shellNode());
+    for (const entry of ["live", "edit"]) {
+      button(entry).dispatchEvent(new MouseEvent("pointerover", { bubbles: true }));
+    }
+    expect(shell.actions.prewarmPopup).not.toHaveBeenCalled();
+    button("popup").dispatchEvent(new MouseEvent("pointerover", { bubbles: true }));
+    expect(shell.actions.prewarmPopup).toHaveBeenCalledTimes(1);
+    button("popup").focus();
+    expect(shell.actions.prewarmPopup).toHaveBeenCalledTimes(2);
   });
 
   it("opens the last of two different early clicks and reports both", async () => {

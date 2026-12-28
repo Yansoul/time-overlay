@@ -25,7 +25,8 @@ export function HomeEntryExposure({
     }
 
     // Not before PVUV's deferred script has decided what it may store. It runs
-    // before DOMContentLoaded; by load, a script that never ran means no.
+    // before DOMContentLoaded. A script that has not run by load means no, and
+    // `storeHomeEntryVariant` then only removes an earlier group.
     const store = () => {
       if (hasPvuvDecidedStorage() || document.readyState === "complete") {
         stopWaiting();

@@ -6,7 +6,8 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import en from "@/content/root/en";
 
-const { trackEvent, launch } = vi.hoisted(() => ({
+const { trackEvent, launch, prewarm } = vi.hoisted(() => ({
+  prewarm: vi.fn(),
   trackEvent: vi.fn(),
   launch: vi.fn(async () => null),
 }));
@@ -17,7 +18,7 @@ vi.mock("@/components/popup-timer/use-popup-timer-host", () => ({
     popupBlocked: false,
     launch,
     focusFloating: () => undefined,
-    prewarmVideoPipNow: () => undefined,
+    prewarmVideoPipNow: prewarm,
     clearPopupBlocked: () => undefined,
   }),
 }));
@@ -141,4 +142,28 @@ it("popup launches in the same call with the existing home properties", () => {
   expect(launch).toHaveBeenCalledWith(
     expect.objectContaining({ trigger: "quick_button", sourcePage: "home" }),
   );
+});
+
+it("popup can be prepared before the click", () => {
+  actions.current!.prewarmPopup();
+  expect(prewarm).toHaveBeenCalledTimes(1);
+  expect(launch).not.toHaveBeenCalled();
+});
+
+it("live stops at an unconfirmed duration above the free limit, like the Live Link button", async () => {
+  const input = container.querySelector<HTMLInputElement>('[data-testid="duration-input"]')!;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "900");
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await act(async () => actions.current!.live());
+  expect(container.querySelector("[data-live-copy-button]")).toBeNull();
+});
+
+it("edit does not put focus on Cancel while an export runs", async () => {
+  const button = container.querySelector<HTMLButtonElement>("[data-export-action]")!;
+  button.dataset.exportAction = "cancel";
+  await act(async () => actions.current!.edit());
+  expect(scrollIntoView).toHaveBeenCalledTimes(1);
+  expect(document.activeElement).not.toBe(button);
 });

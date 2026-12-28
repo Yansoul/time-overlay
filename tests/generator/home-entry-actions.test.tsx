@@ -90,8 +90,11 @@ it("live shows the copy button and leaves copying to the visitor", async () => {
 });
 
 it("edit brings the export button into view and leaves exporting to the visitor", async () => {
-  await act(async () => actions.current!.edit());
   const start = container.querySelector<HTMLButtonElement>('[data-export-action="start"]')!;
+  const exportClicked = vi.fn();
+  start.addEventListener("click", exportClicked);
+  await act(async () => actions.current!.edit());
+  expect(exportClicked).not.toHaveBeenCalled();
   expect(scrollIntoView.mock.contexts).toEqual([start]);
   expect(document.activeElement).toBe(start);
 

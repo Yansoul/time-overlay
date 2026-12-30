@@ -32,7 +32,7 @@ export type InfoPageContent = {
 };
 
 const UPDATED_AT = "2026-10-26";
-const PRIVACY_UPDATED_AT = "2026-12-31";
+const PRIVACY_UPDATED_AT = "2026-12-30";
 
 function displayEmail(): string {
   return publicationConfig.contactEmail || "[public contact email pending]";

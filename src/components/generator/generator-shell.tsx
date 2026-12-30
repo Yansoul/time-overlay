@@ -8,16 +8,19 @@ import {
   useCallback,
   useDeferredValue,
   useEffect,
+  useImperativeHandle,
   useLayoutEffect,
   useMemo,
   useRef,
   useState,
+  type Ref,
 } from "react";
 
 import { ControlPanel } from "@/components/generator/control-panel";
 import { ExportPanel } from "@/components/generator/export-panel";
 import { LiveLinkDialog } from "@/components/generator/live-link-dialog";
 import { PreviewPanel } from "@/components/generator/preview-panel";
+import type { QuickPopOutHandle } from "@/components/popup-timer/quick-pop-out-button";
 import {
   ProPaywallModal,
   resolveGeneratorCheckoutContext,
@@ -163,6 +166,17 @@ import type { PopupSourcePage } from "@/lib/popup-timer/types";
 import type { ProTrigger, ProUpsellSource } from "@/lib/pro/entitlements";
 import type { ExportWorkerMessage } from "@/lib/generator/export/job";
 
+/** The editor's own actions, for controls placed outside it. */
+export type GeneratorShellActions = {
+  /** Opens the live link dialog, like the Live Link button. */
+  live: () => void;
+  /** Brings the export button into view without starting an export. */
+  edit: () => void;
+  /** Opens the floating timer, like Pop Out. Call straight from a click handler. */
+  popup: () => void;
+  prewarmPopup: () => void;
+};
+
 export type GeneratorShellProps = {
   hero: RootPageContent["generatorHero"];
   ui: RootPageContent["generatorUi"];
@@ -177,6 +191,7 @@ export type GeneratorShellProps = {
   sourcePath?: string;
   showDirectionToggle?: boolean;
   popOutSourcePage?: PopupSourcePage;
+  actionsRef?: Ref<GeneratorShellActions>;
 };
 
 type CompletedExportArtifact = {
@@ -282,6 +297,40 @@ function createCodedError(code: string, message: string) {
   return Object.assign(new Error(message), { code });
 }
 
+function revealExportButton() {
+  const button = document.querySelector<HTMLButtonElement>(
+    "[data-export-action]",
+  );
+  if (!button) {
+    return;
+  }
+  const reducedMotion = window.matchMedia?.(
+    "(prefers-reduced-motion: reduce)",
+  ).matches;
+  button.scrollIntoView({
+    behavior: reducedMotion ? "auto" : "smooth",
+    block: "center",
+  });
+  // While an export runs the same place holds Cancel, which must not get focus.
+  if (button.dataset.exportAction !== "start") {
+    return;
+  }
+  // A held Enter key repeats on the newly focused button and would start the
+  // export, so repeats are ignored until the key is released.
+  const ignoreRepeat = (event: KeyboardEvent) => {
+    if (event.repeat && event.key === "Enter") {
+      event.preventDefault();
+    }
+  };
+  window.addEventListener("keydown", ignoreRepeat, true);
+  window.addEventListener(
+    "keyup",
+    () => window.removeEventListener("keydown", ignoreRepeat, true),
+    { once: true, capture: true },
+  );
+  button.focus({ preventScroll: true });
+}
+
 export function GeneratorShell({
   hero,
   ui,
@@ -292,6 +341,7 @@ export function GeneratorShell({
   sourcePath,
   showDirectionToggle = false,
   popOutSourcePage = "home",
+  actionsRef,
 }: GeneratorShellProps) {
   const editorViewedRef = useRef(false);
   useEffect(() => {
@@ -379,6 +429,7 @@ export function GeneratorShell({
   const [previewBitmap, setPreviewBitmap] = useState<ImageBitmap | null>(null);
   const [isTemplateCustomized, setIsTemplateCustomized] = useState(false);
   const [liveLinkOpen, setLiveLinkOpen] = useState(false);
+  const [liveLinkFromEntry, setLiveLinkFromEntry] = useState(false);
   // Set when a free session loses a Pro-only canvas or format to the fallback,
   // so the downgrade is visible instead of silent.
   const [proFallbackReasons, setProFallbackReasons] = useState<
@@ -845,6 +896,21 @@ export function GeneratorShell({
     }
     return nextSettings;
   };
+
+  const openLiveLink = (fromEntry: boolean) => {
+    if (prepareDurationForAction()) {
+      setLiveLinkFromEntry(fromEntry);
+      setLiveLinkOpen(true);
+    }
+  };
+
+  const popOutRef = useRef<QuickPopOutHandle | null>(null);
+  useImperativeHandle(actionsRef, () => ({
+    live: () => openLiveLink(true),
+    edit: revealExportButton,
+    popup: () => popOutRef.current?.launch(),
+    prewarmPopup: () => popOutRef.current?.prewarm(),
+  }));
 
   const activeDurationDraft = getActiveDurationDraft(
     durationDraft,
@@ -3123,6 +3189,7 @@ export function GeneratorShell({
             locale={isEnabledLocale(liveLinkLocale) ? liveLinkLocale : "en"}
             popOutSourcePage={popOutSourcePage}
             prepareAction={prepareDurationForAction}
+            popOutRef={popOutRef}
           />
         </div>
         <div className="xl:col-start-1 xl:row-start-1">
@@ -3201,11 +3268,7 @@ export function GeneratorShell({
             etaMs={etaMs}
             previewBitmap={previewBitmap}
             isMobile={isMobileDevice}
-            onOpenLiveLink={() => {
-              if (prepareDurationForAction()) {
-                setLiveLinkOpen(true);
-              }
-            }}
+            onOpenLiveLink={() => openLiveLink(false)}
             onUnlockPro={
               isPro
                 ? undefined
@@ -3289,6 +3352,7 @@ export function GeneratorShell({
           settings.timer.direction === "countup" ? "countup" : "countdown"
         }
         sourcePath={sourcePath}
+        ignoreSecondClick={liveLinkFromEntry}
         onClose={() => setLiveLinkOpen(false)}
         onUnlockPro={() => {
           setLiveLinkOpen(false);

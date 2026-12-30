@@ -365,6 +365,7 @@ export function ExportPanel({
         {isExporting ? (
           <Button
             className="h-11 w-full justify-between rounded-none font-mono text-[11px] uppercase tracking-[0.28em]"
+            data-export-action="cancel"
             disabled={!onCancel}
             onClick={onCancel}
             type="button"
@@ -376,6 +377,7 @@ export function ExportPanel({
         ) : (
           <Button
             className="h-11 w-full justify-between rounded-none font-mono text-[11px] uppercase tracking-[0.28em]"
+            data-export-action="start"
             disabled={advisory.severity === "error"}
             onClick={onExport}
             type="button"

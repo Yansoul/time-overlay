@@ -1,5 +1,6 @@
 "use client";
 
+import { useImperativeHandle, type Ref } from "react";
 import { createPortal } from "react-dom";
 import { PictureInPicture2, X } from "lucide-react";
 
@@ -12,12 +13,19 @@ import type {
   PopupTimerConfig,
 } from "@/lib/popup-timer/types";
 
+export type QuickPopOutHandle = {
+  /** Call straight from a click handler: browsers require the user gesture. */
+  launch: () => void;
+  prewarm: () => void;
+};
+
 type QuickPopOutButtonProps = {
   locale?: EnabledLocale;
   sourcePage: PopupSourcePage;
   // Returning null cancels the launch (e.g. the host page blocked the action).
   getLaunchConfig: () => Partial<PopupTimerConfig> | null;
   className?: string;
+  handleRef?: Ref<QuickPopOutHandle>;
 };
 
 /**
@@ -29,6 +37,7 @@ export function QuickPopOutButton({
   sourcePage,
   getLaunchConfig,
   className = "",
+  handleRef,
 }: QuickPopOutButtonProps) {
   const labels = getPopupTimerUiLabels(locale);
   const host = usePopupTimerHost({ labels, locale });
@@ -52,6 +61,11 @@ export function QuickPopOutButton({
       sourcePage,
     });
   };
+
+  useImperativeHandle(handleRef, () => ({
+    launch: handleClick,
+    prewarm: host.prewarmVideoPipNow,
+  }));
 
   return (
     <>

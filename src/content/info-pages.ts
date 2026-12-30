@@ -32,7 +32,7 @@ export type InfoPageContent = {
 };
 
 const UPDATED_AT = "2026-10-26";
-const PRIVACY_UPDATED_AT = "2026-12-08";
+const PRIVACY_UPDATED_AT = "2026-12-30";
 
 function displayEmail(): string {
   return publicationConfig.contactEmail || "[public contact email pending]";
@@ -202,6 +202,7 @@ function buildEnglishPages(): Record<InfoPageKey, InfoPageContent> {
           heading: "Cookies and browser controls",
           paragraphs: [
             "Essential browser storage may retain interface or export preferences needed for the tool to behave consistently. Analytics providers may set additional identifiers. You can clear site data, block cookies, use browser privacy controls, or use provider opt-out tools; blocking storage can reduce measurement and may reset preferences.",
+            "To compare versions of the homepage, Time Overlay may set a cookie named to_home_entry. It holds only the name of the version you were given and expires 30 days after your latest homepage visit. It is not set for visitors in the EU, the rest of the EEA, the UK, or Switzerland.",
           ],
         },
         {
@@ -514,6 +515,7 @@ function buildChinesePages(): Record<InfoPageKey, InfoPageContent> {
           heading: "Cookie、依据、保存与跨境处理",
           paragraphs: [
             "必要的浏览器存储可能保存界面或导出偏好；分析服务可能设置额外标识符。你可以清理网站数据、阻止 Cookie 或使用服务商提供的退出工具，但这可能重置偏好并减少统计。",
+            "为了比较首页的不同版本，Time Overlay 可能写入名为 to_home_entry 的 Cookie。它只保存分给你的版本名称，在你最近一次访问首页的 30 天后过期。欧盟、欧洲经济区其他国家、英国和瑞士的访客不会被写入。",
             "视所在地区不同，处理依据可能包括同意、运营和改进服务的合法利益或履行法律义务。第三方决定其部分保存周期，数据也可能在其他国家处理。Time Overlay 不出售生成器文件或用户项目内容。",
           ],
         },

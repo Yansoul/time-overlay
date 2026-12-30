@@ -1,10 +1,20 @@
 "use client";
 
-import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
+import {
+  useEffect,
+  useEffectEvent,
+  useMemo,
+  useRef,
+  useState,
+  type Ref,
+} from "react";
 
 import { Pause, Play, ScanLine, RotateCcw } from "lucide-react";
 
-import { QuickPopOutButton } from "@/components/popup-timer/quick-pop-out-button";
+import {
+  QuickPopOutButton,
+  type QuickPopOutHandle,
+} from "@/components/popup-timer/quick-pop-out-button";
 import { Button } from "@/components/ui/button";
 import type { RootPageContent } from "@/content/root/types";
 import type { EnabledLocale } from "@/lib/i18n";
@@ -37,6 +47,7 @@ type PreviewPanelProps = {
   // Applies an unconfirmed duration draft before Play or Pop Out reads the
   // duration. Returns null when the action should stop (free cap clamp).
   prepareAction?: () => GeneratorSettings | null;
+  popOutRef?: Ref<QuickPopOutHandle>;
 };
 
 export function PreviewPanel({
@@ -46,6 +57,7 @@ export function PreviewPanel({
   locale = "en",
   popOutSourcePage = "home",
   prepareAction,
+  popOutRef,
 }: PreviewPanelProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const rafRef = useRef<number | null>(null);
@@ -268,6 +280,7 @@ export function PreviewPanel({
           <QuickPopOutButton
             locale={locale}
             sourcePage={popOutSourcePage}
+            handleRef={popOutRef}
             className="absolute right-2.5 top-2.5 z-20"
             getLaunchConfig={() => {
               const launchSettings = prepareAction ? prepareAction() : settings;

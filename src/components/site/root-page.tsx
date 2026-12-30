@@ -1,5 +1,6 @@
 import type { EnabledLocale } from "@/lib/i18n";
 import type { RootPageContent } from "@/content/root";
+import { HomeEntryExposure } from "@/components/site/home-entry-exposure";
 import { LazyGeneratorShell } from "@/components/site/lazy-generator-shell";
 import { SiteFooter } from "@/components/site/site-footer";
 import { SiteHeader } from "@/components/site/site-header";
@@ -13,13 +14,16 @@ import {
   buildPrimaryNavigation,
 } from "@/lib/site-navigation";
 import { buildWebApplicationJsonLd } from "@/lib/seo/jsonld";
+import type { HomeEntryAssignment } from "@/lib/experiments/home-entry";
 
 type RootPageProps = {
   locale: EnabledLocale;
   content: RootPageContent;
+  /** TM-15 test group. Only the English homepage passes one. */
+  homeEntry?: HomeEntryAssignment | null;
 };
 
-export function RootPage({ locale, content }: RootPageProps) {
+export function RootPage({ locale, content, homeEntry }: RootPageProps) {
   const headerNavItems = buildPrimaryNavigation(locale, content);
   const footerNavigation = buildFooterNavigation(locale, content);
 
@@ -39,7 +43,16 @@ export function RootPage({ locale, content }: RootPageProps) {
         languagePickerLabel={content.siteChrome.header.languagePickerLabel}
         primaryNavAriaLabel={content.siteChrome.header.primaryNavAriaLabel}
       />
-      <LazyGeneratorShell hero={content.generatorHero} ui={content.generatorUi} />
+      {homeEntry ? <HomeEntryExposure {...homeEntry} /> : null}
+      <LazyGeneratorShell
+        hero={content.generatorHero}
+        ui={content.generatorUi}
+        useCaseEntry={
+          homeEntry?.variant === "use_case_entry"
+            ? { report: !homeEntry.forced }
+            : undefined
+        }
+      />
       <RootStreamToolsSection locale={locale} />
       {locale === "en" ? <RootStageToolsSection /> : null}
       <RootSeoSection locale={locale} seoSection={content.seoSection} />

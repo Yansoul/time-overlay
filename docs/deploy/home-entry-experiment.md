@@ -20,8 +20,31 @@
      --items '{"home_use_case_entry":false}'
    ```
 
-2. 在 Vercel 网页的 Storage 里打开这个 store，在 Projects 里连接 `time-overlay` 的 Production。
-   Vercel 会自动加环境变量 `GLOBAL_CONFIG`（旧名 `EDGE_CONFIG` 也能识别）。
+2. 连接 `time-overlay` 的 Production：建一个只读令牌，把连接串存成环境变量 `GLOBAL_CONFIG`。
+   整段一起运行，令牌只写进临时目录，用完即删，不会显示在屏幕上：
+
+   ```sh
+   (
+     set -e; umask 077; dir=$(mktemp -d); trap 'rm -rf "$dir"' EXIT; cd "$dir"
+     vercel link --yes --project time-overlay --scope spongylabs >/dev/null 2>&1
+     vercel edge-config tokens time-overlay-flags --add time-overlay-production \
+       --scope spongylabs --format json >token.json 2>/dev/null
+     vercel edge-config items time-overlay-flags --key home_use_case_entry \
+       --scope spongylabs --format json >item.json 2>/dev/null
+     node -e '
+       const fs = require("fs");
+       const id = /"edgeConfigId":\s*"(ecfg_[a-z0-9]+)"/.exec(fs.readFileSync("item.json", "utf8"))[1];
+       const token = /"token":\s*"([^"*…]+)"/.exec(fs.readFileSync("token.json", "utf8"))[1];
+       fs.writeFileSync("connection", `https://global-config.vercel.com/${id}?token=${token}`);
+     '
+     vercel env add GLOBAL_CONFIG production --no-sensitive --yes \
+       --scope spongylabs <connection >/dev/null 2>&1
+     echo "GLOBAL_CONFIG 已加到 Production"
+   )
+   ```
+
+   没看到最后一行就是没连上。不要把令牌或连接串贴进文档、聊天或日志。变量已经存在时命令会失败，先确认它指向哪个 store。
+   也可以在 Vercel 网页的 Storage 里打开这个 store，在 Projects 里连接项目，由 Vercel 加同一个变量。两种做法选一种。
 3. 按 `local-prebuilt-release.md` 发布。环境变量只对之后的部署生效，所以要先连接再发布。
 
 费用走现有 Vercel 账单：读取每 100 万次 3 美元，写入每 100 次 1 美元。
@@ -43,9 +66,10 @@ SDK 会优先读实例旁边的本地副本，所以每次改完都要按下面�
 
 发布后、正式打开前做一次，不通过就不能打开：
 
-1. 记下开始时间（UTC）。按下面的办法请求一轮，确认全部是旧版。
-2. 改成 `true`，确认全部是新版。
-3. 改成 `false`，记下时间，马上开始反复请求。**1 分钟内全部回到旧版，并且再连续两轮都是旧版，才算通过。**
+1. 记下开始时间（UTC）。运行 `check_home 1 old`，确认全部是旧版。
+2. 改成 `true`，运行 `check_home 6`，确认变成新版。
+3. 改成 `false`，记下写入完成的时间，马上运行 `check_home 30`（约 5 分钟）。
+   **1 分钟内全部回到旧版，并且之后到第 5 分钟没有反弹，才算通过。** 中途停下（403 或页面不完整）不算通过，保持 `false`。
 4. 记下结束时间（UTC），取最后一次还看到新版的时间，再加几分钟。
 
 演练期间真实访客会进测试，产生少量 `exposure`。分析时要排除这段时间。PVUV 的 `get_experiment` 只能按天选，
@@ -62,7 +86,7 @@ SDK 会优先读实例旁边的本地副本，所以每次改完都要按下面�
 
 ### 确认真的生效
 
-每次切换前后各跑一轮第 2 步，对比结果：
+每次切换前后各跑第 2 步，对比结果：
 
 1. 看存进去的值：
 
@@ -70,28 +94,50 @@ SDK 会优先读实例旁边的本地副本，所以每次改完都要按下面�
    vercel edge-config items time-overlay-flags --key home_use_case_entry --scope spongylabs
    ```
 
-2. 看线上页面。先在终端里定义一次，之后每轮只运行 `check_home`：
+2. 看线上页面。先在终端里定义一次，之后运行 `check_home 轮数`，不写轮数就是 3 轮：
 
    ```sh
    check_home() {
-     dir=$(mktemp -d)
-     seq 30 | xargs -P 30 -I{} curl -s --max-time 20 -o "$dir/{}" https://timeoverlay.co/ \
-       -H 'Cookie: to_home_entry=use_case_entry' \
-       -A 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36'
-     pages=$(grep -l '<h1' "$dir"/* | wc -l)
-     entries=$(grep -l 'data-testid="home-use-case-entry"' "$dir"/* | wc -l)
-     echo "$(date -u +%H:%M:%S) UTC 打开成功" $pages "其中新版" $entries
-     rm -rf "$dir"
+     rounds=${1:-3}; want=${2:-}; round=1
+     while [ "$round" -le "$rounds" ]; do
+       dir=$(mktemp -d)
+       for i in 1 2 3 4 5; do : >"$dir/$i.head"; : >"$dir/$i.html"; done
+       seq 5 | xargs -P 5 -I{} curl -s --max-time 15 -D "$dir/{}.head" -o "$dir/{}.html" \
+         -w '%{http_code}\n' "${SITE:-https://timeoverlay.co/}" \
+         -H 'Cookie: to_home_entry=use_case_entry' \
+         -A 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36' >"$dir/codes"
+       ok=$(grep -c '^200$' "$dir/codes")
+       blocked=$(grep -cE '^(403|429)$' "$dir/codes")
+       full=0; new=0
+       for page in "$dir"/*.html; do
+         grep -q '<main id="tool"' "$page" && grep -q '</html>' "$page" || continue
+         full=$((full + 1))
+         if grep -q 'data-testid="home-use-case-entry"' "$page"; then new=$((new + 1)); fi
+       done
+       when=$(cat "$dir"/*.head | tr -d '\r' | sed -n 's/^[Dd]ate: //p' | tail -1)
+       rm -rf "$dir"
+       echo "$when 状态 200：$ok 正文完整：$full 新版：$new 旧版：$((full - new))"
+       if [ "$blocked" -gt 0 ]; then echo "被防护拦下，已停止"; return 9; fi
+       if [ "$ok" -ne 5 ] || [ "$full" -ne 5 ]; then echo "有页面没打开或不完整，已停止，这次不算"; return 4; fi
+       if [ "$want" = old ] && [ "$new" -ne 0 ]; then echo "应该是旧版，却看到新版"; return 6; fi
+       round=$((round + 1))
+       if [ "$round" -le "$rounds" ]; then sleep 10; fi
+     done
    }
    check_home
    ```
 
-   命令带着新版的分组 Cookie，30 个请求同时发出。30 个都打开成功时，开启后新版应是 30，关闭后应是 0，其他数字说明还没有全部生效。
-   打开成功不到 30，是有请求没打开（例如网络超时），这一轮不算，重跑一次。
-   同时发是为了多碰到几个服务端实例，一个接一个发很可能总落在同一个上。但仍不保证碰到每一个，所以要多跑几轮。
-   `curl` 不运行页面脚本，不会产生统计数据。
+   每轮同时发 5 个请求，隔 10 秒再发下一轮。5 个都是 200 且正文完整时，开启后新版应是 5，关闭后应是 0，其他数字说明还没有全部生效。
+   正文不完整不能当成旧版，所以命令会停下。时间取自响应头，不受本机时钟影响。
 
-3. 开启后新版不到 30，查读取失败的日志：
+   - 不要加大并发或缩短间隔。2026-12-30 每轮 30 个连续发，约半分钟后就被 Vercel 自动防护拦下（403），过了二十多分钟才解除，
+     同一网络出口的其他人也可能受影响。演练期间遇到 403，立刻把开关设回 `false`，等它自己解除，不要换出口继续测。
+   - 命令带着新版的分组 Cookie，按老访客处理，固定看新版。它只能证明开关有没有生效，不能证明新旧版各占一半。
+   - 不要用更换浏览器版本号的办法测分组，同一天这样测又被拦了一次。分组比例看 PVUV 里真实访客的 `exposure`。
+   - 只能说明碰到的服务端实例已经换值，响应头看不出是哪个实例，不能证明全部都换了，所以要多跑几轮。
+   - `curl` 不运行页面脚本，不会产生统计数据。
+
+3. 开启后每轮新版不到 5，查读取失败的日志：
 
    ```sh
    vercel logs --project time-overlay --scope spongylabs --environment production \

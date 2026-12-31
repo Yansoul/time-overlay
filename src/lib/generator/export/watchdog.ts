@@ -3,6 +3,14 @@ export type VisibilityStateValue = DocumentVisibilityState;
 export type VisibilityAwareWatchdogOptions = {
   onTimeout: (info: { wasHidden: boolean }) => void;
   hiddenPollIntervalMs?: number;
+  /**
+   * Extra visible-time grace allowed across background wakes for a single
+   * unchanged progress signature. Guarantees a woken worker gets time to
+   * respond without letting repeated hide/show cycles extend the deadline
+   * forever.
+   */
+  maxWakeGraceMs?: number;
+  nowFn?: () => number;
   getVisibilityState?: () => VisibilityStateValue;
   addVisibilityListener?: (listener: () => void) => void;
   removeVisibilityListener?: (listener: () => void) => void;
@@ -18,6 +26,7 @@ export type VisibilityAwareWatchdog = {
 };
 
 const DEFAULT_HIDDEN_POLL_INTERVAL_MS = 15_000;
+const DEFAULT_MAX_WAKE_GRACE_MS = 30_000;
 
 function defaultGetVisibilityState(): VisibilityStateValue {
   if (typeof document === "undefined") {
@@ -46,17 +55,25 @@ function defaultClearTimeout(id: number) {
   window.clearTimeout(id);
 }
 
+function defaultNow(): number {
+  return Date.now();
+}
+
 /**
  * Watchdog timer that suspends stall detection while a tab is hidden and
- * grants a fresh full grace window when the tab becomes visible again.
+ * tracks cumulative visible silence per progress signature.
  *
- * Without resetting on visibilitychange -> visible, returning to a tab just
- * milliseconds before a 15-second background poll fires would falsely kill a
- * worker that has only just woken up.
+ * Returning to a tab after being backgrounded grants the remaining visible
+ * budget (floored by a wake grace window, capped by `timeoutMs + maxWakeGraceMs`
+ * of cumulative visible silence) so a newly woken worker is never killed on a
+ * stale 15-second poll tail, yet repeated hide/show cycles without progress
+ * still time out deterministically.
  */
 export function createVisibilityAwareWatchdog({
   onTimeout,
   hiddenPollIntervalMs = DEFAULT_HIDDEN_POLL_INTERVAL_MS,
+  maxWakeGraceMs = DEFAULT_MAX_WAKE_GRACE_MS,
+  nowFn = defaultNow,
   getVisibilityState = defaultGetVisibilityState,
   addVisibilityListener = defaultAddVisibilityListener,
   removeVisibilityListener = defaultRemoveVisibilityListener,
@@ -66,6 +83,10 @@ export function createVisibilityAwareWatchdog({
   let timerId: number | null = null;
   let active = false;
   let currentTimeoutMs = 0;
+  let maxTotalVisibleMs = 0;
+  let wakeFloorMs = 0;
+  let visibleElapsedMs = 0;
+  let visibleSince: number | null = null;
   let lastSignature: string | null = null;
   let wasHidden = false;
   let listenerAttached = false;
@@ -84,9 +105,16 @@ export function createVisibilityAwareWatchdog({
     }
   };
 
+  const pauseVisibleClock = () => {
+    if (visibleSince !== null) {
+      visibleElapsedMs += Math.max(0, nowFn() - visibleSince);
+      visibleSince = null;
+    }
+  };
+
   const scheduleCheck = (delayMs: number) => {
     clearTimerOnly();
-    timerId = setTimeoutFn(check, delayMs);
+    timerId = setTimeoutFn(check, Math.max(0, delayMs));
   };
 
   const check = () => {
@@ -95,9 +123,11 @@ export function createVisibilityAwareWatchdog({
     }
     if (getVisibilityState() === "hidden") {
       wasHidden = true;
+      pauseVisibleClock();
       scheduleCheck(hiddenPollIntervalMs);
       return;
     }
+    pauseVisibleClock();
     const hiddenBeforeTimeout = wasHidden;
     clear();
     onTimeout({ wasHidden: hiddenBeforeTimeout });
@@ -109,16 +139,29 @@ export function createVisibilityAwareWatchdog({
     }
     if (getVisibilityState() === "hidden") {
       wasHidden = true;
+      pauseVisibleClock();
+      scheduleCheck(hiddenPollIntervalMs);
       return;
     }
-    // Tab just woke up: give the worker a full grace period from now instead
-    // of letting an about-to-expire background poll immediately kill it.
-    scheduleCheck(currentTimeoutMs);
+    if (visibleSince === null) {
+      visibleSince = nowFn();
+    }
+    // Grant remaining visible budget with a wake-recovery floor, bounded by
+    // the cumulative visible cap so hide/show toggling cannot renew forever.
+    const remainingPrimary = Math.max(0, currentTimeoutMs - visibleElapsedMs);
+    const remainingCap = Math.max(0, maxTotalVisibleMs - visibleElapsedMs);
+    const nextDelay = Math.min(
+      remainingCap,
+      Math.max(remainingPrimary, wakeFloorMs),
+    );
+    scheduleCheck(nextDelay);
   };
 
   const clear = () => {
     active = false;
     lastSignature = null;
+    visibleElapsedMs = 0;
+    visibleSince = null;
     clearTimerOnly();
     detachListener();
   };
@@ -135,15 +178,23 @@ export function createVisibilityAwareWatchdog({
       }
       active = true;
       currentTimeoutMs = timeoutMs;
+      const boundedWakeGrace = Math.min(timeoutMs, Math.max(0, maxWakeGraceMs));
+      maxTotalVisibleMs = timeoutMs + boundedWakeGrace;
+      wakeFloorMs = boundedWakeGrace;
+      visibleElapsedMs = 0;
       lastSignature = signature ?? null;
-      if (getVisibilityState() === "hidden") {
+      const hiddenNow = getVisibilityState() === "hidden";
+      if (hiddenNow) {
         wasHidden = true;
+        visibleSince = null;
+      } else {
+        visibleSince = nowFn();
       }
       if (!listenerAttached) {
         addVisibilityListener(handleVisibilityChange);
         listenerAttached = true;
       }
-      scheduleCheck(timeoutMs);
+      scheduleCheck(hiddenNow ? hiddenPollIntervalMs : timeoutMs);
     },
     clear,
     resetSession() {

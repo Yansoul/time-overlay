@@ -1163,6 +1163,11 @@ export function GeneratorShell({
     }
   }, []);
 
+  const releasePngJobLock = useCallback(() => {
+    pngJobLockRef.current?.release();
+    pngJobLockRef.current = null;
+  }, []);
+
   const finishExportFailure = useCallback(
     (
       exportId: number,
@@ -1186,10 +1191,17 @@ export function GeneratorShell({
       const visibilityState =
         typeof document !== "undefined" ? document.visibilityState : undefined;
       const wasHiddenDuringExport =
-        visibilityState === "hidden" ||
-        (activeKind === "png"
-          ? (pngWatchdogRef.current?.wasHiddenDuringExport() ?? false)
-          : (workerWatchdogRef.current?.wasHiddenDuringExport() ?? false));
+        activeKind === "png"
+          ? visibilityState === "hidden" ||
+            (pngWatchdogRef.current?.wasHiddenDuringExport() ?? false)
+          : activeKind === "worker"
+            ? visibilityState === "hidden" ||
+              (workerWatchdogRef.current?.wasHiddenDuringExport() ?? false)
+            : activeKind === "webm"
+              ? code === "webmBackgrounded" || visibilityState === "hidden"
+                ? true
+                : undefined
+              : undefined;
 
       clearWorkerWatchdog();
       clearPngWatchdog();
@@ -1235,7 +1247,9 @@ export function GeneratorShell({
           ...telemetry,
           ...pngDiagnostics,
           ...(visibilityState ? { visibilityState } : {}),
-          wasHiddenDuringExport,
+          ...(wasHiddenDuringExport !== undefined
+            ? { wasHiddenDuringExport }
+            : {}),
           ...diagnostics,
           errorCode: code,
           errorMessage: message,
@@ -1396,11 +1410,6 @@ export function GeneratorShell({
       .slice(2, 10)}`;
   }
 
-  function releasePngJobLock() {
-    pngJobLockRef.current?.release();
-    pngJobLockRef.current = null;
-  }
-
   function pngErrorText(code: string): string {
     const messages = pngCopy.errorMessages as Record<string, string>;
     return messages[code] ?? DEFAULT_PNG_GENERIC_ERROR;
@@ -1545,7 +1554,20 @@ export function GeneratorShell({
     worker.onmessage = (event) => handlePngWorkerMessage(event, exportId);
     worker.onerror = (event) => {
       event.preventDefault();
+      if (
+        activeExportIdRef.current !== exportId ||
+        !isExportingRef.current ||
+        activeExportKindRef.current !== "png"
+      ) {
+        return;
+      }
       const activeRun = pngRunRef.current;
+      if (activeRun?.cancelling) {
+        void finishPngCancel(exportId, activeRun, activeRun.parts, {
+          cancelErrorCode: "exportWorkerCrashed",
+        });
+        return;
+      }
       exportRuntimeRef.current?.terminateExportWorker();
       releasePngJobLock();
       finishExportFailure(
@@ -1565,7 +1587,20 @@ export function GeneratorShell({
       void refreshPngRecoveries();
     };
     worker.onmessageerror = () => {
+      if (
+        activeExportIdRef.current !== exportId ||
+        !isExportingRef.current ||
+        activeExportKindRef.current !== "png"
+      ) {
+        return;
+      }
       const activeRun = pngRunRef.current;
+      if (activeRun?.cancelling) {
+        void finishPngCancel(exportId, activeRun, activeRun.parts, {
+          cancelErrorCode: "exportWorkerMessageUnreadable",
+        });
+        return;
+      }
       exportRuntimeRef.current?.terminateExportWorker();
       releasePngJobLock();
       finishExportFailure(
@@ -2284,6 +2319,14 @@ export function GeneratorShell({
     ) {
       return;
     }
+    if (run.cancelling) {
+      const parts =
+        payload.committedParts.length > 0 ? payload.committedParts : run.parts;
+      await finishPngCancel(exportId, run, parts, {
+        cancelErrorCode: payload.errorCode,
+      });
+      return;
+    }
     const pngDiagnostics: AnalyticsEventPayload = {
       outputMode: run.outputMode,
       committedFrames: run.committedFrames,
@@ -2791,6 +2834,7 @@ export function GeneratorShell({
       clearWorkerWatchdog();
       clearPngWatchdog();
       clearPngCancelTimer();
+      releasePngJobLock();
       exportRuntimeRef.current?.terminateExportWorker();
       exportRuntimeRef.current = null;
       previewBitmapRef.current?.close();
@@ -2800,7 +2844,12 @@ export function GeneratorShell({
       }
       retiredPreviews.length = 0;
     };
-  }, [clearPngCancelTimer, clearPngWatchdog, clearWorkerWatchdog]);
+  }, [
+    clearPngCancelTimer,
+    clearPngWatchdog,
+    clearWorkerWatchdog,
+    releasePngJobLock,
+  ]);
 
   // Mirror the latest progress into a ref so the abandonment listener can read
   // it without re-subscribing on every progress tick.

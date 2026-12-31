@@ -7,16 +7,24 @@ import en from "@/content/root/en";
 import type { ExportWorkerMessage, ExportWorkerRequest } from "@/lib/generator/export/job";
 import { createVisibilityAwareWatchdog } from "@/lib/generator/export/watchdog";
 
-const { trackEvent, downloadBlob, validateExportArtifact, workerState } =
-  vi.hoisted(() => ({
-    trackEvent: vi.fn(),
-    downloadBlob: vi.fn(),
-    validateExportArtifact: vi.fn(async () => undefined),
-    workerState: {
-      current: null as FakeWorker | null,
-      terminatedCount: 0,
-    },
-  }));
+const {
+  trackEvent,
+  downloadBlob,
+  validateExportArtifact,
+  exportWebmLocallyMock,
+  lockReleaseMock,
+  workerState,
+} = vi.hoisted(() => ({
+  trackEvent: vi.fn(),
+  downloadBlob: vi.fn(),
+  validateExportArtifact: vi.fn(async () => undefined),
+  exportWebmLocallyMock: vi.fn(),
+  lockReleaseMock: vi.fn(),
+  workerState: {
+    current: null as FakeWorker | null,
+    terminatedCount: 0,
+  },
+}));
 
 type FakeWorker = {
   onmessage: ((event: MessageEvent<ExportWorkerMessage>) => void) | null;
@@ -54,6 +62,23 @@ vi.mock("@/lib/generator/export/artifact", () => ({ validateExportArtifact }));
 vi.mock("@/lib/generator/export/font-assets", () => ({
   ensurePreviewFontsLoaded: async () => undefined,
 }));
+vi.mock("@/lib/generator/export/png-checkpoint", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("@/lib/generator/export/png-checkpoint")>();
+  return {
+    ...actual,
+    isPngCheckpointStoreAvailable: async () => true,
+    listPngCheckpoints: async () => [],
+  };
+});
+vi.mock("@/lib/generator/export/png-client", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("@/lib/generator/export/png-client")>();
+  return {
+    ...actual,
+    tryAcquirePngJobLock: async () => ({ release: lockReleaseMock }),
+  };
+});
 vi.mock("@/lib/generator/export/runtime", () => ({
   createLazyExportRuntime: () => {
     let worker: FakeWorker | null = null;
@@ -62,9 +87,9 @@ vi.mock("@/lib/generator/export/runtime", () => ({
         worker ??= createFakeWorker();
         return worker;
       },
-      loadWebmExporter: async () => {
-        throw new Error("not used");
-      },
+      loadWebmExporter: async () => ({
+        exportWebmLocally: exportWebmLocallyMock,
+      }),
       terminateExportWorker() {
         worker?.terminate();
         worker = null;
@@ -168,6 +193,41 @@ describe("createVisibilityAwareWatchdog", () => {
     watchdog.clear();
     expect(listeners.size).toBe(0);
   });
+
+  it("cannot be renewed indefinitely by repeated hide/show cycles without progress", () => {
+    let visibility: DocumentVisibilityState = "visible";
+    const listeners = new Set<() => void>();
+    const onTimeout = vi.fn();
+
+    const watchdog = createVisibilityAwareWatchdog({
+      onTimeout,
+      getVisibilityState: () => visibility,
+      addVisibilityListener: (fn) => listeners.add(fn),
+      removeVisibilityListener: (fn) => listeners.delete(fn),
+    });
+
+    watchdog.resetSession();
+    watchdog.arm(120_000, "rendering:10:0:100");
+
+    // Repeatedly stay visible 110s, hide 100ms, return visible (up to 60 cycles).
+    // Cumulative visible silence must hit the bounded cap and fire.
+    let cycles = 0;
+    for (let i = 0; i < 60 && onTimeout.mock.calls.length === 0; i += 1) {
+      cycles += 1;
+      vi.advanceTimersByTime(110_000);
+      if (onTimeout.mock.calls.length > 0) break;
+      visibility = "hidden";
+      listeners.forEach((fn) => fn());
+      vi.advanceTimersByTime(100);
+      visibility = "visible";
+      listeners.forEach((fn) => fn());
+    }
+
+    expect(onTimeout).toHaveBeenCalledTimes(1);
+    expect(onTimeout).toHaveBeenCalledWith({ wasHidden: true });
+    expect(cycles).toBeLessThanOrEqual(2);
+    expect(listeners.size).toBe(0);
+  });
 });
 
 describe("GeneratorShell PNG cancel semantics, late-complete race, and watchdog telemetry", () => {
@@ -183,6 +243,8 @@ describe("GeneratorShell PNG cancel semantics, late-complete race, and watchdog 
     trackEvent.mockReset();
     downloadBlob.mockReset();
     validateExportArtifact.mockClear();
+    exportWebmLocallyMock.mockReset();
+    lockReleaseMock.mockReset();
     workerState.current = null;
     workerState.terminatedCount = 0;
 
@@ -498,5 +560,220 @@ describe("GeneratorShell PNG cancel semantics, late-complete race, and watchdog 
       visibilityState: "visible",
       wasHiddenDuringExport: true,
     });
+  });
+
+  it("reports export_cancelled (not export_failed) when png-error arrives while cancelling", async () => {
+    const { jobId, attemptId } = await startDefaultPngRun();
+    const cancelButton = container.querySelector<HTMLButtonElement>(
+      '[data-export-action="cancel"]',
+    )!;
+
+    await act(async () => {
+      cancelButton.click();
+    });
+
+    await act(async () => {
+      workerState.current!.emit({
+        kind: "png-error",
+        jobId,
+        attemptId,
+        payload: {
+          errorCode: "pngWriteFailed",
+          recoverable: false,
+          committedParts: [],
+          message: "disk write failed while stopping",
+        },
+      });
+      await Promise.resolve();
+    });
+
+    const cancelledEvents = trackEvent.mock.calls.filter(
+      ([name]) => name === "export_cancelled",
+    );
+    const failedEvents = trackEvent.mock.calls.filter(
+      ([name]) => name === "export_failed",
+    );
+    expect(cancelledEvents).toHaveLength(1);
+    expect(cancelledEvents[0][1]).toMatchObject({
+      outputMode: "memory",
+      cancelErrorCode: "pngWriteFailed",
+    });
+    expect(failedEvents).toHaveLength(0);
+    expect(container.textContent).toContain(
+      en.generatorUi.exportPanel.png.cancelledMessage,
+    );
+    expect(container.textContent).not.toContain(
+      en.generatorUi.exportPanel.png.errorMessages.pngWriteFailed,
+    );
+  });
+
+  it("reports export_cancelled (not export_failed) when worker.onerror or onmessageerror fires while cancelling", async () => {
+    await startDefaultPngRun();
+    const cancelButton = container.querySelector<HTMLButtonElement>(
+      '[data-export-action="cancel"]',
+    )!;
+
+    await act(async () => {
+      cancelButton.click();
+    });
+
+    await act(async () => {
+      workerState.current!.onerror?.({
+        preventDefault: () => undefined,
+      } as unknown as ErrorEvent);
+      await Promise.resolve();
+    });
+
+    const cancelledEvents = trackEvent.mock.calls.filter(
+      ([name]) => name === "export_cancelled",
+    );
+    const failedEvents = trackEvent.mock.calls.filter(
+      ([name]) => name === "export_failed",
+    );
+    expect(cancelledEvents).toHaveLength(1);
+    expect(cancelledEvents[0][1]).toMatchObject({
+      outputMode: "memory",
+      cancelErrorCode: "exportWorkerCrashed",
+    });
+    expect(failedEvents).toHaveLength(0);
+    expect(container.textContent).toContain(
+      en.generatorUi.exportPanel.png.cancelledMessage,
+    );
+    expect(container.textContent).not.toContain(
+      en.generatorUi.exportPanel.png.errorMessages.pngFailedUnexpectedly,
+    );
+
+    // Repeat for onmessageerror.
+    trackEvent.mockReset();
+    await startDefaultPngRun();
+    const cancelButton2 = container.querySelector<HTMLButtonElement>(
+      '[data-export-action="cancel"]',
+    )!;
+    await act(async () => {
+      cancelButton2.click();
+    });
+    await act(async () => {
+      workerState.current!.onmessageerror?.({} as MessageEvent);
+      await Promise.resolve();
+    });
+    const cancelled2 = trackEvent.mock.calls.filter(
+      ([name]) => name === "export_cancelled",
+    );
+    expect(cancelled2).toHaveLength(1);
+    expect(cancelled2[0][1]).toMatchObject({
+      cancelErrorCode: "exportWorkerMessageUnreadable",
+    });
+    expect(
+      trackEvent.mock.calls.filter(([name]) => name === "export_failed"),
+    ).toHaveLength(0);
+  });
+
+  it("releases the PNG Web Lock when GeneratorShell unmounts mid-export", async () => {
+    const startButton = container.querySelector<HTMLButtonElement>(
+      '[data-export-action="start"]',
+    )!;
+    await act(async () => {
+      startButton.click();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    const preflightReq = workerState.current!.posted.find(
+      (m) => m.kind === "png-preflight",
+    ) as Extract<ExportWorkerRequest, { kind: "png-preflight" }>;
+
+    // Return >128 MiB estimated size so auto-route picks OPFS (which acquires a Web Lock).
+    await act(async () => {
+      workerState.current!.emit({
+        kind: "png-preflight-result",
+        jobId: preflightReq.jobId,
+        attemptId: preflightReq.attemptId,
+        payload: {
+          totalFrames: 900,
+          frameNameWidth: 4,
+          sampleCount: 12,
+          estimatedArchiveBytes: 200 * 1024 * 1024,
+          estimatedElapsedMs: 5_000,
+          estimatedParts: 1,
+          opfsWritable: true,
+        },
+      });
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(
+      workerState.current!.posted.some((m) => m.kind === "png-start"),
+    ).toBe(true);
+    expect(lockReleaseMock).not.toHaveBeenCalled();
+
+    // Unmount simulating client-side route navigation.
+    await act(async () => {
+      root.unmount();
+    });
+    expect(lockReleaseMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not leak prior MP4 wasHiddenDuringExport into a subsequent plain WebM failure", async () => {
+    // 1. Run an MP4 export that goes hidden and stalls (sets workerWatchdog wasHidden = true).
+    const mp4Radio = [
+      ...container.querySelectorAll<HTMLInputElement>(
+        'input[type="radio"][name="format"]',
+      ),
+    ].find((input) => input.closest("label")?.textContent?.includes("MP4"))!;
+    await act(async () => {
+      mp4Radio.click();
+    });
+    await act(async () => {
+      container
+        .querySelector<HTMLButtonElement>('[data-export-action="start"]')!
+        .click();
+      await Promise.resolve();
+    });
+    await act(async () => {
+      setDocumentVisibility("hidden");
+      vi.advanceTimersByTime(10_000);
+      setDocumentVisibility("visible");
+      vi.advanceTimersByTime(60_100);
+    });
+    const mp4Failed = trackEvent.mock.calls.find(
+      ([name]) => name === "export_failed",
+    );
+    expect(mp4Failed?.[1]).toMatchObject({
+      format: "mp4",
+      wasHiddenDuringExport: true,
+    });
+
+    // 2. Now run a plain WebM export while visible that fails with webmRecorderFailed.
+    trackEvent.mockReset();
+    exportWebmLocallyMock.mockRejectedValueOnce(
+      Object.assign(new Error("MediaRecorder failed"), {
+        code: "webmRecorderFailed",
+      }),
+    );
+    const webmRadio = [
+      ...container.querySelectorAll<HTMLInputElement>(
+        'input[type="radio"][name="format"]',
+      ),
+    ].find((input) => input.closest("label")?.textContent?.includes("WebM"))!;
+    await act(async () => {
+      webmRadio.click();
+    });
+    await act(async () => {
+      container
+        .querySelector<HTMLButtonElement>('[data-export-action="start"]')!
+        .click();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    const webmFailed = trackEvent.mock.calls.find(
+      ([name]) => name === "export_failed",
+    );
+    expect(webmFailed?.[1]).toMatchObject({
+      format: "webm",
+      errorCode: "webmRecorderFailed",
+      visibilityState: "visible",
+    });
+    expect(webmFailed?.[1]).not.toHaveProperty("wasHiddenDuringExport");
   });
 });

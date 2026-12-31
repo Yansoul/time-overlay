@@ -158,7 +158,7 @@ export async function exportWebmLocally(
   const backgroundError = () =>
     new WebmExportError(
       "webmBackgrounded",
-      "WebM export stopped because this tab was hidden. Keep the tab visible and retry.",
+      "WebM recording stopped because this tab was hidden. Keep this tab visible and retry, or switch to PNG Sequence for faster background export.",
     );
   const handleVisibilityChange = () => {
     if (document.visibilityState === "hidden" && !controller.signal.aborted) {

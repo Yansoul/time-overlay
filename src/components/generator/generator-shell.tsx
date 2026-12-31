@@ -262,6 +262,8 @@ const DEFAULT_PNG_GENERIC_ERROR =
 // MP4 copy lands with the export-panel button (task 3); until then the
 // pipeline uses the same English fallbacks as the other runtime messages.
 const DEFAULT_PREPARING_MP4_MESSAGE = "Preparing local MP4 export";
+const DEFAULT_WEBM_BACKGROUNDED_ERROR =
+  "WebM recording stopped because this tab was hidden. Keep this tab visible and retry, or switch to PNG Sequence for faster background export.";
 const DEFAULT_MP4_FAILED_MESSAGE = "MP4 export failed unexpectedly.";
 const DEFAULT_MP4_STORAGE_UNAVAILABLE_MESSAGE =
   "This browser blocked the local storage that long MP4 exports need (private browsing can do this). Use a regular browser window, or keep the timer to 5 minutes or less.";
@@ -428,6 +430,8 @@ export function GeneratorShell({
     DEFAULT_EXPORT_PROGRESS_STATE,
   );
   const [isExporting, setIsExporting] = useState(false);
+  const [activeExportFormat, setActiveExportFormat] =
+    useState<GeneratorFormat | null>(null);
   const [uploadedFont, setUploadedFont] = useState<UploadedFont | null>(null);
   const [etaMs, setEtaMs] = useState<number | null>(null);
   const [previewBitmap, setPreviewBitmap] = useState<ImageBitmap | null>(null);
@@ -1022,6 +1026,33 @@ export function GeneratorShell({
         format,
       },
     }));
+    if (
+      format !== "webm" &&
+      exportProgressRef.current.stage === "error" &&
+      exportProgressRef.current.errorCode === "webmBackgrounded"
+    ) {
+      exportProgressRef.current = DEFAULT_EXPORT_PROGRESS_STATE;
+      setExportProgress(DEFAULT_EXPORT_PROGRESS_STATE);
+    }
+  };
+
+  const handleSwitchToPngSequence = () => {
+    hasUserSelectedFormatRef.current = true;
+    const nextSettings = normalizeGeneratorSettings(
+      {
+        ...committedSettingsRef.current,
+        export: {
+          ...committedSettingsRef.current.export,
+          format: "png-sequence",
+        },
+      },
+      { isPro },
+    );
+    committedSettingsRef.current = nextSettings;
+    setProFallbackReasons([]);
+    setSettings(nextSettings);
+    exportProgressRef.current = DEFAULT_EXPORT_PROGRESS_STATE;
+    setExportProgress(DEFAULT_EXPORT_PROGRESS_STATE);
   };
 
   const handleFpsChange = (fps: number) => {
@@ -1217,14 +1248,18 @@ export function GeneratorShell({
       releaseWakeLockRef.current = null;
       abandonFiredRef.current = true;
       setIsExporting(false);
+      setActiveExportFormat(null);
       setPreview(null);
       setEtaMs(null);
-      setExportProgress({
+      const errorProgress: ExportProgressState = {
         stage: "error",
         completedFrames: progress.completedFrames,
         totalFrames: progress.totalFrames,
         message,
-      });
+        errorCode: code,
+      };
+      exportProgressRef.current = errorProgress;
+      setExportProgress(errorProgress);
 
       if (code === "exportCancelled") {
         trackEvent("export_cancelled", {
@@ -1349,6 +1384,7 @@ export function GeneratorShell({
       abandonFiredRef.current = true;
       exportStartedAtRef.current = null;
       setIsExporting(false);
+      setActiveExportFormat(null);
       setPreview(null);
       setEtaMs(null);
       setExportProgress({
@@ -1480,6 +1516,7 @@ export function GeneratorShell({
     abandonFiredRef.current = true;
     exportStartedAtRef.current = null;
     setIsExporting(false);
+    setActiveExportFormat(null);
     pngPendingPreviewRef.current = null;
     setPreview(null);
     setEtaMs(null);
@@ -1711,6 +1748,7 @@ export function GeneratorShell({
     setPreview(null);
     setEtaMs(null);
     setIsExporting(true);
+    setActiveExportFormat("png-sequence");
     const initialProgress: ExportProgressState = {
       stage: "validating",
       completedFrames: 0,
@@ -2477,6 +2515,7 @@ export function GeneratorShell({
       setPreview(null);
       setEtaMs(null);
       setIsExporting(true);
+      setActiveExportFormat("png-sequence");
       setPngResult(null);
 
       const pixelFrames =
@@ -3056,6 +3095,7 @@ export function GeneratorShell({
     setPreview(null);
     setEtaMs(null);
     setIsExporting(true);
+    setActiveExportFormat(exportSettings.export.format);
     trackEvent("export_started", { ...telemetry, isPro });
     if (isPro) {
       for (const { feature, value } of getProFeatureUsage(exportSettings)) {
@@ -3106,13 +3146,14 @@ export function GeneratorShell({
         await finalizeCompletedExport(exportId, result);
       } catch (error) {
         const code = getExportErrorCode(error, "webmFailedUnexpectedly");
-        finishExportFailure(
-          exportId,
-          code,
-          error instanceof Error
-            ? error.message
-            : ui.exportPanel.runtimeMessages.webmFailedUnexpectedly,
-        );
+        const message =
+          code === "webmBackgrounded"
+            ? (ui.exportPanel.runtimeMessages.webmBackgroundedError ??
+              DEFAULT_WEBM_BACKGROUNDED_ERROR)
+            : error instanceof Error
+              ? error.message
+              : ui.exportPanel.runtimeMessages.webmFailedUnexpectedly;
+        finishExportFailure(exportId, code, message);
       }
       return;
     }
@@ -3414,8 +3455,10 @@ export function GeneratorShell({
             advisory={exportAdvisory}
             exportProgress={exportProgress}
             isExporting={isExporting}
+            activeExportFormat={activeExportFormat}
             onExport={handleExport}
             onCancel={handleCancelExport}
+            onSwitchToPngSequence={handleSwitchToPngSequence}
             settings={settings}
             ui={ui.exportPanel}
             onFormatChange={handleFormatChange}

@@ -181,6 +181,8 @@ const koRootPageContent = {
           "WebM export is not available in this browser (Safari before 17 has limited support). PNG sequence is the recommended path here.",
         vp9AlphaUnavailableError: "WebM VP9 + alpha is not available in this browser. Try Chrome, Edge, or Firefox 130+ for transparent video export.",
         hevcAlphaUnavailableError: "MOV HEVC + alpha needs Safari 17.4+ on macOS. Use WebM VP9 + alpha on other platforms.",
+        webmRealtimeWarning:
+          "WebM은 실시간으로 녹화됩니다. 탭을 전환하거나 화면을 잠그면 녹화가 중단되므로 다운로드가 시작될 때까지 이 탭을 화면에 유지하세요.",
         heavyExportWarning:
           "이 내보내기는 메모리와 CPU를 많이 사용할 가능성이 큽니다. 브라우저가 버거워지면 720p, 30초 또는 PNG 시퀀스를 고려하세요.",
         pngSequenceInfo:
@@ -294,6 +296,11 @@ const koRootPageContent = {
         exportWorkerUnavailable:
           "이 브라우저 세션에서는 export worker를 사용할 수 없습니다.",
         webmFailedUnexpectedly: "WebM 내보내기가 예기치 않게 실패했습니다.",
+        webmRecordingWarning:
+          "이 탭을 열어 두고 화면에 표시하세요. 탭을 전환하거나 화면을 잠그면 WebM 녹화가 중단됩니다.",
+        webmBackgroundedError:
+          "이 탭이 숨겨져 WebM 녹화가 중단되었습니다. 탭을 화면에 유지한 채 다시 시도하거나, 백그라운드에서 더 빠르게 내보내는 PNG 시퀀스로 전환하세요.",
+        switchToPngSequenceButton: "PNG 시퀀스로 전환",
         alphaVideoFailedUnexpectedly: "Transparent video export failed unexpectedly.",
         pngSequenceFailedUnexpectedly:
           "PNG 시퀀스 내보내기가 예기치 않게 실패했습니다.",

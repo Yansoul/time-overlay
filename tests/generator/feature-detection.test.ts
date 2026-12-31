@@ -119,23 +119,86 @@ describe("getExportAdvisory", () => {
     });
   });
 
-  it("warns that long desktop WebM exports run in real time", () => {
-    const advisory = getExportAdvisory(
-      createGeneratorSettings({
-        timer: { durationSeconds: 61 },
-        export: { format: "webm" },
-      }),
-      {
-        ...getInitialLocalExportSupport(),
-        hasWorkerSupport: true,
-        supportsWebm: true,
-      },
-    );
+  it("warns that desktop WebM exports run in real time across all durations", () => {
+    const support = {
+      ...getInitialLocalExportSupport(),
+      hasWorkerSupport: true,
+      supportsWebm: true,
+    };
 
-    expect(advisory).toMatchObject({
+    for (const durationSeconds of [10, 30, 60, 120, 300]) {
+      const advisory = getExportAdvisory(
+        createGeneratorSettings({
+          timer: { durationSeconds },
+          export: { format: "webm" },
+        }),
+        support,
+      );
+
+      expect(advisory).toMatchObject({
+        code: "webmRealtimeWarning",
+        severity: "warning",
+      });
+    }
+  });
+
+  it("warns on supported mobile WebM within limits without overriding unavailable or limit errors", () => {
+    const supportedMobile = {
+      ...getInitialLocalExportSupport(),
+      hasWorkerSupport: true,
+      supportsWebm: true,
+    };
+
+    expect(
+      getExportAdvisory(
+        createGeneratorSettings({
+          timer: { durationSeconds: 30 },
+          export: { format: "webm" },
+        }),
+        supportedMobile,
+        "mobile",
+      ),
+    ).toMatchObject({
       code: "webmRealtimeWarning",
       severity: "warning",
     });
+
+    expect(
+      getExportAdvisory(
+        createGeneratorSettings({
+          timer: { durationSeconds: 30 },
+          export: { format: "webm" },
+        }),
+        {
+          ...supportedMobile,
+          supportsWebm: false,
+        },
+        "desktop",
+      ),
+    ).toMatchObject({
+      code: "webmUnavailableError",
+      severity: "error",
+    });
+
+    expect(
+      getExportAdvisory(
+        createGeneratorSettings({
+          timer: { durationSeconds: 30 },
+          export: { format: "png-sequence" },
+        }),
+        supportedMobile,
+      ).code,
+    ).not.toBe("webmRealtimeWarning");
+
+    expect(
+      getExportAdvisory(
+        createGeneratorSettings({
+          timer: { durationSeconds: 30 },
+          export: { format: "mp4" },
+        }),
+        { ...supportedMobile, supportsMp4: true },
+      ).code,
+    ).not.toBe("webmRealtimeWarning");
   });
 
   it("blocks WebM audio when the browser cannot declare VP8 plus Opus", () => {

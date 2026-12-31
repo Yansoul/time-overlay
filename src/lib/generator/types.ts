@@ -285,4 +285,5 @@ export type ExportProgressState = {
   completedFrames: number;
   totalFrames: number;
   message: string;
+  errorCode?: string;
 };

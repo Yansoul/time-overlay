@@ -455,9 +455,8 @@ export function getExportAdvisory(
   }
 
   if (
-    deviceType === "desktop" &&
     settings.export.format === "webm" &&
-    settings.timer.durationSeconds > 60
+    support.supportsWebm !== false
   ) {
     return {
       disabledFormats,

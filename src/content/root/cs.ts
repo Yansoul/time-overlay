@@ -176,6 +176,8 @@ const csRootPageContent = {
           "WebM export is not available in this browser (Safari before 17 has limited support). PNG sequence is the recommended path here.",
         vp9AlphaUnavailableError: "WebM VP9 + alpha is not available in this browser. Try Chrome, Edge, or Firefox 130+ for transparent video export.",
         hevcAlphaUnavailableError: "MOV HEVC + alpha needs Safari 17.4+ on macOS. Use WebM VP9 + alpha on other platforms.",
+        webmRealtimeWarning:
+          "WebM se nahrává v reálném čase. Nechte tuto kartu viditelnou, dokud nezačne stahování, protože přepnutí karty nebo zamknutí obrazovky nahrávání zastaví.",
         heavyExportWarning:
           "Tento export pravděpodobně výrazně zatíží paměť a CPU. Pokud se prohlížeč začne zadýchávat, zvažte 720p, 30 sekund nebo PNG Sequence.",
         pngSequenceInfo:
@@ -192,6 +194,11 @@ const csRootPageContent = {
         preparingAlphaVideo: "Preparing transparent video export",
         exportWorkerUnavailable: "Export worker není v této relaci prohlížeče dostupný.",
         webmFailedUnexpectedly: "Export WebM neočekávaně selhal.",
+        webmRecordingWarning:
+          "Nechte tuto kartu otevřenou a viditelnou. Přepnutí karty nebo zamknutí obrazovky zastaví nahrávání WebM.",
+        webmBackgroundedError:
+          "Nahrávání WebM se zastavilo, protože tato karta byla skryta. Nechte kartu viditelnou a zkuste to znovu, nebo přepněte na PNG Sequence pro rychlejší export na pozadí.",
+        switchToPngSequenceButton: "Přepnout na PNG Sequence",
         alphaVideoFailedUnexpectedly: "Transparent video export failed unexpectedly.",
         pngSequenceFailedUnexpectedly: "Export PNG Sequence neočekávaně selhal.",
       },

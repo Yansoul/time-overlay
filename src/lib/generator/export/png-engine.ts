@@ -10,7 +10,10 @@ import {
   type PngCheckpoint,
 } from "@/lib/generator/export/png-checkpoint";
 import { PngExportError } from "@/lib/generator/export/png-error";
-import { drawExportFrame } from "@/lib/generator/export/frame-drawer";
+import {
+  drawExportFrame,
+  getExportFrameCacheKey,
+} from "@/lib/generator/export/frame-drawer";
 import { encodePalettePng } from "@/lib/generator/export/png-palette";
 import {
   estimatePngArchiveBytes,
@@ -62,15 +65,84 @@ import type { GeneratorSettings } from "@/lib/generator/types";
 const PROGRESS_INTERVAL_MS = 150;
 const PREVIEW_INTERVAL_MS = 250;
 const PREVIEW_MAX_WIDTH = 320;
+const EVENT_LOOP_YIELD_INTERVAL_MS = 16;
+const EVENT_LOOP_YIELD_FRAME_STRIDE = 10;
+const CACHED_FRAME_WRITE_ESTIMATE_MS = 0.25;
 const FONT_ASSET_DIRECTORY = "assets";
 const FONT_ASSET_FILE = "font.bin";
 
+export type WorkerEventLoopYielder = {
+  yieldToEventLoop: () => Promise<void>;
+  close: () => void;
+};
+
+/**
+ * Reusable macrotask yield for dedicated workers.
+ *
+ * `memory` and `opfs` PNG sinks complete writes synchronously inside `async`
+ * functions, so awaiting them only schedules microtasks and starves
+ * `Worker.onmessage` (`cancel-png`, `png-preview-ack`). `MessageChannel`
+ * queues a real macrotask without the 1s/60s background timer throttling that
+ * `setTimeout(..., 0)` incurs, and reusing one channel per export avoids per-
+ * frame port allocation and GC churn.
+ */
+export function createWorkerEventLoopYielder(): WorkerEventLoopYielder {
+  if (typeof MessageChannel === "function") {
+    const channel = new MessageChannel();
+    let closed = false;
+    let pendingResolve: (() => void) | null = null;
+    channel.port1.onmessage = () => {
+      const resolve = pendingResolve;
+      pendingResolve = null;
+      resolve?.();
+    };
+    return {
+      yieldToEventLoop() {
+        if (closed) {
+          return Promise.resolve();
+        }
+        return new Promise<void>((resolve) => {
+          pendingResolve = resolve;
+          channel.port2.postMessage(null);
+        });
+      },
+      close() {
+        if (closed) {
+          return;
+        }
+        closed = true;
+        channel.port1.onmessage = null;
+        const resolve = pendingResolve;
+        pendingResolve = null;
+        resolve?.();
+        channel.port1.close();
+        channel.port2.close();
+      },
+    };
+  }
+  return {
+    yieldToEventLoop() {
+      return new Promise<void>((resolve) => {
+        setTimeout(resolve, 0);
+      });
+    },
+    close() {},
+  };
+}
+
 export type PngEngineDependencies = {
-  /** Test seam: produce the PNG bytes without an OffscreenCanvas. */
+  /** Test seam: produce the PNG bytes without an OffscreenCanvas (uncached). */
   encodeFrame?: (frameIndex: number) => Promise<Uint8Array<ArrayBuffer>>;
+  /**
+   * Test seam: exercises the real frame-byte cache without needing an
+   * OffscreenCanvas. Ignored if `encodeFrame` is provided.
+   */
+  encodeCanvasFrame?: (frameIndex: number) => Uint8Array<ArrayBuffer>;
   emitPreview?: (frameIndex: number) => Promise<void>;
   /** Test seam: replace IndexedDB while exercising recovery behaviour. */
   persistCheckpoint?: (checkpoint: PngCheckpoint) => Promise<void>;
+  /** Test seam: inject a custom macrotask yielder. */
+  createYielder?: () => WorkerEventLoopYielder;
 };
 
 export type PngEngineContext = {
@@ -212,8 +284,14 @@ export async function runPngPreflight(
   let sampledBytes = 0;
   let sampledElapsedMs = 0;
   let samples = 0;
+  let allSamplesCacheable = true;
 
   for (const frameIndex of sampleIndices) {
+    if (
+      getExportFrameCacheKey(settings, frameIndex, settings.export.fps) === null
+    ) {
+      allSamplesCacheable = false;
+    }
     drawExportFrame({
       context: canvasContext,
       settings,
@@ -232,9 +310,19 @@ export async function runPngPreflight(
     averageFrameBytes === null
       ? null
       : estimatePngArchiveBytes(averageFrameBytes, totalFrames, 4096);
+  const uniqueEncodedFrames = allSamplesCacheable
+    ? Math.min(
+        totalFrames,
+        Math.max(1, Math.ceil(settings.timer.durationSeconds)),
+      )
+    : totalFrames;
+  const cachedFrames = Math.max(0, totalFrames - uniqueEncodedFrames);
   const estimatedElapsedMs =
     samples > 0
-      ? Math.round((sampledElapsedMs / samples) * totalFrames)
+      ? Math.round(
+          (sampledElapsedMs / samples) * uniqueEncodedFrames +
+            cachedFrames * CACHED_FRAME_WRITE_ESTIMATE_MS,
+        )
       : null;
   let estimatedParts: number | null = null;
   if (averageFrameBytes !== null) {
@@ -391,7 +479,7 @@ export async function runPngExport(
 
   let canvas: OffscreenCanvas | null = null;
   let canvasContext: OffscreenCanvasRenderingContext2D | null = null;
-  if (!dependencies.encodeFrame) {
+  if (!dependencies.encodeFrame && !dependencies.encodeCanvasFrame) {
     canvas = new OffscreenCanvas(settings.canvas.width, settings.canvas.height);
     canvasContext = canvas.getContext("2d");
     if (!canvasContext) {
@@ -401,6 +489,10 @@ export async function runPngExport(
       );
     }
   }
+
+  const eventLoopYielder = (
+    dependencies.createYielder ?? createWorkerEventLoopYielder
+  )();
 
   let parts: PngManifest["parts"] = [];
   let nextFrameIndex = 0;
@@ -819,7 +911,21 @@ export async function runPngExport(
     if (nextFrameIndex < totalFrames) {
       helpers = await openPart();
     }
+    let lastEncodedKey: string | null = null;
+    let lastEncodedBytes: Uint8Array<ArrayBuffer> | null = null;
+    let lastYieldAt = performance.now();
+    let framesSinceYield = 0;
+
     while (nextFrameIndex < totalFrames && helpers) {
+      if (
+        framesSinceYield >= EVENT_LOOP_YIELD_FRAME_STRIDE ||
+        (framesSinceYield > 0 &&
+          performance.now() - lastYieldAt >= EVENT_LOOP_YIELD_INTERVAL_MS)
+      ) {
+        await eventLoopYielder.yieldToEventLoop();
+        lastYieldAt = performance.now();
+        framesSinceYield = 0;
+      }
       if (context.isCancelled()) {
         cancelled = true;
         break;
@@ -836,13 +942,33 @@ export async function runPngExport(
       if (dependencies.encodeFrame) {
         bytes = await dependencies.encodeFrame(frameIndex);
       } else {
-        drawExportFrame({
-          context: canvasContext!,
-          settings,
-          frameIndex,
-          fps,
-        });
-        bytes = encodeCanvasFrame(canvas!, canvasContext!);
+        const cacheKey = getExportFrameCacheKey(settings, frameIndex, fps);
+        if (
+          cacheKey !== null &&
+          cacheKey === lastEncodedKey &&
+          lastEncodedBytes !== null
+        ) {
+          bytes = lastEncodedBytes;
+        } else {
+          if (dependencies.encodeCanvasFrame) {
+            bytes = dependencies.encodeCanvasFrame(frameIndex);
+          } else {
+            drawExportFrame({
+              context: canvasContext!,
+              settings,
+              frameIndex,
+              fps,
+            });
+            bytes = encodeCanvasFrame(canvas!, canvasContext!);
+          }
+          if (cacheKey !== null) {
+            lastEncodedKey = cacheKey;
+            lastEncodedBytes = bytes;
+          } else {
+            lastEncodedKey = null;
+            lastEncodedBytes = null;
+          }
+        }
       }
       const frameName = getPngFrameFileName(frameIndex, frameNameWidth);
 
@@ -861,10 +987,11 @@ export async function runPngExport(
           "The PNG part writer disappeared during the export.",
         );
       }
-      emitProgress("writing", frameIndex, true);
+      emitProgress("writing", frameIndex, false);
       await activeWriter.addFrame(frameIndex, frameName, bytes);
       processedFrames = frameIndex + 1;
       nextFrameIndex = processedFrames;
+      framesSinceYield += 1;
       emitProgress("rendering", processedFrames, false);
 
       const now = performance.now();
@@ -968,5 +1095,7 @@ export async function runPngExport(
         message: pngError.message,
       },
     });
+  } finally {
+    eventLoopYielder.close();
   }
 }

@@ -181,6 +181,8 @@ const deRootPageContent = {
           "WebM export is not available in this browser (Safari before 17 has limited support). PNG sequence is the recommended path here.",
         vp9AlphaUnavailableError: "WebM VP9 + alpha is not available in this browser. Try Chrome, Edge, or Firefox 130+ for transparent video export.",
         hevcAlphaUnavailableError: "MOV HEVC + alpha needs Safari 17.4+ on macOS. Use WebM VP9 + alpha on other platforms.",
+        webmRealtimeWarning:
+          "WebM wird in Echtzeit aufgenommen. Lass diesen Tab sichtbar, bis der Download startet, da ein Tabwechsel oder Sperrbildschirm die Aufnahme stoppt.",
         heavyExportWarning:
           "Dieser Export wird voraussichtlich viel Speicher und CPU beanspruchen. Erwäge 720p, 30 Sekunden oder PNG Sequence, wenn der Browser ins Straucheln gerät.",
         pngSequenceInfo:
@@ -198,6 +200,11 @@ const deRootPageContent = {
         exportWorkerUnavailable:
           "Der Export-Worker ist in dieser Browser-Sitzung nicht verfügbar.",
         webmFailedUnexpectedly: "Der WebM-Export ist unerwartet fehlgeschlagen.",
+        webmRecordingWarning:
+          "Lass diesen Tab offen und sichtbar. Ein Tabwechsel oder gesperrter Bildschirm stoppt die WebM-Aufnahme.",
+        webmBackgroundedError:
+          "Die WebM-Aufnahme wurde gestoppt, weil dieser Tab ausgeblendet wurde. Lass diesen Tab sichtbar und versuche es erneut, oder wechsle zu PNG Sequence für schnelleren Export im Hintergrund.",
+        switchToPngSequenceButton: "Zu PNG Sequence wechseln",
         alphaVideoFailedUnexpectedly: "Transparent video export failed unexpectedly.",
         pngSequenceFailedUnexpectedly:
           "Der PNG-Sequence-Export ist unerwartet fehlgeschlagen.",

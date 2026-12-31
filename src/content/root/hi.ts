@@ -176,6 +176,8 @@ const hiRootPageContent = {
           "WebM export is not available in this browser (Safari before 17 has limited support). PNG sequence is the recommended path here.",
         vp9AlphaUnavailableError: "WebM VP9 + alpha is not available in this browser. Try Chrome, Edge, or Firefox 130+ for transparent video export.",
         hevcAlphaUnavailableError: "MOV HEVC + alpha needs Safari 17.4+ on macOS. Use WebM VP9 + alpha on other platforms.",
+        webmRealtimeWarning:
+          "WebM रियल टाइम में रिकॉर्ड होता है। डाउनलोड शुरू होने तक इस टैब को स्क्रीन पर खुला रखें, क्योंकि टैब बदलने या स्क्रीन लॉक करने से रिकॉर्डिंग रुक जाती है।",
         heavyExportWarning:
           "यह निर्यात मेमोरी और CPU पर भारी पड़ सकता है। यदि ब्राउज़र संघर्ष करे तो 720p, 30 सेकंड या PNG Sequence पर विचार करें।",
         pngSequenceInfo:
@@ -192,6 +194,11 @@ const hiRootPageContent = {
         preparingAlphaVideo: "Preparing transparent video export",
         exportWorkerUnavailable: "इस ब्राउज़र सत्र में export worker उपलब्ध नहीं है।",
         webmFailedUnexpectedly: "WebM निर्यात अप्रत्याशित रूप से विफल हो गया।",
+        webmRecordingWarning:
+          "इस टैब को खुला और स्क्रीन पर दिखाई देते हुए रखें। टैब बदलने या स्क्रीन लॉक करने से WebM रिकॉर्डिंग रुक जाती है।",
+        webmBackgroundedError:
+          "यह टैब छिपने के कारण WebM रिकॉर्डिंग रुक गई। इस टैब को स्क्रीन पर रखकर फिर से कोशिश करें, या बैकग्राउंड में तेज़ एक्सपोर्ट के लिए PNG Sequence पर स्विच करें।",
+        switchToPngSequenceButton: "PNG Sequence पर स्विच करें",
         alphaVideoFailedUnexpectedly: "Transparent video export failed unexpectedly.",
         pngSequenceFailedUnexpectedly: "PNG Sequence निर्यात अप्रत्याशित रूप से विफल हो गया।",
       },

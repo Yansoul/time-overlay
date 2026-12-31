@@ -39,8 +39,10 @@ type ExportPanelProps = {
   ui: RootPageContent["generatorUi"]["exportPanel"];
   exportProgress: ExportProgressState;
   isExporting: boolean;
+  activeExportFormat?: GeneratorFormat | null;
   onExport: () => void;
   onCancel?: () => void;
+  onSwitchToPngSequence?: () => void;
   onFormatChange: (format: GeneratorFormat) => void;
   onFpsChange: (fps: number) => void;
   onQualityChange: (quality: ExportQualityPreset) => void;
@@ -84,7 +86,12 @@ const DEFAULT_MOBILE_EXPORT_LIMIT_ERROR =
   "This job is too large for a reliable phone or tablet export. MP4 at up to 1080p handles long timers; PNG sequence and WebM are limited to 60 seconds at 720p. Move 4K work to desktop.";
 
 const DEFAULT_WEBM_REALTIME_WARNING =
-  "WebM records in real time. This export will take at least as long as the timer, and you must keep this tab in the foreground until the download starts.";
+  "WebM records in real time. Keep this tab visible until the download starts, because switching tabs or locking your screen stops recording.";
+
+const DEFAULT_WEBM_RECORDING_WARNING =
+  "Keep this tab open and visible. Switching tabs or locking your screen stops WebM recording.";
+
+const DEFAULT_SWITCH_TO_PNG_SEQUENCE_BUTTON = "Switch to PNG Sequence";
 
 const DEFAULT_WEBM_AUDIO_UNAVAILABLE_ERROR =
   "This browser cannot record transparent WebM with audio. Turn Audio Cues off and retry.";
@@ -168,8 +175,10 @@ export function ExportPanel({
   ui,
   exportProgress,
   isExporting,
+  activeExportFormat = null,
   onExport,
   onCancel,
+  onSwitchToPngSequence,
   onFormatChange,
   onFpsChange,
   onQualityChange,
@@ -229,6 +238,25 @@ export function ExportPanel({
 
   const vp9AlphaDisabled = advisory.disabledFormats.includes("webm-vp9-alpha");
   const hevcAlphaDisabled = advisory.disabledFormats.includes("mov-hevc-alpha");
+  const currentExportFormat = activeExportFormat ?? settings.export.format;
+  const webmRecordingWarning =
+    isExporting && currentExportFormat === "webm"
+      ? (ui.runtimeMessages.webmRecordingWarning ??
+        DEFAULT_WEBM_RECORDING_WARNING)
+      : null;
+  const webmBackgroundedErrorAction =
+    exportProgress.stage === "error" &&
+    exportProgress.errorCode === "webmBackgrounded" &&
+    support.supportsPngSequence &&
+    settings.export.format !== "png-sequence" &&
+    onSwitchToPngSequence
+      ? {
+          label:
+            ui.runtimeMessages.switchToPngSequenceButton ??
+            DEFAULT_SWITCH_TO_PNG_SEQUENCE_BUTTON,
+          onClick: onSwitchToPngSequence,
+        }
+      : null;
 
   return (
     <section className="cyber-panel cyber-chamfer overflow-hidden">
@@ -340,7 +368,15 @@ export function ExportPanel({
           <p className="font-mono text-[10px] uppercase tracking-[0.28em] text-tertiary">
             {ui.launchNoteTitle}
           </p>
-          <p className="mt-2 text-sm leading-6 text-muted-foreground">
+          <p
+            className={`mt-2 text-sm leading-6 ${
+              advisory.severity === "error"
+                ? "text-destructive"
+                : advisory.severity === "warning"
+                  ? "text-foreground"
+                  : "text-muted-foreground"
+            }`}
+          >
             {advisoryMessage ?? ui.launchNoteFallback}
           </p>
         </div>
@@ -416,6 +452,8 @@ export function ExportPanel({
           statusTitle={ui.exportStatusTitle}
           idleMessage={ui.exportStatusIdle}
           progressCopy={ui.progress}
+          fixedWarningMessage={webmRecordingWarning}
+          errorAction={webmBackgroundedErrorAction}
           onPreviewDrawn={onPreviewDrawn}
           onPreviewCleared={onPreviewCleared}
         />

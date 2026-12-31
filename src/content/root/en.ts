@@ -194,7 +194,7 @@ const enRootPageContent = {
         mobileExportLimitError:
           "This job is too large for a reliable phone or tablet export. MP4 at up to 1080p handles long timers; WebM is limited to 60 seconds at 720p. Move 4K work to desktop.",
         webmRealtimeWarning:
-          "WebM records in real time. This export will take at least as long as the timer, and you must keep this tab in the foreground until the download starts.",
+          "WebM records in real time. Keep this tab visible until the download starts, because switching tabs or locking your screen stops recording.",
         heavyExportWarning:
           "This desktop export is likely to be heavy on memory and CPU. Consider 720p or a shorter duration if your browser starts to struggle.",
         pngSequenceInfo:
@@ -213,6 +213,11 @@ const enRootPageContent = {
         exportWorkerUnavailable:
           "Export worker is unavailable in this browser session.",
         webmFailedUnexpectedly: "WebM export failed unexpectedly.",
+        webmRecordingWarning:
+          "Keep this tab open and visible. Switching tabs or locking your screen stops WebM recording.",
+        webmBackgroundedError:
+          "WebM recording stopped because this tab was hidden. Keep this tab visible and retry, or switch to PNG Sequence for faster background export.",
+        switchToPngSequenceButton: "Switch to PNG Sequence",
         alphaVideoFailedUnexpectedly:
           "Transparent video export failed unexpectedly.",
         mp4FailedUnexpectedly: "MP4 export failed unexpectedly.",

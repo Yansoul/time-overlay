@@ -225,7 +225,7 @@ export type RootPageContent = {
         vp9AlphaUnavailableError: string;
         hevcAlphaUnavailableError: string;
         mobileExportLimitError?: string;
-        webmRealtimeWarning?: string;
+        webmRealtimeWarning: string;
         heavyExportWarning: string;
         pngSequenceInfo: string;
         vp9AlphaInfo: string;
@@ -239,6 +239,9 @@ export type RootPageContent = {
         preparingMp4?: string;
         exportWorkerUnavailable: string;
         webmFailedUnexpectedly: string;
+        webmRecordingWarning: string;
+        webmBackgroundedError: string;
+        switchToPngSequenceButton: string;
         alphaVideoFailedUnexpectedly: string;
         mp4FailedUnexpectedly?: string;
         mp4StorageUnavailable?: string;

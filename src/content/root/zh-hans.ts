@@ -185,6 +185,8 @@ const zhHansRootPageContent = {
           "MOV HEVC + alpha 需要 macOS 上的 Safari 17.4+。其他平台请使用 WebM VP9 + alpha。",
         mobileExportLimitError:
           "这个导出任务太大，手机或平板无法稳定完成。MP4 最高 1080p 可以导出长计时器；WebM 在手机上最长 60 秒（720p）。4K 请在电脑上导出。",
+        webmRealtimeWarning:
+          "WebM 采用实时录制。下载开始前请保持此标签页可见，切换标签页或锁屏会中断录制。",
         heavyExportWarning:
           "这次导出可能会占用较多内存和 CPU。如果浏览器吃力，建议改用 720p、30 秒以内或 PNG 序列。",
         pngSequenceInfo:
@@ -202,6 +204,11 @@ const zhHansRootPageContent = {
         preparingMp4: "正在准备本地 MP4 导出",
         exportWorkerUnavailable: "当前浏览器会话中无法使用导出 worker。",
         webmFailedUnexpectedly: "WebM 导出意外失败。",
+        webmRecordingWarning:
+          "请保持此标签页打开并可见。切换标签页或锁屏会中断 WebM 录制。",
+        webmBackgroundedError:
+          "由于此标签页被切到后台，WebM 录制已中断。保持此标签页可见即可重试，或切换到 PNG 序列以支持后台更快导出。",
+        switchToPngSequenceButton: "切换到 PNG 序列",
         alphaVideoFailedUnexpectedly: "透明视频导出意外失败。",
         mp4FailedUnexpectedly: "MP4 导出意外失败。",
         mp4StorageUnavailable:

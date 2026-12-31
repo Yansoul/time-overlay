@@ -1,5 +1,7 @@
+import { AlertTriangle, FileStack } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
+import { Button } from "@/components/ui/button";
 import type { RootPageContent } from "@/content/root/types";
 import {
   computeProgressFraction,
@@ -126,6 +128,11 @@ function PreviewSurface({
   );
 }
 
+type ExportProgressErrorAction = {
+  label: string;
+  onClick: () => void;
+};
+
 type ExportProgressViewProps = {
   exportProgress: ExportProgressState;
   isExporting: boolean;
@@ -134,6 +141,8 @@ type ExportProgressViewProps = {
   statusTitle: string;
   idleMessage: string;
   progressCopy?: ProgressCopy;
+  fixedWarningMessage?: string | null;
+  errorAction?: ExportProgressErrorAction | null;
   onPreviewDrawn?: (bitmap: ImageBitmap) => void;
   onPreviewCleared?: () => void;
 };
@@ -146,6 +155,8 @@ export function ExportProgressView({
   statusTitle,
   idleMessage,
   progressCopy,
+  fixedWarningMessage = null,
+  errorAction = null,
   onPreviewDrawn,
   onPreviewCleared,
 }: ExportProgressViewProps) {
@@ -155,7 +166,7 @@ export function ExportProgressView({
     exportProgress.completedFrames,
     exportProgress.totalFrames,
   );
-  const tip = useRotatingTip(copy.tips, active);
+  const tip = useRotatingTip(copy.tips, active && !fixedWarningMessage);
 
   // The bar width is driven straight from the real fraction; the CSS width
   // transition tweens smoothly across the worker's ~90ms progress ticks so the
@@ -173,7 +184,13 @@ export function ExportProgressView({
   // Idle / terminal state keeps the original compact status line.
   if (!active) {
     return (
-      <div className="rounded-none border border-border/80 bg-background/65 px-4 py-3 text-sm text-muted-foreground">
+      <div
+        className={`rounded-none border px-4 py-3 text-sm text-muted-foreground ${
+          isError
+            ? "border-destructive/40 bg-destructive/10"
+            : "border-border/80 bg-background/65"
+        }`}
+      >
         <p className="font-mono text-[10px] uppercase tracking-[0.28em] text-muted-foreground">
           {statusTitle}
         </p>
@@ -188,6 +205,20 @@ export function ExportProgressView({
         >
           {exportProgress.message || idleMessage}
         </p>
+        {isError && errorAction ? (
+          <div className="mt-3">
+            <Button
+              className="h-auto min-h-9 w-full justify-between gap-2 whitespace-normal rounded-none border-primary/50 bg-primary/10 px-3 py-2 text-start font-mono text-[11px] uppercase leading-4 tracking-[0.16em] text-primary hover:bg-primary/20 hover:text-primary rtl:tracking-normal"
+              data-webm-switch-to-png="true"
+              onClick={errorAction.onClick}
+              type="button"
+              variant="outline"
+            >
+              <span className="min-w-0 break-words">{errorAction.label}</span>
+              <FileStack className="size-4 shrink-0" aria-hidden="true" />
+            </Button>
+          </div>
+        ) : null}
       </div>
     );
   }
@@ -232,7 +263,19 @@ export function ExportProgressView({
         onDrawn={onPreviewDrawn}
       />
 
-      {tip ? (
+      {fixedWarningMessage ? (
+        <div
+          className="flex items-start gap-2 rounded-none border border-secondary/45 bg-secondary/10 px-3 py-2 text-[12px] leading-5 text-foreground"
+          data-webm-recording-warning="true"
+          role="alert"
+        >
+          <AlertTriangle
+            className="mt-0.5 size-4 shrink-0 text-secondary"
+            aria-hidden="true"
+          />
+          <span className="min-w-0 break-words">{fixedWarningMessage}</span>
+        </div>
+      ) : tip ? (
         <p className="text-[11px] leading-5 text-muted-foreground">{tip}</p>
       ) : null}
     </div>

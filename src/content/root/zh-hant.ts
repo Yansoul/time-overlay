@@ -175,6 +175,8 @@ const zhHantRootPageContent = {
           "WebM export is not available in this browser (Safari before 17 has limited support). PNG sequence is the recommended path here.",
         vp9AlphaUnavailableError: "WebM VP9 + alpha is not available in this browser. Try Chrome, Edge, or Firefox 130+ for transparent video export.",
         hevcAlphaUnavailableError: "MOV HEVC + alpha needs Safari 17.4+ on macOS. Use WebM VP9 + alpha on other platforms.",
+        webmRealtimeWarning:
+          "WebM 採用即時錄製。下載開始前請保持此分頁可見，切換分頁或鎖定螢幕會中斷錄製。",
         heavyExportWarning:
           "這次匯出可能會吃掉較多記憶體與 CPU。如果瀏覽器開始吃力，請考慮 720p、30 秒或 PNG Sequence。",
         pngSequenceInfo:
@@ -287,6 +289,11 @@ const zhHantRootPageContent = {
         preparingAlphaVideo: "Preparing transparent video export",
         exportWorkerUnavailable: "此瀏覽器工作階段無法使用匯出 worker。",
         webmFailedUnexpectedly: "WebM 匯出發生未預期錯誤。",
+        webmRecordingWarning:
+          "請保持此分頁開啟並可見。切換分頁或鎖定螢幕會中斷 WebM 錄製。",
+        webmBackgroundedError:
+          "因為此分頁切換到背景，WebM 錄製已中斷。保持此分頁可見即可重試，或切換到 PNG Sequence 以支援背景更快匯出。",
+        switchToPngSequenceButton: "切換到 PNG Sequence",
         alphaVideoFailedUnexpectedly: "Transparent video export failed unexpectedly.",
         pngSequenceFailedUnexpectedly: "PNG Sequence 匯出發生未預期錯誤。",
       },

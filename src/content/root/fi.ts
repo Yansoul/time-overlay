@@ -181,6 +181,8 @@ const fiRootPageContent = {
           "WebM export is not available in this browser (Safari before 17 has limited support). PNG sequence is the recommended path here.",
         vp9AlphaUnavailableError: "WebM VP9 + alpha is not available in this browser. Try Chrome, Edge, or Firefox 130+ for transparent video export.",
         hevcAlphaUnavailableError: "MOV HEVC + alpha needs Safari 17.4+ on macOS. Use WebM VP9 + alpha on other platforms.",
+        webmRealtimeWarning:
+          "WebM tallennetaan reaaliajassa. Pidä tämä välilehti näkyvissä latauksen alkuun asti, sillä välilehden vaihtaminen tai näytön lukitseminen keskeyttää tallennuksen.",
         heavyExportWarning:
           "Tämä vienti kuormittaa todennäköisesti muistia ja CPU:ta paljon. Harkitse 720p:tä, 30 sekuntia tai PNG Sequencea, jos selain alkaa hidastua.",
         pngSequenceInfo:
@@ -198,6 +200,11 @@ const fiRootPageContent = {
         exportWorkerUnavailable:
           "Export worker ei ole käytettävissä tässä selainistunnossa.",
         webmFailedUnexpectedly: "WebM-vienti epäonnistui odottamatta.",
+        webmRecordingWarning:
+          "Pidä tämä välilehti avoinna ja näkyvissä. Välilehden vaihtaminen tai näytön lukitseminen keskeyttää WebM-tallennuksen.",
+        webmBackgroundedError:
+          "WebM-tallennus keskeytyi, koska tämä välilehti piilotettiin. Pidä välilehti näkyvissä ja yritä uudelleen, tai vaihda PNG-sekvenssiin nopeampaa taustavientiä varten.",
+        switchToPngSequenceButton: "Vaihda PNG-sekvenssiin",
         alphaVideoFailedUnexpectedly: "Transparent video export failed unexpectedly.",
         pngSequenceFailedUnexpectedly:
           "PNG Sequence -vienti epäonnistui odottamatta.",

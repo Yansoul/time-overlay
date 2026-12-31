@@ -75,6 +75,10 @@ import {
 import { validateExportArtifact } from "@/lib/generator/export/artifact";
 import { downloadBlob } from "@/lib/generator/export/png-sequence";
 import { holdScreenWakeLock } from "@/lib/generator/export/wake-lock";
+import {
+  createVisibilityAwareWatchdog,
+  type VisibilityAwareWatchdog,
+} from "@/lib/generator/export/watchdog";
 import { estimateRemainingMs } from "@/lib/generator/export/progress";
 import { buildExportFunnelTelemetry } from "@/lib/generator/export/telemetry";
 import {
@@ -464,14 +468,21 @@ export function GeneratorShell({
   const isExportingRef = useRef(false);
   const releaseWakeLockRef = useRef<(() => void) | null>(null);
   const webmAbortControllerRef = useRef<AbortController | null>(null);
-  const workerWatchdogRef = useRef<number | null>(null);
+  const workerWatchdogRef = useRef<VisibilityAwareWatchdog | null>(null);
+  const workerWatchdogExportIdRef = useRef<number | null>(null);
+  const onWorkerWatchdogTimeoutRef = useRef<
+    ((info: { wasHidden: boolean }) => void) | null
+  >(null);
   const pngPrepRef = useRef<PngPrepState | null>(null);
   const pngRunRef = useRef<PngRunState | null>(null);
   const pngJobLockRef = useRef<PngJobLock | null>(null);
   const pngStartGuardRef = useRef(createPngStartGuard());
   const pngCancelTimerRef = useRef<number | null>(null);
-  const pngWatchdogRef = useRef<number | null>(null);
-  const pngProgressSignatureRef = useRef<string | null>(null);
+  const pngWatchdogRef = useRef<VisibilityAwareWatchdog | null>(null);
+  const pngWatchdogExportIdRef = useRef<number | null>(null);
+  const onPngWatchdogTimeoutRef = useRef<
+    ((info: { wasHidden: boolean }) => void) | null
+  >(null);
   const pngRecoveryFontOfferRef = useRef<PngRecoveryView | null>(null);
   const pngFontInputRef = useRef<HTMLInputElement | null>(null);
   const [pngPrep, setPngPrep] = useState<PngPrepState | null>(null);
@@ -1136,10 +1147,25 @@ export function GeneratorShell({
   };
 
   const clearWorkerWatchdog = useCallback(() => {
-    if (workerWatchdogRef.current !== null) {
-      window.clearTimeout(workerWatchdogRef.current);
-      workerWatchdogRef.current = null;
+    workerWatchdogRef.current?.clear();
+    workerWatchdogExportIdRef.current = null;
+  }, []);
+
+  const clearPngWatchdog = useCallback(() => {
+    pngWatchdogRef.current?.clear();
+    pngWatchdogExportIdRef.current = null;
+  }, []);
+
+  const clearPngCancelTimer = useCallback(() => {
+    if (pngCancelTimerRef.current !== null) {
+      window.clearTimeout(pngCancelTimerRef.current);
+      pngCancelTimerRef.current = null;
     }
+  }, []);
+
+  const releasePngJobLock = useCallback(() => {
+    pngJobLockRef.current?.release();
+    pngJobLockRef.current = null;
   }, []);
 
   const finishExportFailure = useCallback(
@@ -1148,6 +1174,7 @@ export function GeneratorShell({
       code: string,
       message: string,
       terminateWorker = false,
+      diagnostics?: AnalyticsEventPayload,
     ) => {
       if (
         activeExportIdRef.current !== exportId ||
@@ -1159,8 +1186,26 @@ export function GeneratorShell({
       const elapsedMs = elapsedExportMs();
       const telemetry = activeExportTelemetryRef.current;
       const progress = exportProgressRef.current;
+      const activeKind = activeExportKindRef.current;
+      const runSnapshot = pngRunRef.current;
+      const visibilityState =
+        typeof document !== "undefined" ? document.visibilityState : undefined;
+      const wasHiddenDuringExport =
+        activeKind === "png"
+          ? visibilityState === "hidden" ||
+            (pngWatchdogRef.current?.wasHiddenDuringExport() ?? false)
+          : activeKind === "worker"
+            ? visibilityState === "hidden" ||
+              (workerWatchdogRef.current?.wasHiddenDuringExport() ?? false)
+            : activeKind === "webm"
+              ? code === "webmBackgrounded" || visibilityState === "hidden"
+                ? true
+                : undefined
+              : undefined;
 
       clearWorkerWatchdog();
+      clearPngWatchdog();
+      clearPngCancelTimer();
       if (terminateWorker) {
         exportRuntimeRef.current?.terminateExportWorker();
       }
@@ -1188,10 +1233,24 @@ export function GeneratorShell({
           completedFrames: progress.completedFrames,
           totalFrames: progress.totalFrames,
           durationMs: elapsedMs,
+          ...diagnostics,
         });
       } else {
+        const pngDiagnostics: AnalyticsEventPayload = runSnapshot
+          ? {
+              outputMode: runSnapshot.outputMode,
+              committedFrames: runSnapshot.committedFrames,
+              partCount: runSnapshot.parts.length,
+            }
+          : {};
         trackEvent("export_failed", {
           ...telemetry,
+          ...pngDiagnostics,
+          ...(visibilityState ? { visibilityState } : {}),
+          ...(wasHiddenDuringExport !== undefined
+            ? { wasHiddenDuringExport }
+            : {}),
+          ...diagnostics,
           errorCode: code,
           errorMessage: message,
           stage: progress.stage,
@@ -1202,7 +1261,7 @@ export function GeneratorShell({
       }
       exportStartedAtRef.current = null;
     },
-    [clearWorkerWatchdog, setPreview],
+    [clearPngCancelTimer, clearPngWatchdog, clearWorkerWatchdog, setPreview],
   );
 
   const finalizeCompletedExport = useCallback(
@@ -1305,19 +1364,25 @@ export function GeneratorShell({
     [clearWorkerWatchdog, finishExportFailure, setPreview, ui.exportPanel],
   );
 
+  const getWorkerWatchdog = useCallback(() => {
+    workerWatchdogRef.current ??= createVisibilityAwareWatchdog({
+      onTimeout: (info) => {
+        onWorkerWatchdogTimeoutRef.current?.(info);
+      },
+    });
+    return workerWatchdogRef.current;
+  }, []);
+
   const armWorkerWatchdog = useCallback(
     (exportId: number, timeoutMs = WORKER_WATCHDOG_MS) => {
-      clearWorkerWatchdog();
-      const check = () => {
+      workerWatchdogExportIdRef.current = exportId;
+      onWorkerWatchdogTimeoutRef.current = ({ wasHidden }) => {
         if (
+          workerWatchdogExportIdRef.current !== exportId ||
           activeExportIdRef.current !== exportId ||
           !isExportingRef.current ||
           activeExportKindRef.current !== "worker"
         ) {
-          return;
-        }
-        if (document.visibilityState === "hidden") {
-          workerWatchdogRef.current = window.setTimeout(check, 15_000);
           return;
         }
         finishExportFailure(
@@ -1325,11 +1390,15 @@ export function GeneratorShell({
           "exportWorkerStalled",
           "The export stopped responding. It has been reset; reduce the duration or resolution and retry.",
           true,
+          {
+            stallSource: "worker_watchdog",
+            wasHiddenDuringExport: wasHidden,
+          },
         );
       };
-      workerWatchdogRef.current = window.setTimeout(check, timeoutMs);
+      getWorkerWatchdog().arm(timeoutMs);
     },
-    [clearWorkerWatchdog, finishExportFailure],
+    [finishExportFailure, getWorkerWatchdog],
   );
 
   function createPngId(prefix: string) {
@@ -1339,26 +1408,6 @@ export function GeneratorShell({
     return `${prefix}-${Date.now().toString(36)}-${Math.random()
       .toString(36)
       .slice(2, 10)}`;
-  }
-
-  function clearPngWatchdog() {
-    if (pngWatchdogRef.current !== null) {
-      window.clearTimeout(pngWatchdogRef.current);
-      pngWatchdogRef.current = null;
-    }
-    pngProgressSignatureRef.current = null;
-  }
-
-  function clearPngCancelTimer() {
-    if (pngCancelTimerRef.current !== null) {
-      window.clearTimeout(pngCancelTimerRef.current);
-      pngCancelTimerRef.current = null;
-    }
-  }
-
-  function releasePngJobLock() {
-    pngJobLockRef.current?.release();
-    pngJobLockRef.current = null;
   }
 
   function pngErrorText(code: string): string {
@@ -1437,38 +1486,38 @@ export function GeneratorShell({
     setPngRunState(null);
   }
 
+  function getPngWatchdog() {
+    pngWatchdogRef.current ??= createVisibilityAwareWatchdog({
+      onTimeout: (info) => {
+        onPngWatchdogTimeoutRef.current?.(info);
+      },
+    });
+    return pngWatchdogRef.current;
+  }
+
   function armPngWatchdog(exportId: number) {
     const run = pngRunRef.current;
     const signature = run
       ? `${run.stage}:${run.processedFrames}:${run.committedFrames}:${run.bytesWritten}`
       : "preflight";
-    // A heartbeat that repeats the same progress must not push the deadline
-    // forever; only a real frame/byte/commit change resets it.
-    if (
-      pngWatchdogRef.current !== null &&
-      pngProgressSignatureRef.current === signature
-    ) {
-      return;
-    }
-    pngProgressSignatureRef.current = signature;
-    if (pngWatchdogRef.current !== null) {
-      window.clearTimeout(pngWatchdogRef.current);
-    }
-    const check = () => {
+    pngWatchdogExportIdRef.current = exportId;
+    onPngWatchdogTimeoutRef.current = ({ wasHidden }) => {
       if (
+        pngWatchdogExportIdRef.current !== exportId ||
         activeExportIdRef.current !== exportId ||
         !isExportingRef.current ||
         activeExportKindRef.current !== "png"
       ) {
         return;
       }
-      if (document.visibilityState === "hidden") {
-        // Sleep / background suspension is not proof of a stall. Probe after
-        // waking; only then does a silent worker count as interrupted.
-        pngWatchdogRef.current = window.setTimeout(check, 15_000);
-        return;
+      const activeRun = pngRunRef.current;
+      const stallSource = activeRun
+        ? "png_run_watchdog"
+        : "png_preflight_watchdog";
+      if (!activeRun) {
+        pngPrepRef.current = null;
+        setPngPrep(null);
       }
-      pngWatchdogRef.current = null;
       exportRuntimeRef.current?.terminateExportWorker();
       releasePngJobLock();
       finishExportFailure(
@@ -1476,13 +1525,27 @@ export function GeneratorShell({
         "exportWorkerStalled",
         pngErrorText("pngFailedUnexpectedly"),
         true,
+        {
+          stallSource,
+          wasHiddenDuringExport: wasHidden,
+          ...(activeRun
+            ? {
+                outputMode: activeRun.outputMode,
+                committedFrames: activeRun.committedFrames,
+                partCount: activeRun.parts.length,
+              }
+            : {}),
+        },
       );
       setPngRunState(null);
       void refreshPngRecoveries();
     };
-    pngWatchdogRef.current = window.setTimeout(
-      check,
-      pngRunRef.current ? PNG_WATCHDOG_MS : PNG_PREFLIGHT_WATCHDOG_MS,
+    // A heartbeat that repeats the same progress must not push the deadline
+    // forever; only a real frame/byte/commit change resets it. Returning from a
+    // hidden tab grants a fresh full grace window via VisibilityAwareWatchdog.
+    getPngWatchdog().arm(
+      run ? PNG_WATCHDOG_MS : PNG_PREFLIGHT_WATCHDOG_MS,
+      signature,
     );
   }
 
@@ -1491,6 +1554,20 @@ export function GeneratorShell({
     worker.onmessage = (event) => handlePngWorkerMessage(event, exportId);
     worker.onerror = (event) => {
       event.preventDefault();
+      if (
+        activeExportIdRef.current !== exportId ||
+        !isExportingRef.current ||
+        activeExportKindRef.current !== "png"
+      ) {
+        return;
+      }
+      const activeRun = pngRunRef.current;
+      if (activeRun?.cancelling) {
+        void finishPngCancel(exportId, activeRun, activeRun.parts, {
+          cancelErrorCode: "exportWorkerCrashed",
+        });
+        return;
+      }
       exportRuntimeRef.current?.terminateExportWorker();
       releasePngJobLock();
       finishExportFailure(
@@ -1498,11 +1575,32 @@ export function GeneratorShell({
         "exportWorkerCrashed",
         pngErrorText("pngFailedUnexpectedly"),
         true,
+        activeRun
+          ? {
+              outputMode: activeRun.outputMode,
+              committedFrames: activeRun.committedFrames,
+              partCount: activeRun.parts.length,
+            }
+          : undefined,
       );
       setPngRunState(null);
       void refreshPngRecoveries();
     };
     worker.onmessageerror = () => {
+      if (
+        activeExportIdRef.current !== exportId ||
+        !isExportingRef.current ||
+        activeExportKindRef.current !== "png"
+      ) {
+        return;
+      }
+      const activeRun = pngRunRef.current;
+      if (activeRun?.cancelling) {
+        void finishPngCancel(exportId, activeRun, activeRun.parts, {
+          cancelErrorCode: "exportWorkerMessageUnreadable",
+        });
+        return;
+      }
       exportRuntimeRef.current?.terminateExportWorker();
       releasePngJobLock();
       finishExportFailure(
@@ -1510,6 +1608,13 @@ export function GeneratorShell({
         "exportWorkerMessageUnreadable",
         pngErrorText("pngFailedUnexpectedly"),
         true,
+        activeRun
+          ? {
+              outputMode: activeRun.outputMode,
+              committedFrames: activeRun.committedFrames,
+              partCount: activeRun.parts.length,
+            }
+          : undefined,
       );
       setPngRunState(null);
       void refreshPngRecoveries();
@@ -1621,6 +1726,7 @@ export function GeneratorShell({
       totalFrames;
     const enablePreview = !isMobileDevice && pixelFrames < 4_000_000_000;
     try {
+      getPngWatchdog().resetSession();
       const worker = attachPngWorker(exportId);
       worker.postMessage({
         kind: "png-preflight",
@@ -1901,6 +2007,7 @@ export function GeneratorShell({
     if (message.kind === "preview") {
       if (
         !run ||
+        run.cancelling ||
         message.jobId !== run.jobId ||
         message.attemptId !== run.attemptId
       ) {
@@ -1990,7 +2097,9 @@ export function GeneratorShell({
           run.totalFrames,
         ),
       );
-      armPngWatchdog(exportId);
+      if (!run.cancelling) {
+        armPngWatchdog(exportId);
+      }
       return;
     }
 
@@ -2007,7 +2116,9 @@ export function GeneratorShell({
         committedFrames: part.nextFrameIndex,
         currentPart: parts.length + 1,
       });
-      armPngWatchdog(exportId);
+      if (!run.cancelling) {
+        armPngWatchdog(exportId);
+      }
       return;
     }
 
@@ -2026,6 +2137,42 @@ export function GeneratorShell({
     }
   }
 
+  async function finishPngCancel(
+    exportId: number,
+    run: PngRunState,
+    committedParts: readonly PngPartDescriptor[],
+    diagnostics: AnalyticsEventPayload = {},
+  ) {
+    if (
+      activeExportIdRef.current !== exportId ||
+      !isExportingRef.current
+    ) {
+      return;
+    }
+    const committedFrames =
+      committedParts.length > 0
+        ? committedParts[committedParts.length - 1].nextFrameIndex
+        : 0;
+    trackEvent("export_cancelled", {
+      ...activeExportTelemetryRef.current,
+      stage: run.stage,
+      outputMode: run.outputMode,
+      committedFrames,
+      totalFrames: run.totalFrames,
+      durationMs: elapsedExportMs(),
+      ...diagnostics,
+    });
+    exportRuntimeRef.current?.terminateExportWorker();
+    resetPngRuntime();
+    setExportProgress({
+      stage: "idle",
+      completedFrames: committedFrames,
+      totalFrames: run.totalFrames,
+      message: pngCopy.cancelledMessage,
+    });
+    await refreshPngRecoveries();
+  }
+
   async function completePngRun(
     exportId: number,
     payload: Extract<PngWorkerResponse, { kind: "png-complete" }>["payload"],
@@ -2036,6 +2183,14 @@ export function GeneratorShell({
       activeExportIdRef.current !== exportId ||
       !isExportingRef.current
     ) {
+      return;
+    }
+    if (run.cancelling) {
+      // User already clicked Cancel before this late completion arrived: do
+      // not auto-download or report export_completed.
+      await finishPngCancel(exportId, run, run.parts, {
+        lateComplete: true,
+      });
       return;
     }
     clearPngWatchdog();
@@ -2149,28 +2304,7 @@ export function GeneratorShell({
     ) {
       return;
     }
-    const committedFrames =
-      payload.committedParts.length > 0
-        ? payload.committedParts[payload.committedParts.length - 1]
-            .nextFrameIndex
-        : 0;
-    trackEvent("export_cancelled", {
-      ...activeExportTelemetryRef.current,
-      stage: run.stage,
-      outputMode: run.outputMode,
-      committedFrames,
-      totalFrames: run.totalFrames,
-      durationMs: elapsedExportMs(),
-    });
-    exportRuntimeRef.current?.terminateExportWorker();
-    resetPngRuntime();
-    setExportProgress({
-      stage: "idle",
-      completedFrames: committedFrames,
-      totalFrames: run.totalFrames,
-      message: pngCopy.cancelledMessage,
-    });
-    await refreshPngRecoveries();
+    await finishPngCancel(exportId, run, payload.committedParts);
   }
 
   async function errorPngRun(
@@ -2185,6 +2319,19 @@ export function GeneratorShell({
     ) {
       return;
     }
+    if (run.cancelling) {
+      const parts =
+        payload.committedParts.length > 0 ? payload.committedParts : run.parts;
+      await finishPngCancel(exportId, run, parts, {
+        cancelErrorCode: payload.errorCode,
+      });
+      return;
+    }
+    const pngDiagnostics: AnalyticsEventPayload = {
+      outputMode: run.outputMode,
+      committedFrames: run.committedFrames,
+      partCount: run.parts.length,
+    };
     exportRuntimeRef.current?.terminateExportWorker();
     releasePngJobLock();
     setPngRunState(null);
@@ -2193,6 +2340,7 @@ export function GeneratorShell({
       payload.errorCode,
       pngErrorText(payload.errorCode),
       true,
+      pngDiagnostics,
     );
     await refreshPngRecoveries();
   }
@@ -2389,6 +2537,7 @@ export function GeneratorShell({
         enablePreview: !isMobileDevice && pixelFrames < 4_000_000_000,
       };
 
+      getPngWatchdog().resetSession();
       const worker = attachPngWorker(exportId);
       worker.postMessage({ kind: "png-resume", payload });
       armPngWatchdog(exportId);
@@ -2683,6 +2832,9 @@ export function GeneratorShell({
         createCodedError("exportCancelled", "Export cancelled."),
       );
       clearWorkerWatchdog();
+      clearPngWatchdog();
+      clearPngCancelTimer();
+      releasePngJobLock();
       exportRuntimeRef.current?.terminateExportWorker();
       exportRuntimeRef.current = null;
       previewBitmapRef.current?.close();
@@ -2692,7 +2844,12 @@ export function GeneratorShell({
       }
       retiredPreviews.length = 0;
     };
-  }, [clearWorkerWatchdog]);
+  }, [
+    clearPngCancelTimer,
+    clearPngWatchdog,
+    clearWorkerWatchdog,
+    releasePngJobLock,
+  ]);
 
   // Mirror the latest progress into a ref so the abandonment listener can read
   // it without re-subscribing on every progress tick.
@@ -2773,6 +2930,7 @@ export function GeneratorShell({
       if (run.cancelling) {
         return;
       }
+      clearPngWatchdog();
       const nextRun = { ...run, cancelling: true };
       pngRunRef.current = nextRun;
       setPngRun(nextRun);
@@ -2782,21 +2940,19 @@ export function GeneratorShell({
         attemptId: run.attemptId,
       });
       clearPngCancelTimer();
+      const cancelExportId = activeExportIdRef.current;
       pngCancelTimerRef.current = window.setTimeout(() => {
         const current = pngRunRef.current;
         if (!current || current.attemptId !== run.attemptId) {
           return;
         }
-        exportRuntimeRef.current?.terminateExportWorker();
-        releasePngJobLock();
-        setPngRunState(null);
-        finishExportFailure(
-          activeExportIdRef.current,
-          "exportWorkerStalled",
-          pngErrorText("pngWriteFailed"),
-          true,
-        );
-        void refreshPngRecoveries();
+        // The user explicitly asked to cancel: even if the worker misses the
+        // grace window (e.g. a slow disk flush), force-terminate as a clean
+        // cancellation rather than reporting a fake exportWorkerStalled /
+        // pngWriteFailed failure.
+        void finishPngCancel(cancelExportId, current, current.parts, {
+          cancelTimedOut: true,
+        });
       }, PNG_CANCEL_GRACE_MS);
       return;
     }
@@ -3000,6 +3156,7 @@ export function GeneratorShell({
           true,
         );
       };
+      getWorkerWatchdog().resetSession();
       armWorkerWatchdog(exportId);
 
       const enablePreview = !isMobileDevice && pixelFrames < 4_000_000_000;

@@ -8,6 +8,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { generateMetadata } from "@/app/(default)/guides/add-countdown-to-tiktok-live/page";
 import { generateMetadata as generateLocalizedMetadata } from "@/app/(localized)/[locale]/guides/add-countdown-to-tiktok-live/page";
+import { GET as getLocalizedMarkdown } from "@/app/(localized)/[locale]/md/[...path]/route";
+import { GET as getMarkdown } from "@/app/md/[...path]/route";
 import { GuideCtaLink } from "@/components/site/guide-cta-link";
 import { GuidesIndexPage } from "@/components/site/guides-index-page";
 import { StreamToolPage } from "@/components/site/stream-tool-page";
@@ -21,6 +23,11 @@ import { getTiktokLiveGuideCopy } from "@/content/tiktok-live-guide";
 import { tiktokLiveGuideAppLabels } from "@/content/tiktok-live-guide/app-labels";
 import { buildLocalizedPath, enabledLocales } from "@/lib/i18n";
 import { buildLlmsTxt } from "@/lib/markdown/llms";
+import {
+  isMarkdownMirrorLocale,
+  MARKDOWN_MIRROR_LOCALES,
+  TIKTOK_LIVE_GUIDE_SLUG,
+} from "@/lib/markdown/mirrors";
 import {
   buildSitemapEntries,
   TIKTOK_LIVE_GUIDE_PATH,
@@ -259,6 +266,73 @@ describe("TikTok LIVE guide", () => {
     expect(sizes.length).toBeGreaterThan(5);
     for (const size of sizes) {
       expect(size).toMatch(/^\u2066\d+ x \d+\u2069$/);
+    }
+  });
+
+  it.each(MARKDOWN_MIRROR_LOCALES)(
+    "has a Markdown mirror with the same text as the page (%s)",
+    async (locale) => {
+      const path = ["guides", TIKTOK_LIVE_GUIDE_SLUG];
+      const response =
+        locale === "en"
+          ? await getMarkdown(new Request("https://timeoverlay.co"), {
+              params: Promise.resolve({ path }),
+            })
+          : await getLocalizedMarkdown(new Request("https://timeoverlay.co"), {
+              params: Promise.resolve({ locale, path }),
+            });
+      expect(response.status).toBe(200);
+      const markdown = await response.text();
+
+      // Everything a reader sees, in order, except the line above the heading
+      // and the related links at the end.
+      const doc = await renderGuide(locale);
+      const sections = [...doc.querySelectorAll("article > section")].slice(0, -1);
+      const shown = sections
+        .flatMap((section) => [
+          ...section.querySelectorAll("h1, h2, h3, p, figcaption, a[data-placement]"),
+        ])
+        .slice(1)
+        .map((node) => node.textContent!.trim());
+      const plain = markdown.replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1");
+      let position = 0;
+      for (const text of shown) {
+        const found = plain.indexOf(text, position);
+        expect(found, text).toBeGreaterThanOrEqual(position);
+        position = found + text.length;
+      }
+      expect(shown.length).toBeGreaterThan(50);
+
+      const pageLinks = sections.flatMap((section) =>
+        [...section.querySelectorAll("a")].map((link) =>
+          new URL(link.getAttribute("href")!, "https://timeoverlay.co").href,
+        ),
+      );
+      for (const href of pageLinks) {
+        expect(markdown).toContain(`](${href})`);
+      }
+
+      const mirrorUrl = `https://timeoverlay.co${locale === "en" ? "" : `/${locale}`}/md${TIKTOK_LIVE_GUIDE_PATH}`;
+      const metadata =
+        locale === "en"
+          ? generateMetadata()
+          : await generateLocalizedMetadata({
+              params: Promise.resolve({ locale }),
+            });
+      expect(metadata.alternates?.types?.["text/markdown"]).toBe(mirrorUrl);
+      expect(buildLlmsTxt(locale)).toContain(`Markdown: ${mirrorUrl}`);
+    },
+  );
+
+  it("points to no Markdown mirror in languages that have none", async () => {
+    for (const locale of tiktokLiveGuideLocales) {
+      if (isMarkdownMirrorLocale(locale)) {
+        continue;
+      }
+      const metadata = await generateLocalizedMetadata({
+        params: Promise.resolve({ locale }),
+      });
+      expect(metadata.alternates?.types).toBeUndefined();
     }
   });
 

@@ -10,9 +10,15 @@ import { getRootPageContent } from "@/content/root";
 import { defaultLocale, isEnabledLocale } from "@/lib/i18n";
 import { COMPARE_SLUGS, GUIDE_SLUGS } from "@/lib/site";
 import {
+  isMarkdownMirrorLocale,
+  MIRRORED_GUIDE_SLUGS,
+  TIKTOK_LIVE_GUIDE_SLUG,
+} from "@/lib/markdown/mirrors";
+import {
   renderComparisonMarkdown,
   renderGuideMarkdown,
   renderHomeMarkdown,
+  renderTiktokLiveGuideMarkdown,
 } from "@/lib/markdown/render";
 
 export const dynamic = "force-static";
@@ -25,7 +31,7 @@ export function generateStaticParams() {
       locale: "zh-hans",
       path: ["compare", slug],
     })),
-    ...GUIDE_SLUGS.map((slug) => ({
+    ...MIRRORED_GUIDE_SLUGS.map((slug) => ({
       locale: "zh-hans",
       path: ["guides", slug],
     })),
@@ -65,6 +71,15 @@ async function resolveLocalizedMarkdown(
   ) {
     const { guide, chrome } = getGuidePageContent(locale, path[1]);
     return renderGuideMarkdown(guide, chrome);
+  }
+
+  if (
+    path.length === 2 &&
+    path[0] === "guides" &&
+    path[1] === TIKTOK_LIVE_GUIDE_SLUG &&
+    isMarkdownMirrorLocale(locale)
+  ) {
+    return renderTiktokLiveGuideMarkdown(locale);
   }
 
   return null;

@@ -13,6 +13,7 @@ import {
   COMPARE_SLUGS,
   GUIDE_SLUGS,
   resolveMarkdownMirrorUrl,
+  TIKTOK_LIVE_GUIDE_SLUG,
 } from "./markdown/mirrors.ts";
 import {
   PRESENTER_TOPIC_SLUGS,
@@ -198,7 +199,7 @@ const guideRoutes: readonly GuideRouteDefinition[] = GUIDE_SLUGS.map((slug) => (
 // Has its own route and copy, so it is published in every language while the
 // other guides are not.
 export const TIKTOK_LIVE_GUIDE_PATH =
-  "/guides/add-countdown-to-tiktok-live" as const;
+  `/guides/${TIKTOK_LIVE_GUIDE_SLUG}` as const;
 export const TIKTOK_LIVE_GUIDE_REVIEWED_AT = "2027-01-02";
 export const tiktokLiveGuideLocales = enabledLocales;
 export type TiktokLiveGuideLocale = (typeof tiktokLiveGuideLocales)[number];

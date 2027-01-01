@@ -14,6 +14,15 @@ export const GUIDE_SLUGS = [
   "transparent-overlay-for-twitch",
 ] as const;
 
+/** Has its own route and copy, so it is not one of GUIDE_SLUGS. */
+export const TIKTOK_LIVE_GUIDE_SLUG = "add-countdown-to-tiktok-live";
+
+/** Every guide with a Markdown mirror. */
+export const MIRRORED_GUIDE_SLUGS = [
+  ...GUIDE_SLUGS,
+  TIKTOK_LIVE_GUIDE_SLUG,
+] as const;
+
 export const COMPARE_SLUGS = ["transparent-overlay-formats"] as const;
 
 export const MARKDOWN_MIRROR_LOCALES = [
@@ -71,7 +80,7 @@ export function resolveMarkdownMirrorPath(
     }
   }
 
-  for (const slug of GUIDE_SLUGS) {
+  for (const slug of MIRRORED_GUIDE_SLUGS) {
     if (normalized === `/guides/${slug}`) {
       return `${prefix}/guides/${slug}`;
     }
@@ -147,7 +156,7 @@ export function listMarkdownMirrorEntries(
   const unlocalizedPaths: readonly string[] = [
     "/",
     ...COMPARE_SLUGS.map((slug) => `/compare/${slug}`),
-    ...GUIDE_SLUGS.map((slug) => `/guides/${slug}`),
+    ...MIRRORED_GUIDE_SLUGS.map((slug) => `/guides/${slug}`),
   ];
 
   return MARKDOWN_MIRROR_LOCALES.flatMap((locale) =>

@@ -3,9 +3,14 @@ import { getComparePageContent } from "@/content/compare";
 import { getGuidePageContent, type GuideSlug } from "@/content/guides";
 import { GUIDE_SLUGS, COMPARE_SLUGS } from "@/lib/site";
 import {
+  MIRRORED_GUIDE_SLUGS,
+  TIKTOK_LIVE_GUIDE_SLUG,
+} from "@/lib/markdown/mirrors";
+import {
   renderComparisonMarkdown,
   renderGuideMarkdown,
   renderHomeMarkdown,
+  renderTiktokLiveGuideMarkdown,
 } from "@/lib/markdown/render";
 
 // Markdown mirrors are pure functions of build-time content — render them once
@@ -17,7 +22,7 @@ export function generateStaticParams() {
   return [
     { path: ["home"] },
     ...COMPARE_SLUGS.map((slug) => ({ path: ["compare", slug] })),
-    ...GUIDE_SLUGS.map((slug) => ({ path: ["guides", slug] })),
+    ...MIRRORED_GUIDE_SLUGS.map((slug) => ({ path: ["guides", slug] })),
   ];
 }
 
@@ -41,6 +46,14 @@ function resolveMarkdown(path: readonly string[]): string | null {
   if (path.length === 2 && path[0] === "guides" && isGuideSlug(path[1])) {
     const { guide, chrome } = getGuidePageContent("en", path[1]);
     return renderGuideMarkdown(guide, chrome);
+  }
+
+  if (
+    path.length === 2 &&
+    path[0] === "guides" &&
+    path[1] === TIKTOK_LIVE_GUIDE_SLUG
+  ) {
+    return renderTiktokLiveGuideMarkdown("en");
   }
 
   return null;

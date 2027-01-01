@@ -47,6 +47,12 @@ export function getTiktokLiveGuideCopy(
   return tiktokLiveGuideByLocale[locale];
 }
 
+export function getTiktokLiveGuideImagePath(
+  locale: TiktokLiveGuideLocale,
+): string {
+  return `/images/guides/tiktok-live-timer-${locale}.webp`;
+}
+
 export const TIKTOK_LIVE_ACCESS_HELP_URL =
   "https://www.tiktok.com/live/studio/help/article/Before-you-go-LIVE/Apply-for-LIVE-access";
 

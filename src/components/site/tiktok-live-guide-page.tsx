@@ -8,6 +8,7 @@ import type { RootPageContent } from "@/content/root/types";
 import { getStreamToolPageCopy } from "@/content/stream-tools";
 import {
   getTiktokLiveGuideCopy,
+  getTiktokLiveGuideImagePath,
   TIKTOK_LIVE_ACCESS_HELP_URL,
   TIKTOK_LIVE_GUIDE_SOURCES,
 } from "@/content/tiktok-live-guide";
@@ -32,6 +33,7 @@ import {
   buildPrimaryNavigation,
   buildSecondaryContentPath,
   buildStreamToolPath,
+  buildTiktokLiveGuideToolPath,
   getNavigationLabels,
 } from "@/lib/site-navigation";
 
@@ -155,7 +157,7 @@ export function TiktokLiveGuidePage({
               </p>
               <div className="mt-7 flex flex-col items-start gap-3">
                 <GuideCtaLink
-                  href={`${streamTimerPath}?size=portrait-1080`}
+                  href={buildTiktokLiveGuideToolPath(locale)}
                   placement="guide_tiktok_live_top"
                 >
                   {copy.ctaLabel}
@@ -168,7 +170,7 @@ export function TiktokLiveGuidePage({
                 {/* A fixed local file; the image optimizer would add nothing. */}
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
-                  src={`/images/guides/tiktok-live-timer-${locale}.webp`}
+                  src={getTiktokLiveGuideImagePath(locale)}
                   alt={copy.imageAlt}
                   width={1600}
                   height={IMAGE_HEIGHTS[locale] ?? 1029}

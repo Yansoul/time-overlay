@@ -109,7 +109,7 @@ export function buildLlmsTxt(locale: EnabledLocale = defaultLocale): string {
     }),
     ...(isTiktokLiveGuideLocale(locale)
       ? [
-          `- [${getTiktokLiveGuideCopy(locale).h1}](${abs(localized(TIKTOK_LIVE_GUIDE_PATH))}): ${getTiktokLiveGuideCopy(locale).description}`,
+          `- [${getTiktokLiveGuideCopy(locale).h1}](${abs(localized(TIKTOK_LIVE_GUIDE_PATH))}): ${getTiktokLiveGuideCopy(locale).description} Markdown: ${abs(localizedMarkdown(TIKTOK_LIVE_GUIDE_PATH))}`,
         ]
       : []),
     "",

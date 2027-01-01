@@ -27,6 +27,28 @@ import {
   tiktokLiveGuideLocales,
   type TiktokLiveGuideLocale,
 } from "@/lib/site";
+import officialAppLabels from "../fixtures/tiktok-live-guide-app-labels.json";
+
+/** "Free, no watermark" and "turn on" in each language. */
+const KEY_WORDS: Record<TiktokLiveGuideLocale, { free: RegExp; turnOn: RegExp }> = {
+  en: { free: /^Free, no watermark/, turnOn: /turn(?: it)? on/i },
+  es: { free: /^Gratis y sin marca de agua/, turnOn: /activa\b|actívala/i },
+  pt: { free: /^Grátis e sem marca d'água/, turnOn: /\bative\b/i },
+  ru: { free: /^Бесплатно, без водяного знака/, turnOn: /включите/i },
+  fr: { free: /^Gratuit, sans filigrane/, turnOn: /activez/i },
+  de: { free: /^Kostenlos, ohne Wasserzeichen/, turnOn: /schalte.* ein/i },
+  ko: { free: /^무료, 워터마크 없음/, turnOn: /켜/ },
+  ja: { free: /^無料、透かしなし/, turnOn: /オンに/ },
+  fi: { free: /^Ilmainen, ei vesileimaa/, turnOn: /käyttöön/ },
+  "zh-hans": { free: /^免费，没有水印/, turnOn: /打开「|打开它|勾选/ },
+  "zh-hant": { free: /^免費，沒有浮水印/, turnOn: /開啟「|開啟它|勾選/ },
+  ar: { free: /^مجاني وبدون علامة مائية/, turnOn: /فعّل/ },
+  th: { free: /^ฟรี ไม่มีลายน้ำ/, turnOn: /เปิด/ },
+  cs: { free: /^Zdarma, bez vodoznaku/, turnOn: /zapněte/i },
+  hi: { free: /^मुफ़्त, कोई वॉटरमार्क नहीं/, turnOn: /चालू कर/ },
+  nl: { free: /^Gratis, zonder watermerk/, turnOn: /\baan\b/ },
+  sv: { free: /^Gratis, utan vattenstämpel/, turnOn: /slå på/i },
+};
 
 const FORBIDDEN_DASH_PATTERN = /[\u2013\u2014]/;
 
@@ -163,6 +185,73 @@ describe("TikTok LIVE guide", () => {
       }
     },
   );
+
+  it("uses the names taken from LIVE Studio 1.41.2 and OBS", () => {
+    expect(tiktokLiveGuideAppLabels).toEqual(officialAppLabels);
+  });
+
+  it("tells the French panel and its option apart, since LIVE Studio names both alike", () => {
+    const { screenAdaptation, fitToScreen, fillScreen } =
+      tiktokLiveGuideAppLabels.fr.studio;
+    expect(fitToScreen).toBe(screenAdaptation);
+    const answer = getTiktokLiveGuideCopy("fr").faqItems[2].answer.replace(
+      /\u00a0/g,
+      " ",
+    );
+    expect(answer).toContain(`la fenêtre « ${screenAdaptation} »`);
+    expect(answer).toContain(
+      `l'option « ${fitToScreen} », qui porte le même nom que la fenêtre, et non « ${fillScreen} »`,
+    );
+  });
+
+  it.each(tiktokLiveGuideLocales)(
+    "gives width before height and says to turn the options on (%s)",
+    (locale) => {
+      const copy = getTiktokLiveGuideCopy(locale);
+      const { free, turnOn } = KEY_WORDS[locale];
+      const sized = [copy.intro, copy.studioSteps[3].body, copy.faqItems[2].answer];
+      for (const text of sized) {
+        const order = text
+          .replace(/\d+ x \d+/g, "")
+          .match(/(?<![\p{Script=Latin}\d])(?:W|H|1080|1920)(?![\p{Script=Latin}\d])/gu)
+          ?.join(" ");
+        expect(["W 1080 H 1920", "1080 W 1920 H"]).toContain(order);
+      }
+      for (const text of [
+        ...sized,
+        copy.studioSteps[5].body,
+        copy.obsSteps[1].body,
+      ]) {
+        expect(text).toMatch(turnOn);
+      }
+      expect(copy.ctaNote).toMatch(free);
+      expect(copy.ctaNote).not.toContain("Pro");
+    },
+  );
+
+  it.each(tiktokLiveGuideLocales)("has no empty text (%s)", async (locale) => {
+    const strings: string[] = [];
+    JSON.stringify(getTiktokLiveGuideCopy(locale), (_key, value) => {
+      if (typeof value === "string") {
+        strings.push(value);
+      }
+      return value;
+    });
+    expect(strings.length).toBeGreaterThan(50);
+    expect(strings.filter((text) => !text.trim())).toEqual([]);
+  });
+
+  it("explains the OBS option whose Thai name says something else", () => {
+    expect(getTiktokLiveGuideCopy("th").obsSteps[1].body).toContain(
+      tiktokLiveGuideAppLabels.en.obs.refreshOnActive,
+    );
+  });
+
+  it("keeps French punctuation on the line of its word", () => {
+    expect(JSON.stringify(getTiktokLiveGuideCopy("fr"))).not.toMatch(
+      /« | [»?!:;]/,
+    );
+  });
 
   it("keeps sizes in order inside right-to-left text", async () => {
     const text = JSON.stringify(getTiktokLiveGuideCopy("ar"));

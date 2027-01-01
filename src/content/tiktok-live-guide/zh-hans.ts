@@ -8,7 +8,7 @@ const tool = streamToolUiLabels["zh-hans"];
 export const zhHansTiktokLiveGuide: TiktokLiveGuideCopy = {
   title: "TikTok 直播倒计时怎么设置（LIVE Studio 教程）",
   description:
-    "给 TikTok 直播加一个透明背景的倒计时：复制竖屏 9:16 链接，在 LIVE Studio（直播工作室）里添加链接来源，尺寸填 1080 x 1920。",
+    "给 TikTok 直播加一个透明背景的倒计时：复制竖屏 9:16 链接，在 LIVE Studio（直播工作室）里添加链接源，尺寸填 1080 x 1920。",
   eyebrow: "TikTok 直播教程",
   h1: "TikTok 直播怎么添加倒计时",
   intro: `先选竖屏 9:16 的倒计时，定好时间，复制直播链接。在 TikTok LIVE Studio（直播工作室）里点击「${studio.addSource}」，选择「${studio.link}」，把链接粘贴进去。打开「${studio.customResolution}」，W 填 1080，H 填 1920。`,
@@ -32,7 +32,7 @@ export const zhHansTiktokLiveGuide: TiktokLiveGuideCopy = {
       body: `在 LIVE Studio 的场景区域切换到「${studio.portrait}」。选中你的场景，或者点击「${studio.addScene}」新建一个。`,
     },
     {
-      title: "用链接来源添加倒计时",
+      title: "用链接源添加倒计时",
       body: `在场景下方点击「${studio.addSource}」，选择「${studio.link}」，把倒计时链接粘贴到「${studio.link}」栏里。`,
     },
     {
@@ -45,14 +45,14 @@ export const zhHansTiktokLiveGuide: TiktokLiveGuideCopy = {
     },
     {
       title: "准备好了再开始倒计时",
-      body: `链接一加载完，倒计时就会开始走。想从头开始，选中这个来源，点击「${studio.reload}」。想在切到其他场景时让它继续走，就在来源设置里打开「${studio.keepActive}」。`,
+      body: `链接一加载完，倒计时就会开始走。想从头开始，选中这个源，点击「${studio.reload}」。想在切到其他场景时让它继续走，就在源设置里打开「${studio.keepActive}」。`,
     },
   ],
   choiceHeading: "用 LIVE Studio 自带的倒计时，还是 Time Overlay？",
   choiceItems: [
     {
       title: `用 LIVE Studio 的「${studio.countdown}」`,
-      body: `LIVE Studio 自带「${studio.countdown}」来源。如果倒计时只在 LIVE Studio 里用，选它就很合适。想让观众送礼物来加时，也要用它：把「${studio.countdownMode}」设为「${studio.extendable}」。`,
+      body: `LIVE Studio 自带「${studio.countdown}」源。如果倒计时只在 LIVE Studio 里用，选它就很合适。想让观众送礼物来加时，也要用它：把「${studio.countdownMode}」设为「${studio.extendable}」。`,
     },
     {
       title: "用 Time Overlay",
@@ -67,7 +67,7 @@ export const zhHansTiktokLiveGuide: TiktokLiveGuideCopy = {
       body: `在 OBS 里打开「${obs.settings}」>「${obs.video}」，把「${obs.baseResolution}」和「${obs.outputResolution}」都设为 1080x1920。`,
     },
     {
-      title: "添加浏览器来源",
+      title: "添加浏览器源",
       body: `在「${obs.sources}」面板点击 +，选择「${obs.browser}」。粘贴倒计时链接，「${obs.width}」填 1080，「${obs.height}」填 1920。想让倒计时在每次打开场景时重新开始，就勾选「${obs.refreshOnActive}」。`,
     },
     {
@@ -77,14 +77,14 @@ export const zhHansTiktokLiveGuide: TiktokLiveGuideCopy = {
   ],
   phoneHeading: "用手机直播怎么办",
   phoneParagraphs: [
-    `TikTok 的帮助页面把「${studio.link}」写成 LIVE Studio 的功能，而 LIVE Studio 要在电脑上运行。你仍然可以用手机拍摄：在 LIVE Studio 里点击「${studio.addSource}」，选择「${studio.phoneCamera}」。在手机上打开 TikTok，依次进入 ${studio.sharePath}，扫描二维码。然后把倒计时作为「${studio.link}」来源加在最上面。`,
+    `TikTok 的帮助页面把「${studio.link}」写成 LIVE Studio 的功能，而 LIVE Studio 要在电脑上运行。你仍然可以用手机拍摄：在 LIVE Studio 里点击「${studio.addSource}」，选择「${studio.phoneCamera}」。在手机上打开 TikTok，依次进入 ${studio.sharePath}，扫描二维码。然后把倒计时作为「${studio.link}」源加在最上面。`,
     `如果只用手机 App 开播，可以在另一部手机、平板或笔记本上打开倒计时链接，把那块屏幕放进镜头里。复制链接前，把「${tool.backgroundLabel}」设为「${tool.solidLabel}」，数字在镜头里更容易看清。`,
   ],
   faqHeading: "常见问题",
   faqItems: [
     {
       question: "为什么 LIVE Studio 里看不到倒计时？",
-      answer: `先在浏览器里打开这个链接。如果能看到倒计时，就在 LIVE Studio 里选中这个来源，点击「${studio.reload}」。再检查链接有没有粘贴完整，以及在来源列表里倒计时是否排在摄像头或游戏上面。`,
+      answer: `先在浏览器里打开这个链接。如果能看到倒计时，就在 LIVE Studio 里选中这个源，点击「${studio.reload}」。再检查链接有没有粘贴完整，以及在源列表里倒计时是否排在摄像头或游戏上面。`,
     },
     {
       question: "为什么倒计时的背景不透明？",
@@ -96,16 +96,16 @@ export const zhHansTiktokLiveGuide: TiktokLiveGuideCopy = {
     },
     {
       question: "倒计时归零后会怎样？",
-      answer: `复制链接前，在「${tool.endBehaviorLabel}」里选择：「${tool.endHold}」「${tool.endHide}」「${tool.endMessage}」或「${tool.endLoop}」。想再用一次同样的倒计时，在来源上点击「${studio.reload}」。`,
+      answer: `复制链接前，在「${tool.endBehaviorLabel}」里选择：「${tool.endHold}」「${tool.endHide}」「${tool.endMessage}」或「${tool.endLoop}」。想再用一次同样的倒计时，在这个源上点击「${studio.reload}」。`,
     },
     {
       question: "添加之后还能改时间吗？",
       answer:
-        "可以。在倒计时页面设好新时间，复制新链接，在来源设置里替换原来的链接。每个链接都保存自己的时间和样式。",
+        "可以。在倒计时页面设好新时间，复制新链接，在源设置里替换原来的链接。每个链接都保存自己的时间和样式。",
     },
     {
       question: "能倒计时到一个准确的开播时间吗？",
-      answer: `可以。在倒计时页面选择「${tool.modeUntil}」，设好日期和时间。重新加载来源后，剩余时间仍然正确。`,
+      answer: `可以。在倒计时页面选择「${tool.modeUntil}」，设好日期和时间。重新加载这个源后，剩余时间仍然正确。`,
     },
   ],
   sourcesHeading: "官方帮助页面",

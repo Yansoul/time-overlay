@@ -29,7 +29,7 @@ export const esTiktokLiveGuide: TiktokLiveGuideCopy = {
     },
     {
       title: "Abre una escena vertical",
-      body: `En la sección de escenas de LIVE Studio, cambia a «${studio.portrait}». Selecciona tu escena o haz clic en «${studio.addScene}» para crear una.`,
+      body: `En la sección de escenas de LIVE Studio, cambia a «${studio.portrait}». Selecciona tu escena o haz clic en «${studio.addScene}» para crear una escena nueva.`,
     },
     {
       title: "Añade el temporizador como enlace",
@@ -48,7 +48,7 @@ export const esTiktokLiveGuide: TiktokLiveGuideCopy = {
       body: `La cuenta regresiva empieza en cuanto se carga el enlace. Para empezar otra vez desde el principio, selecciona la fuente y haz clic en «${studio.reload}». Para que siga corriendo mientras muestras otra escena, activa «${studio.keepActive}» en los ajustes de la fuente.`,
     },
   ],
-  choiceHeading: "¿La cuenta atrás de LIVE Studio o Time Overlay?",
+  choiceHeading: "¿La cuenta regresiva de LIVE Studio o Time Overlay?",
   choiceItems: [
     {
       title: `Usa la fuente «${studio.countdown}» de LIVE Studio`,

@@ -72,7 +72,7 @@ export const hiTiktokLiveGuide: TiktokLiveGuideCopy = {
     },
     {
       title: "OBS को TikTok से जोड़ें",
-      body: `अगर आपका TikTok अकाउंट सर्वर URL और स्ट्रीम की देता है, तो OBS में "${obs.settings}" > "${obs.stream}" खोलें, "${obs.custom}" चुनें और दोनों पेस्ट करें। स्ट्रीम की किसी को न दिखाएं।`,
+      body: `अगर आपका TikTok अकाउंट सर्वर URL और स्ट्रीम-की (Stream Key) देता है, तो OBS में "${obs.settings}" > "${obs.stream}" खोलें, "${obs.custom}" चुनें और दोनों पेस्ट करें। अपनी स्ट्रीम-की किसी को न दिखाएं।`,
     },
   ],
   phoneHeading: "फ़ोन से लाइव जाने पर",

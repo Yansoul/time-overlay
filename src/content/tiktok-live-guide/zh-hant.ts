@@ -60,7 +60,7 @@ export const zhHantTiktokLiveGuide: TiktokLiveGuideCopy = {
     },
   ],
   obsHeading: "用 OBS 加入倒數計時",
-  obsIntro: "如果你用 OBS Studio 推流到 TikTok，就照這個方法做。",
+  obsIntro: "如果你用 OBS Studio 串流到 TikTok，就照這個方法做。",
   obsSteps: [
     {
       title: "把畫布改成直式",

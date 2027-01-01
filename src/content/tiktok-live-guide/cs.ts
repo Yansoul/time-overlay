@@ -104,7 +104,7 @@ export const csTiktokLiveGuide: TiktokLiveGuideCopy = {
         "Ano. Na stránce časovače nastavte nový čas, zkopírujte nový odkaz a v nastavení zdroje jím nahraďte ten starý. Každý odkaz má vlastní čas a styl.",
     },
     {
-      question: "Umí časovač odpočítávat do přesného času?",
+      question: "Umí časovač odpočítávat do konkrétního času?",
       answer: `Ano. Na stránce časovače zvolte „${tool.modeUntil}“ a nastavte datum a čas. Zbývající čas je správný i po opětovném načtení zdroje.`,
     },
   ],

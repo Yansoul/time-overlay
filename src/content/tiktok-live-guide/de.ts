@@ -78,7 +78,7 @@ export const deTiktokLiveGuide: TiktokLiveGuideCopy = {
   ],
   phoneHeading: "Mit dem Handy live gehen",
   phoneParagraphs: [
-    `Die TikTok-Hilfe beschreibt die Quelle „${studio.link}“ für LIVE Studio, und das läuft auf dem Computer. Filmen kannst du trotzdem mit dem Handy: Klick in LIVE Studio auf „${studio.addSource}“ und wähle „${studio.phoneCamera}“. Öffne auf dem Handy TikTok, geh zu ${studio.sharePath} und scanne den QR-Code. Leg dann den Timer als Quelle „${studio.link}“ darüber.`,
+    `Die TikTok-Hilfe beschreibt die Quelle „${studio.link}“ für LIVE Studio, also für den Computer. Filmen kannst du trotzdem mit dem Handy: Klick in LIVE Studio auf „${studio.addSource}“ und wähle „${studio.phoneCamera}“. Öffne auf dem Handy TikTok, geh zu ${studio.sharePath} und scanne den QR-Code. Leg dann den Timer als Quelle „${studio.link}“ darüber.`,
     `Wenn du nur mit der Handy-App live gehst, öffne den Timer-Link auf einem zweiten Handy, Tablet oder Laptop und stell den Bildschirm mit ins Bild. Wähle vor dem Kopieren bei „${tool.backgroundLabel}“ die Option „${tool.solidLabel}“, damit die Zahlen vor der Kamera gut lesbar sind.`,
   ],
   faqHeading: "Häufige Fragen",

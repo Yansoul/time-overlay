@@ -104,7 +104,7 @@ export const fiTiktokLiveGuide: TiktokLiveGuideCopy = {
         "Kyllä. Aseta uusi aika ajastinsivulla, kopioi uusi linkki ja liitä se vanhan tilalle lähteen asetuksissa. Jokainen linkki säilyttää oman aikansa ja tyylinsä.",
     },
     {
-      question: "Voiko ajastin laskea tarkkaan kellonaikaan?",
+      question: "Voiko ajastimen asettaa laskemaan tiettyyn kellonaikaan?",
       answer: `Kyllä. Valitse ajastinsivulla ”${tool.modeUntil}” ja aseta päivä ja kellonaika. Jäljellä oleva aika pysyy oikeana, vaikka lataat lähteen uudelleen.`,
     },
   ],

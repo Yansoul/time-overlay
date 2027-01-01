@@ -159,11 +159,17 @@ function readRequestedSize(): ResolutionPresetId | undefined {
   return REQUESTABLE_SIZES.find((size) => size === requested);
 }
 
-function isPageReload(): boolean {
+/**
+ * True when this very address was reloaded. The entry describes the document, so
+ * it also says "reload" after another page was reloaded and a link led here.
+ */
+function isReloadOfThisPage(): boolean {
   const [navigation] = performance.getEntriesByType(
     "navigation",
   ) as PerformanceNavigationTiming[];
-  return navigation?.type === "reload";
+  const [loadedAddress] = (navigation?.name ?? "").split("#");
+  const [currentAddress] = window.location.href.split("#");
+  return navigation?.type === "reload" && loadedAddress === currentAddress;
 }
 
 function readStoredLook(): StreamLook | null {
@@ -303,7 +309,11 @@ export function StreamLiveTimerTool({
       return;
     }
     keepSizeRef.current = true;
-    const choice = isPageReload() ? readStoredLook() : null;
+    if (!isReloadOfThisPage()) {
+      // A full page change skips the cleanup below and leaves an old choice.
+      clearStoredLook();
+    }
+    const choice = readStoredLook();
     setSettings((current) =>
       applyStreamLook(
         current,

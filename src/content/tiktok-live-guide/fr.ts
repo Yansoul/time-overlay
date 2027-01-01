@@ -1,11 +1,12 @@
 import { tiktokLiveGuideAppLabels } from "@/content/tiktok-live-guide/app-labels";
+import { withFrenchSpacing } from "@/content/tiktok-live-guide/french-spacing";
 import type { TiktokLiveGuideCopy } from "@/content/tiktok-live-guide/types";
 import { streamToolUiLabels } from "@/content/stream-tools/ui-labels";
 
 const { studio, obs } = tiktokLiveGuideAppLabels.fr;
 const tool = streamToolUiLabels.fr;
 
-export const frTiktokLiveGuide: TiktokLiveGuideCopy = {
+export const frTiktokLiveGuide: TiktokLiveGuideCopy = withFrenchSpacing({
   title: "Comment mettre un compte à rebours sur un live TikTok (LIVE Studio)",
   description:
     "Ajoutez un minuteur transparent à votre live TikTok : copiez le lien vertical 9:16, ajoutez-le dans LIVE Studio et réglez la taille sur 1080 x 1920.",
@@ -92,7 +93,7 @@ export const frTiktokLiveGuide: TiktokLiveGuideCopy = {
     },
     {
       question: "Pourquoi le minuteur est-il coupé ou trop petit ?",
-      answer: `LIVE Studio ouvre le lien en 800 x 600 tant que « ${studio.customResolution} » n'est pas activé. Activez l'option et saisissez 1080 pour W et 1920 pour H. Si seuls les spectateurs voient les côtés coupés, ouvrez « ${studio.screenAdaptation} » et choisissez « ${studio.fitToScreen} » au lieu de « ${studio.fillScreen} ».`,
+      answer: `LIVE Studio ouvre le lien en 800 x 600 tant que « ${studio.customResolution} » n'est pas activé. Activez l'option et saisissez 1080 pour W et 1920 pour H. Si seuls les spectateurs voient les côtés coupés, ouvrez la fenêtre « ${studio.screenAdaptation} ». Choisissez-y l'option « ${studio.fitToScreen} », qui porte le même nom que la fenêtre, et non « ${studio.fillScreen} ».`,
     },
     {
       question: "Que se passe-t-il quand le compte à rebours arrive à zéro ?",
@@ -112,4 +113,4 @@ export const frTiktokLiveGuide: TiktokLiveGuideCopy = {
   sourcesIntro:
     "Les noms des menus peuvent changer quand TikTok ou OBS met à jour son application.",
   relatedHeading: "Autres minuteurs",
-};
+});

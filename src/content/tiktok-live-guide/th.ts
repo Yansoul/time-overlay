@@ -11,7 +11,7 @@ export const thTiktokLiveGuide: TiktokLiveGuideCopy = {
     "ใส่ตัวนับถอยหลังพื้นหลังโปร่งใสในไลฟ์ TikTok: คัดลอกลิงก์แนวตั้ง 9:16 เพิ่มลิงก์ใน LIVE Studio แล้วตั้งขนาดเป็น 1080 x 1920",
   eyebrow: "คู่มือไลฟ์ TikTok",
   h1: "วิธีใส่ตัวนับถอยหลังในไลฟ์สด TikTok",
-  intro: `เลือกตัวจับเวลาแนวตั้ง 9:16 ตั้งเวลา แล้วคัดลอกลิงก์ ใน TikTok LIVE Studio ให้คลิก "${studio.addSource}" เลือก "${studio.link}" แล้ววางลิงก์ เปิด "${studio.customResolution}" แล้วใส่ 1080 ที่ช่อง W และ 1920 ที่ช่อง H`,
+  intro: `เลือกตัวจับเวลา (ตัวนับถอยหลัง) แนวตั้ง 9:16 ตั้งเวลา แล้วคัดลอกลิงก์ ใน TikTok LIVE Studio ให้คลิก "${studio.addSource}" เลือก "${studio.link}" แล้ววางลิงก์ เปิด "${studio.customResolution}" แล้วใส่ 1080 ที่ช่อง W และ 1920 ที่ช่อง H`,
   ctaLabel: "สร้างตัวนับถอยหลังสำหรับไลฟ์ TikTok",
   ctaNote: "ฟรี ไม่มีลายน้ำ เปิดมาเป็นขนาด 1080 x 1920 พื้นหลังโปร่งใส",
   reviewedLabel: "ตรวจชื่อปุ่มกับ LIVE Studio 1.41.2 เมื่อ",
@@ -68,7 +68,7 @@ export const thTiktokLiveGuide: TiktokLiveGuideCopy = {
     },
     {
       title: "เพิ่มเบราว์เซอร์ลงในฉาก",
-      body: `ที่ "${obs.sources}" คลิก + แล้วเลือก "${obs.browser}" วางลิงก์ตัวจับเวลา ตั้ง "${obs.width}" เป็น 1080 และ "${obs.height}" เป็น 1920 ถ้าต้องการให้เริ่มนับใหม่ทุกครั้งที่เปิดฉาก ให้เปิดตัวเลือก "${obs.refreshOnActive}"`,
+      body: `ที่ "${obs.sources}" คลิก + แล้วเลือก "${obs.browser}" วางลิงก์ตัวจับเวลา ตั้ง "${obs.width}" เป็น 1080 และ "${obs.height}" เป็น 1920 ถ้าต้องการให้เริ่มนับใหม่ทุกครั้งที่เปิดฉาก ให้เปิดตัวเลือก "${obs.refreshOnActive}" (ภาษาอังกฤษคือ "Refresh browser when scene becomes active" ตัวเลือกนี้จะรีเฟรชเบราว์เซอร์เมื่อเปิดฉาก คำแปลภาษาไทยในโปรแกรมคลาดเคลื่อน)`,
     },
     {
       title: "เชื่อม OBS กับ TikTok",
@@ -92,7 +92,7 @@ export const thTiktokLiveGuide: TiktokLiveGuideCopy = {
     },
     {
       question: "ทำไมตัวจับเวลาถูกตัดขอบหรือเล็กเกินไป",
-      answer: `LIVE Studio จะเปิดลิงก์ที่ขนาด 800 x 600 จนกว่าคุณจะเปิด "${studio.customResolution}" ให้เปิดแล้วใส่ 1080 ที่ช่อง W และ 1920 ที่ช่อง H ถ้ามีแค่ผู้ชมที่เห็นด้านข้างถูกตัด ให้เปิด "${studio.screenAdaptation}" แล้วเลือก "${studio.fitToScreen}" แทน "${studio.fillScreen}"`,
+      answer: `LIVE Studio จะเปิดลิงก์ที่ขนาด 800 x 600 จนกว่าคุณจะเปิด "${studio.customResolution}" ให้เปิดแล้วใส่ 1080 ที่ช่อง W และ 1920 ที่ช่อง H ถ้ามีแค่ผู้ชมที่เห็นด้านข้างถูกตัด ให้เปิด "${studio.screenAdaptation}" แล้วเลือก "${studio.fitToScreen}" แทน "${studio.fillScreen}" (เติมเต็มหน้าจอ)`,
     },
     {
       question: "เมื่อนับถึงศูนย์แล้วจะเกิดอะไรขึ้น",

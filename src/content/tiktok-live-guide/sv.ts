@@ -91,8 +91,8 @@ export const svTiktokLiveGuide: TiktokLiveGuideCopy = {
       answer: `Ställ in ”${tool.backgroundLabel}” på ”${tool.transparentLabel}”, kopiera länken igen och byt ut den gamla. Bakgrunden sparas i länken. Vissa stilar har linjer, en ram eller en svag ton som en del av designen. Center Mono visar bara siffrorna. Om du ser ett rutmönster i din LIVE har du klistrat in adressen till förhandsvisningen. Använd knappen ”${tool.copyButton}”.`,
     },
     {
-      question: "Varför är timern avskuren eller för liten?",
-      answer: `LIVE Studio öppnar länken i 800 x 600 tills du slår på ”${studio.customResolution}”. Slå på det och skriv 1080 vid W och 1920 vid H. Om det bara är tittarna som ser avskurna sidor öppnar du ”${studio.screenAdaptation}” och väljer ”${studio.fitToScreen}” i stället för ”${studio.fillScreen}”.`,
+      question: "Varför är timern beskuren eller för liten?",
+      answer: `LIVE Studio öppnar länken i 800 x 600 tills du slår på ”${studio.customResolution}”. Slå på det och skriv 1080 vid W och 1920 vid H. Om det bara är tittarna som ser beskurna sidor öppnar du ”${studio.screenAdaptation}” och väljer ”${studio.fitToScreen}” i stället för ”${studio.fillScreen}”.`,
     },
     {
       question: "Vad händer när nedräkningen når noll?",

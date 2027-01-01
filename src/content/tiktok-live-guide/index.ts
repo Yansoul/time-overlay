@@ -1,4 +1,20 @@
+import { arTiktokLiveGuide } from "@/content/tiktok-live-guide/ar";
+import { csTiktokLiveGuide } from "@/content/tiktok-live-guide/cs";
+import { deTiktokLiveGuide } from "@/content/tiktok-live-guide/de";
 import { enTiktokLiveGuide } from "@/content/tiktok-live-guide/en";
+import { esTiktokLiveGuide } from "@/content/tiktok-live-guide/es";
+import { fiTiktokLiveGuide } from "@/content/tiktok-live-guide/fi";
+import { frTiktokLiveGuide } from "@/content/tiktok-live-guide/fr";
+import { hiTiktokLiveGuide } from "@/content/tiktok-live-guide/hi";
+import { jaTiktokLiveGuide } from "@/content/tiktok-live-guide/ja";
+import { koTiktokLiveGuide } from "@/content/tiktok-live-guide/ko";
+import { nlTiktokLiveGuide } from "@/content/tiktok-live-guide/nl";
+import { ptTiktokLiveGuide } from "@/content/tiktok-live-guide/pt";
+import { ruTiktokLiveGuide } from "@/content/tiktok-live-guide/ru";
+import { svTiktokLiveGuide } from "@/content/tiktok-live-guide/sv";
+import { thTiktokLiveGuide } from "@/content/tiktok-live-guide/th";
+import { zhHansTiktokLiveGuide } from "@/content/tiktok-live-guide/zh-hans";
+import { zhHantTiktokLiveGuide } from "@/content/tiktok-live-guide/zh-hant";
 import type { TiktokLiveGuideCopy } from "@/content/tiktok-live-guide/types";
 import type { TiktokLiveGuideLocale } from "@/lib/site";
 
@@ -7,6 +23,22 @@ const tiktokLiveGuideByLocale: Record<
   TiktokLiveGuideCopy
 > = {
   en: enTiktokLiveGuide,
+  es: esTiktokLiveGuide,
+  pt: ptTiktokLiveGuide,
+  ru: ruTiktokLiveGuide,
+  fr: frTiktokLiveGuide,
+  de: deTiktokLiveGuide,
+  ko: koTiktokLiveGuide,
+  ja: jaTiktokLiveGuide,
+  fi: fiTiktokLiveGuide,
+  "zh-hans": zhHansTiktokLiveGuide,
+  "zh-hant": zhHantTiktokLiveGuide,
+  ar: arTiktokLiveGuide,
+  th: thTiktokLiveGuide,
+  cs: csTiktokLiveGuide,
+  hi: hiTiktokLiveGuide,
+  nl: nlTiktokLiveGuide,
+  sv: svTiktokLiveGuide,
 };
 
 export function getTiktokLiveGuideCopy(

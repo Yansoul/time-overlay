@@ -40,6 +40,15 @@ type TiktokLiveGuidePageProps = {
   chrome: RootPageContent;
 };
 
+// Longer labels make the tool taller, so these screenshots are taller too.
+const IMAGE_HEIGHTS: Partial<Record<TiktokLiveGuideLocale, number>> = {
+  es: 1101,
+  pt: 1061,
+  ru: 1061,
+  cs: 1061,
+  sv: 1068,
+};
+
 const sectionClassName = "border-b border-border/70 px-4 py-12 sm:px-6";
 const headingClassName =
   "text-2xl font-semibold tracking-tight text-foreground";
@@ -162,7 +171,7 @@ export function TiktokLiveGuidePage({
                   src={`/images/guides/tiktok-live-timer-${locale}.webp`}
                   alt={copy.imageAlt}
                   width={1600}
-                  height={1029}
+                  height={IMAGE_HEIGHTS[locale] ?? 1029}
                   className="h-auto w-full border border-border/70"
                 />
                 <figcaption className="mt-3 text-sm leading-6 text-muted-foreground">

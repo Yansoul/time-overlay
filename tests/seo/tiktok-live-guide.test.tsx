@@ -7,14 +7,19 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { generateMetadata } from "@/app/(default)/guides/add-countdown-to-tiktok-live/page";
+import { generateMetadata as generateLocalizedMetadata } from "@/app/(localized)/[locale]/guides/add-countdown-to-tiktok-live/page";
 import { GuideCtaLink } from "@/components/site/guide-cta-link";
 import { GuidesIndexPage } from "@/components/site/guides-index-page";
 import { StreamToolPage } from "@/components/site/stream-tool-page";
 import { TiktokLiveGuidePage } from "@/components/site/tiktok-live-guide-page";
 import { getRootPageContent } from "@/content/root";
-import { getStreamToolPageCopy } from "@/content/stream-tools";
+import {
+  getStreamToolPageCopy,
+  getStreamToolUiLabels,
+} from "@/content/stream-tools";
 import { getTiktokLiveGuideCopy } from "@/content/tiktok-live-guide";
-import { buildLocalizedPath } from "@/lib/i18n";
+import { tiktokLiveGuideAppLabels } from "@/content/tiktok-live-guide/app-labels";
+import { buildLocalizedPath, enabledLocales } from "@/lib/i18n";
 import { buildLlmsTxt } from "@/lib/markdown/llms";
 import {
   buildSitemapEntries,
@@ -92,7 +97,87 @@ describe("TikTok LIVE guide", () => {
     },
   );
 
+  it("is published in all 17 languages that point to each other", async () => {
+    expect(tiktokLiveGuideLocales).toEqual(enabledLocales);
+    const expected = {
+      ...Object.fromEntries(
+        enabledLocales.map((locale) => [
+          locale,
+          buildLocalizedPath(TIKTOK_LIVE_GUIDE_PATH, locale),
+        ]),
+      ),
+      "x-default": TIKTOK_LIVE_GUIDE_PATH,
+    };
+    const titles = new Set<unknown>();
+    for (const locale of enabledLocales) {
+      const metadata =
+        locale === "en"
+          ? generateMetadata()
+          : await generateLocalizedMetadata({
+              params: Promise.resolve({ locale }),
+            });
+      expect(metadata.alternates?.canonical).toBe(
+        buildLocalizedPath(TIKTOK_LIVE_GUIDE_PATH, locale),
+      );
+      expect(metadata.alternates?.languages).toEqual(expected);
+      titles.add((metadata.title as { absolute: string }).absolute);
+    }
+    expect(titles.size).toBe(enabledLocales.length);
+  });
+
+  it.each(tiktokLiveGuideLocales)(
+    "names every control the way the reader sees it (%s)",
+    async (locale) => {
+      const chrome = await getRootPageContent(locale);
+      const text = (await renderGuide(locale)).querySelector("main")!.textContent!;
+      const toolPage = new DOMParser().parseFromString(
+        renderToStaticMarkup(
+          <StreamToolPage
+            locale={locale}
+            page={getStreamToolPageCopy(locale, "stream")}
+            chrome={chrome}
+          />,
+        ),
+        "text/html",
+      ).querySelector("main")!.textContent!;
+      const tool = getStreamToolUiLabels(locale);
+      for (const label of [
+        tool.copyButton,
+        tool.resolutionLabel,
+        tool.backgroundLabel,
+        tool.transparentLabel,
+        tool.solidLabel,
+        tool.endBehaviorLabel,
+        tool.endHold,
+        tool.endHide,
+        tool.endMessage,
+        tool.endLoop,
+        tool.modeUntil,
+      ]) {
+        expect(text).toContain(label);
+        expect(toolPage).toContain(label);
+      }
+      const { studio, obs } = tiktokLiveGuideAppLabels[locale];
+      for (const label of [...Object.values(studio), ...Object.values(obs)]) {
+        expect(text).toContain(label);
+      }
+    },
+  );
+
   it("is linked from the stream timer, the guide index, llms.txt and the sitemap", async () => {
+    for (const locale of tiktokLiveGuideLocales) {
+      expect(
+        renderToStaticMarkup(
+          <StreamToolPage
+            locale={locale}
+            page={getStreamToolPageCopy(locale, "stream")}
+            chrome={await getRootPageContent(locale)}
+          />,
+        ),
+      ).toContain(
+        `href="${buildLocalizedPath(TIKTOK_LIVE_GUIDE_PATH, locale)}"`,
+      );
+    }
     const chrome = await getRootPageContent("en");
     const render = (kind: "obs" | "stream") =>
       renderToStaticMarkup(

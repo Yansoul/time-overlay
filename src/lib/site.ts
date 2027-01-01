@@ -195,12 +195,12 @@ const guideRoutes: readonly GuideRouteDefinition[] = GUIDE_SLUGS.map((slug) => (
   locales: secondaryContentLocales,
 }));
 
-// Has its own route and copy, so it can be published in more languages than the
-// other guides. Add a locale here once its copy exists.
+// Has its own route and copy, so it is published in every language while the
+// other guides are not.
 export const TIKTOK_LIVE_GUIDE_PATH =
   "/guides/add-countdown-to-tiktok-live" as const;
 export const TIKTOK_LIVE_GUIDE_REVIEWED_AT = "2027-01-02";
-export const tiktokLiveGuideLocales = ["en"] as const satisfies readonly AppLocale[];
+export const tiktokLiveGuideLocales = enabledLocales;
 export type TiktokLiveGuideLocale = (typeof tiktokLiveGuideLocales)[number];
 
 export function isTiktokLiveGuideLocale(

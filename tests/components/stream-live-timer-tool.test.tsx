@@ -369,13 +369,47 @@ describe("StreamLiveTimerTool", () => {
     }
   });
 
-  it("keeps the style and size the user picked when the page reloads", async () => {
+  async function pickSize(size: string) {
+    const select = container.querySelector("select")!;
+    await act(async () => {
+      select.value = size;
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+  }
+
+  const currentLook = () => look(new URL(linkInput().value)).slice(0, 2);
+
+  it("keeps portrait for every style until the user changes the size, also after a reload", async () => {
     const path = "/stream-timer?size=portrait-1080";
     await renderAt(path);
+    for (const [name, id] of [
+      ["OBS Starting Soon", "obs-starting-soon"],
+      ["OBS Break Timer", "obs-break-timer"],
+      ["Clean Corner", "clean-corner"],
+      ["Vertical Stream", "vertical-stream"],
+      ["Twitch Neon", "twitch-neon"],
+      ["Center Mono", "center-mono"],
+    ]) {
+      await pickStyle(name);
+      expect(currentLook()).toEqual([id, "portrait-1080"]);
+    }
+    await reloadAt(path);
+    expect(currentLook()).toEqual(["center-mono", "portrait-1080"]);
+    await pickStyle("Clean Corner");
+    expect(currentLook()).toEqual(["clean-corner", "portrait-1080"]);
+
+    await pickSize("landscape-1080");
+    expect(currentLook()).toEqual(["clean-corner", "landscape-1080"]);
+    await reloadAt(path);
+    expect(currentLook()).toEqual(["clean-corner", "landscape-1080"]);
+  });
+
+  it("uses each style's own size without the parameter, as before", async () => {
+    await renderAt("/stream-timer");
     await pickStyle("Center Mono");
-    const picked = look(new URL(linkInput().value));
-    expect(picked.slice(0, 2)).toEqual(["center-mono", "landscape-720"]);
-    expect(look(await reloadAt(path))).toEqual(picked);
+    expect(currentLook()).toEqual(["center-mono", "landscape-720"]);
+    await pickStyle("Vertical Stream");
+    expect(currentLook()).toEqual(["vertical-stream", "portrait-1080"]);
   });
 
   it("opens in portrait again on a reload without changes and on a new visit", async () => {

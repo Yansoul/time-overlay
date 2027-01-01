@@ -15,6 +15,9 @@ export function getTiktokLiveGuideCopy(
   return tiktokLiveGuideByLocale[locale];
 }
 
+export const TIKTOK_LIVE_ACCESS_HELP_URL =
+  "https://www.tiktok.com/live/studio/help/article/Before-you-go-LIVE/Apply-for-LIVE-access";
+
 export const TIKTOK_LIVE_GUIDE_SOURCES = [
   {
     label: "What's a source?",

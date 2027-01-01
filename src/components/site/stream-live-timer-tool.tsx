@@ -268,6 +268,7 @@ export function StreamLiveTimerTool({
   const rafRef = useRef<number | null>(null);
   const startedAtRef = useRef<number | null>(null);
   const lookChangedRef = useRef(false);
+  const keepSizeRef = useRef(false);
 
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
@@ -293,13 +294,15 @@ export function StreamLiveTimerTool({
     [],
   );
 
-  // `?size=portrait-1080` lets a guide open the tool in portrait. On a reload, a
-  // style or size the user picked after that wins over the address.
+  // `?size=portrait-1080` lets a guide open the tool in portrait. Other styles
+  // then keep that size until the user changes it. On a reload, a style or size
+  // the user picked wins over the address.
   useEffect(() => {
     const requested = readRequestedSize();
     if (!requested) {
       return;
     }
+    keepSizeRef.current = true;
     const choice = isPageReload() ? readStoredLook() : null;
     setSettings((current) =>
       applyStreamLook(
@@ -566,6 +569,15 @@ export function StreamLiveTimerTool({
 
   const handleTemplateSelect = (templateId: TemplateId) => {
     lookChangedRef.current = true;
+    if (keepSizeRef.current) {
+      setSettings((current) =>
+        applyStreamLook(current, {
+          templateId,
+          resolutionPresetId: current.canvas.resolutionPresetId,
+        }),
+      );
+      return;
+    }
     setSettings((current) => {
       const next = applyGeneratorTemplate(current, templateId, { isPro });
       return {

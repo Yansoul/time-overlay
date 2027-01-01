@@ -13,17 +13,20 @@ export const enTiktokLiveGuide: TiktokLiveGuideCopy = {
   h1: "How to Add a Countdown Timer to TikTok LIVE",
   intro: `Choose the vertical 9:16 timer, set your time, and copy the live link. In TikTok LIVE Studio, click ${studio.addSource}, choose ${studio.link}, and paste it. Turn on ${studio.customResolution} and enter 1080 for W and 1920 for H.`,
   ctaLabel: "Make a countdown for TikTok LIVE",
-  ctaNote: "Opens at 1080 x 1920 with a transparent background. You can change the style there.",
+  ctaNote:
+    "Free, no watermark. Opens at 1080 x 1920 with a transparent background.",
   reviewedLabel: "Button names checked against LIVE Studio 1.41.2 on",
   cardLabel: "How to add a countdown timer to TikTok LIVE",
   imageAlt:
     "Time Overlay stream timer set to 1080 x 1920, with a 05:00 countdown in the preview and the live link ready to copy",
   imageCaption: `The button above opens this page. Set the time, then click ${tool.copyButton}.`,
   studioHeading: "Add the countdown in TikTok LIVE Studio",
+  studioIntro: "Your TikTok account needs LIVE access before you can go LIVE.",
+  studioAccessLinkLabel: "Apply for LIVE access",
   studioSteps: [
     {
       title: "Copy your vertical timer link",
-      body: `On the stream timer page, check that ${tool.resolutionLabel} is 1080x1920. If you change the style, set the size again. Pick a preset or type your own minutes and seconds. Under "${tool.endBehaviorLabel}", choose what viewers see at zero, then click ${tool.copyButton}.`,
+      body: `On the stream timer page, check that ${tool.resolutionLabel} is 1080x1920. Pick a preset or type your own minutes and seconds. Under "${tool.endBehaviorLabel}", choose what viewers see at zero, then click ${tool.copyButton}.`,
     },
     {
       title: "Open a portrait scene",
@@ -59,7 +62,7 @@ export const enTiktokLiveGuide: TiktokLiveGuideCopy = {
   ],
   obsHeading: "Add the countdown with OBS",
   obsIntro:
-    "Use this method if you stream to TikTok from OBS with a server URL and stream key.",
+    "Use this method if you stream to TikTok from OBS Studio.",
   obsSteps: [
     {
       title: "Make the canvas vertical",
@@ -71,7 +74,7 @@ export const enTiktokLiveGuide: TiktokLiveGuideCopy = {
     },
     {
       title: "Connect OBS to TikTok",
-      body: `Copy the server URL and stream key from your TikTok Go LIVE page. In OBS, open ${obs.settings} > ${obs.stream}, choose ${obs.custom}, and paste both. Keep the stream key private.`,
+      body: `If your TikTok account gives you a server URL and stream key, open ${obs.settings} > ${obs.stream} in OBS, choose ${obs.custom}, and paste both. Keep the stream key private.`,
     },
   ],
   phoneHeading: "Going LIVE with a phone",

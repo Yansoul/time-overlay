@@ -8,6 +8,7 @@ import type { RootPageContent } from "@/content/root/types";
 import { getStreamToolPageCopy } from "@/content/stream-tools";
 import {
   getTiktokLiveGuideCopy,
+  TIKTOK_LIVE_ACCESS_HELP_URL,
   TIKTOK_LIVE_GUIDE_SOURCES,
 } from "@/content/tiktok-live-guide";
 import type { TiktokLiveGuideStep } from "@/content/tiktok-live-guide/types";
@@ -180,6 +181,17 @@ export function TiktokLiveGuidePage({
           <section className={sectionClassName}>
             <div className="mx-auto max-w-3xl">
               <h2 className={headingClassName}>{copy.studioHeading}</h2>
+              <p className="mt-3 leading-7 text-muted-foreground">
+                {copy.studioIntro}{" "}
+                <a
+                  href={TIKTOK_LIVE_ACCESS_HELP_URL}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="text-foreground underline decoration-border underline-offset-4 transition-colors hover:text-primary"
+                >
+                  {copy.studioAccessLinkLabel}
+                </a>
+              </p>
               <Steps steps={copy.studioSteps} />
             </div>
           </section>

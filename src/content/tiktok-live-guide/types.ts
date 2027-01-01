@@ -22,6 +22,8 @@ export type TiktokLiveGuideCopy = {
   imageAlt: string;
   imageCaption: string;
   studioHeading: string;
+  studioIntro: string;
+  studioAccessLinkLabel: string;
   studioSteps: readonly TiktokLiveGuideStep[];
   choiceHeading: string;
   choiceItems: readonly TiktokLiveGuideStep[];

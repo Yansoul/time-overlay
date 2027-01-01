@@ -14,7 +14,7 @@ export const enTiktokLiveGuide: TiktokLiveGuideCopy = {
   intro: `Choose the vertical 9:16 timer, set your time, and copy the live link. In TikTok LIVE Studio, click ${studio.addSource}, choose ${studio.link}, and paste it. Turn on ${studio.customResolution} and enter 1080 for W and 1920 for H.`,
   ctaLabel: "Make a countdown for TikTok LIVE",
   ctaNote: "Opens at 1080 x 1920 with a transparent background. You can change the style there.",
-  reviewedLabel: "Checked with LIVE Studio 1.41.2 on",
+  reviewedLabel: "Button names checked against LIVE Studio 1.41.2 on",
   cardLabel: "How to add a countdown timer to TikTok LIVE",
   imageAlt:
     "Time Overlay stream timer set to 1080 x 1920, with a 05:00 countdown in the preview and the live link ready to copy",

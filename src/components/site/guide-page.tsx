@@ -1,5 +1,6 @@
 import Link from "next/link";
 
+import { GuideCtaLink } from "@/components/site/guide-cta-link";
 import { SiteFooter } from "@/components/site/site-footer";
 import { SiteHeader } from "@/components/site/site-header";
 import { JsonLd } from "@/components/site/json-ld";
@@ -51,7 +52,7 @@ export function GuidePage({
   const guidePath = buildLocalizedPath(`/guides/${slug}`, locale);
   const guideUrl = new URL(guidePath, siteConfig.url).toString();
   const articleJsonLd = buildArticleJsonLd({
-    headline: guide.title,
+    headline: guide.h1 ?? guide.title,
     description: guide.description,
     url: guideUrl,
     datePublished: guide.publishedAt,
@@ -98,6 +99,59 @@ export function GuidePage({
           caseLabel: "Case",
         };
 
+  const evidenceSection = (
+    <section className="border-b border-border/70 px-6 py-12">
+    <div className="mx-auto grid w-full max-w-4xl gap-6">
+      <GuideWorkflowDiagram
+        title={guide.workflowTitle}
+        caption={guide.workflowCaption}
+        stages={guide.workflowStages}
+        locale={guideLocale}
+      />
+
+      <div className="cyber-panel-muted border-l-2 border-l-tertiary/65 px-5 py-5">
+        <h2 className="text-xl font-semibold tracking-tight">
+          {guide.verificationHeading}
+        </h2>
+        <p className="mt-3 text-sm leading-7 text-muted-foreground">
+          {guide.reviewNote}
+        </p>
+        <ul className="mt-5 grid gap-3">
+          {guide.verificationItems.map((item) => (
+            <li
+              key={item}
+              className="flex gap-3 text-sm leading-7 text-muted-foreground"
+            >
+              <span aria-hidden="true" className="font-mono text-primary">
+                ✓
+              </span>
+              <span>{item}</span>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </div>
+    </section>
+  );
+
+  const stepsSection = (
+    <section className="border-b border-border/70 px-6 py-12">
+    <div className="mx-auto flex w-full max-w-3xl flex-col gap-8">
+      {guide.steps.map((step, index) => (
+        <div key={step.title} className="border-l border-tertiary/35 pl-5">
+          <p className="font-mono text-[10px] uppercase tracking-[0.28em] text-tertiary">
+            {renderGuideStepLabel(guideChrome, index)}
+          </p>
+          <h2 className="mt-2 text-xl font-semibold tracking-tight">
+            {step.title}
+          </h2>
+          <p className="mt-3 leading-7 text-muted-foreground">{step.body}</p>
+        </div>
+      ))}
+    </div>
+    </section>
+  );
+
   return (
     <div>
       <JsonLd data={articleJsonLd} />
@@ -121,11 +175,24 @@ export function GuidePage({
               {guideChrome.eyebrow}
             </p>
             <h1 className="text-3xl font-semibold tracking-tight text-foreground sm:text-4xl">
-              {guide.title}
+              {guide.h1 ?? guide.title}
             </h1>
             <p className="text-base leading-7 text-muted-foreground">
               {guide.intro}
             </p>
+            {guide.topCta ? (
+              <div className="flex flex-col items-start gap-3">
+                <GuideCtaLink
+                  href={buildStreamToolPath(guide.topCta.href, locale)}
+                  placement={guide.topCta.placement}
+                >
+                  {guide.topCta.label}
+                </GuideCtaLink>
+                <p className="text-sm leading-6 text-muted-foreground">
+                  {guide.topCta.note}
+                </p>
+              </div>
+            ) : null}
             {guide.toolCallout ? (
               <div className="cyber-panel cyber-chamfer border border-primary/50 bg-primary/8 px-4 py-4 sm:px-5">
                 <p className="font-mono text-[10px] uppercase tracking-[0.28em] text-primary">
@@ -143,9 +210,11 @@ export function GuidePage({
                 </p>
               </div>
             ) : null}
-            <p className="text-sm font-mono uppercase tracking-[0.22em] text-secondary">
-              {guideChrome.recommendedExportPrefix} {guide.recommendedFormat}
-            </p>
+            {guide.topCta ? null : (
+              <p className="text-sm font-mono uppercase tracking-[0.22em] text-secondary">
+                {guideChrome.recommendedExportPrefix} {guide.recommendedFormat}
+              </p>
+            )}
             <dl className="flex flex-wrap gap-x-5 gap-y-2 border-y border-border/60 py-3 font-mono text-[10px] uppercase tracking-[0.18em] text-muted-foreground">
               <div className="flex gap-2">
                 <dt>{labels.by}</dt>
@@ -164,65 +233,55 @@ export function GuidePage({
                 </dd>
               </div>
             </dl>
-            <div className="flex flex-wrap gap-3">
-              <Link
-                href={generatorPath}
-                className="inline-flex items-center gap-2 border border-primary/60 bg-primary/10 px-4 py-2 font-mono text-[11px] uppercase tracking-[0.28em] text-primary transition-colors hover:bg-primary/20"
-              >
-                {guideChrome.openGeneratorLabel}
-              </Link>
-            </div>
-          </div>
-          </section>
-
-          <section className="border-b border-border/70 px-6 py-12">
-          <div className="mx-auto grid w-full max-w-4xl gap-6">
-            <GuideWorkflowDiagram
-              title={guide.workflowTitle}
-              caption={guide.workflowCaption}
-              stages={guide.workflowStages}
-              locale={guideLocale}
-            />
-
-            <div className="cyber-panel-muted border-l-2 border-l-tertiary/65 px-5 py-5">
-              <h2 className="text-xl font-semibold tracking-tight">
-                {guide.verificationHeading}
-              </h2>
-              <p className="mt-3 text-sm leading-7 text-muted-foreground">
-                {guide.reviewNote}
-              </p>
-              <ul className="mt-5 grid gap-3">
-                {guide.verificationItems.map((item) => (
-                  <li
-                    key={item}
-                    className="flex gap-3 text-sm leading-7 text-muted-foreground"
-                  >
-                    <span aria-hidden="true" className="font-mono text-primary">
-                      ✓
-                    </span>
-                    <span>{item}</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          </div>
-          </section>
-
-          <section className="border-b border-border/70 px-6 py-12">
-          <div className="mx-auto flex w-full max-w-3xl flex-col gap-8">
-            {guide.steps.map((step, index) => (
-              <div key={step.title} className="border-l border-tertiary/35 pl-5">
-                <p className="font-mono text-[10px] uppercase tracking-[0.28em] text-tertiary">
-                  {renderGuideStepLabel(guideChrome, index)}
-                </p>
-                <h2 className="mt-2 text-xl font-semibold tracking-tight">
-                  {step.title}
-                </h2>
-                <p className="mt-3 leading-7 text-muted-foreground">{step.body}</p>
+            {guide.topCta ? null : (
+              <div className="flex flex-wrap gap-3">
+                <Link
+                  href={generatorPath}
+                  className="inline-flex items-center gap-2 border border-primary/60 bg-primary/10 px-4 py-2 font-mono text-[11px] uppercase tracking-[0.28em] text-primary transition-colors hover:bg-primary/20"
+                >
+                  {guideChrome.openGeneratorLabel}
+                </Link>
               </div>
-            ))}
+            )}
           </div>
           </section>
+
+          {guide.topCta ? (
+            <>
+              {stepsSection}
+              {guide.sections?.map((section) => (
+                <section
+                  key={section.heading}
+                  className="border-b border-border/70 px-6 py-12"
+                >
+                  <div className="mx-auto w-full max-w-3xl">
+                    <h2 className="text-xl font-semibold tracking-tight">
+                      {section.heading}
+                    </h2>
+                    <div className="mt-3 grid gap-4 leading-7 text-muted-foreground">
+                      {section.paragraphs.map((paragraph) => (
+                        <p key={paragraph}>{paragraph}</p>
+                      ))}
+                    </div>
+                    {section.generatorLinkLabel ? (
+                      <Link
+                        href={generatorPath}
+                        className="mt-4 inline-block text-foreground underline decoration-border underline-offset-4 transition-colors hover:text-primary"
+                      >
+                        {section.generatorLinkLabel}
+                      </Link>
+                    ) : null}
+                  </div>
+                </section>
+              ))}
+              {evidenceSection}
+            </>
+          ) : (
+            <>
+              {evidenceSection}
+              {stepsSection}
+            </>
+          )}
 
           <section className="border-b border-border/70 px-6 py-12">
           <div className="mx-auto w-full max-w-4xl">

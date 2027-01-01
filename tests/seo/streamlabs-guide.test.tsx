@@ -1,0 +1,156 @@
+// @vitest-environment jsdom
+// @vitest-environment-options {"url":"https://timeoverlay.co/guides/transparent-overlay-for-twitch"}
+import React, { act } from "react";
+import { createRoot } from "react-dom/client";
+import { renderToStaticMarkup } from "react-dom/server";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { generateMetadata } from "@/app/(default)/guides/[slug]/page";
+import { generateMetadata as generateLocalizedMetadata } from "@/app/(localized)/[locale]/guides/[slug]/page";
+import { GuideCtaLink } from "@/components/site/guide-cta-link";
+import { GuidePage } from "@/components/site/guide-page";
+import {
+  getGuidePageContent,
+  guideContentLocales,
+  type GuideContentLocale,
+  type GuideSlug,
+} from "@/content/guides";
+import { getRootPageContent } from "@/content/root";
+import { buildLocalizedPath } from "@/lib/i18n";
+import { renderGuideMarkdown } from "@/lib/markdown/render";
+import { buildSitemapEntries, GUIDE_SLUGS } from "@/lib/site";
+
+const SLUG = "transparent-overlay-for-twitch";
+
+async function renderGuide(
+  locale: GuideContentLocale,
+  slug: GuideSlug,
+): Promise<Document> {
+  const { guide, chrome } = getGuidePageContent(locale, slug);
+  const html = renderToStaticMarkup(
+    <GuidePage
+      guide={guide}
+      guideChrome={chrome}
+      content={await getRootPageContent(locale)}
+      locale={locale}
+      slug={slug}
+    />,
+  );
+  return new DOMParser().parseFromString(html, "text/html");
+}
+
+describe("Streamlabs countdown guide", () => {
+  afterEach(() => {
+    delete window.pvuv;
+    delete window.gtag;
+    vi.unstubAllEnvs();
+  });
+
+  it("keeps its address and uses the agreed title and H1", async () => {
+    const metadata = await generateMetadata({
+      params: Promise.resolve({ slug: SLUG }),
+    });
+    expect(metadata.title).toEqual({
+      absolute: "Streamlabs Countdown Timer: Free Overlay for Twitch",
+    });
+    expect(metadata.alternates?.canonical).toBe(`/guides/${SLUG}`);
+    const chinese = await generateLocalizedMetadata({
+      params: Promise.resolve({ locale: "zh-hans", slug: SLUG }),
+    });
+    expect(chinese.alternates?.canonical).toBe(`/zh-hans/guides/${SLUG}`);
+
+    const doc = await renderGuide("en", SLUG);
+    expect(doc.querySelector("h1")?.textContent).toBe(
+      "How to Add a Countdown Timer in Streamlabs",
+    );
+  });
+
+  it.each(guideContentLocales)(
+    "puts the button first, then the Browser Source steps, then Twitch and WebM (%s)",
+    async (locale) => {
+      const doc = await renderGuide(locale, SLUG);
+      const { guide, chrome } = getGuidePageContent(locale, SLUG);
+      const button = doc.querySelector('[data-placement="guide_streamlabs_top"]');
+      expect(button?.getAttribute("href")).toBe(
+        buildLocalizedPath("/stream-timer", locale),
+      );
+
+      const text = doc.querySelector("main")!.textContent!;
+      const order = [
+        guide.intro,
+        guide.topCta!.label,
+        guide.steps[0].title,
+        ...guide.sections!.map((section) => section.heading),
+        guide.verificationHeading,
+        guide.troubleshootingHeading,
+      ].map((part) => text.indexOf(part));
+      expect(order).not.toContain(-1);
+      expect(order).toEqual([...order].sort((a, b) => a - b));
+      expect(text).toContain("Twitch Studio");
+      expect(text).toContain("Time Overlay Pro");
+
+      const markdown = renderGuideMarkdown(guide, chrome);
+      expect(markdown.startsWith(`# ${guide.h1}\n`)).toBe(true);
+      for (const section of guide.sections!) {
+        expect(markdown).toContain(`## ${section.heading}`);
+      }
+    },
+  );
+
+  it("leaves the layout of every other guide as it was", async () => {
+    for (const slug of GUIDE_SLUGS.filter((item) => item !== SLUG)) {
+      const doc = await renderGuide("en", slug);
+      const { guide } = getGuidePageContent("en", slug);
+      const text = doc.querySelector("main")!.textContent!;
+      expect(doc.querySelector("[data-placement]")).toBeNull();
+      expect(doc.querySelector("h1")?.textContent).toBe(guide.title);
+      expect(text).toContain(guide.recommendedFormat);
+      expect(text.indexOf(guide.workflowTitle)).toBeLessThan(
+        text.indexOf(guide.steps[0].title),
+      );
+    }
+  });
+
+  it("updates the sitemap date of this guide only", () => {
+    for (const entry of buildSitemapEntries()) {
+      if (!/\/guides\/[^/]+$/.test(entry.url)) {
+        continue;
+      }
+      expect((entry.lastModified as Date).toISOString().slice(0, 10)).toBe(
+        entry.url.endsWith(SLUG) ? "2027-01-02" : "2026-08-28",
+      );
+    }
+  });
+
+  it("reports the button with its placement and no query string", async () => {
+    vi.stubEnv("NODE_ENV", "production");
+    (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT =
+      true;
+    window.pvuv = vi.fn<(...args: unknown[]) => void>();
+    window.gtag = vi.fn<(...args: unknown[]) => void>();
+    window.history.replaceState({}, "", `/guides/${SLUG}?license=x`);
+    const container = document.createElement("div");
+    document.body.append(container);
+    const root = createRoot(container);
+    await act(async () =>
+      root.render(
+        <GuideCtaLink href="/stream-timer" placement="guide_streamlabs_top">
+          Go
+        </GuideCtaLink>,
+      ),
+    );
+    await act(async () => {
+      const anchor = container.querySelector("a")!;
+      anchor.addEventListener("click", (event) => event.preventDefault());
+      anchor.click();
+    });
+    const payload = {
+      placement: "guide_streamlabs_top",
+      sourcePath: `/guides/${SLUG}`,
+    };
+    expect(window.pvuv).toHaveBeenCalledWith("event", "guide_cta_clicked", payload);
+    expect(window.gtag).toHaveBeenCalledWith("event", "guide_cta_clicked", payload);
+    await act(async () => root.unmount());
+    container.remove();
+  });
+});

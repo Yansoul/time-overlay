@@ -40,6 +40,7 @@ export async function generateMetadata({
     title: guide.title,
     description: guide.description,
     alternateLocales: guideContentLocales,
+    absoluteTitle: guide.absoluteTitle,
   });
 }
 

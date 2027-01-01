@@ -1,5 +1,6 @@
+import { streamToolUiLabels } from "@/content/stream-tools/ui-labels";
 import type { EnabledLocale } from "@/lib/i18n";
-import type { GUIDE_SLUGS } from "@/lib/site";
+import { TWITCH_GUIDE_REVIEWED_AT, type GUIDE_SLUGS } from "@/lib/site";
 
 export type GuideSlug = (typeof GUIDE_SLUGS)[number];
 
@@ -21,13 +22,38 @@ export type GuideToolCallout = {
   href: "/obs-countdown-timer" | "/stream-timer";
 };
 
+/** The main button, shown directly under the intro. */
+export type GuideTopCta = {
+  label: string;
+  note: string;
+  placement: string;
+  href: "/obs-countdown-timer" | "/stream-timer";
+};
+
+export type GuideSection = {
+  heading: string;
+  paragraphs: readonly string[];
+  /** Adds a link to the full generator under the text. */
+  generatorLinkLabel?: string;
+};
+
 export type GuideBaseContent = {
   title: string;
+  /** The page heading, when it differs from the title. */
+  h1?: string;
+  /** Leaves the site name out of the title tag. */
+  absoluteTitle?: boolean;
   description: string;
   intro: string;
   toolCallout?: GuideToolCallout;
+  /**
+   * For guides built around the live link: the steps come first, and the button
+   * replaces the callout and the generator button.
+   */
+  topCta?: GuideTopCta;
   recommendedFormat: string;
   steps: readonly GuideStep[];
+  sections?: readonly GuideSection[];
   closer: string;
   faqTitle?: string;
   faqItems?: readonly GuideFaqItem[];
@@ -93,6 +119,9 @@ function formatStepLabel(template: string, index: number): string {
 export function renderGuideStepLabel(chrome: GuideChromeContent, index: number): string {
   return formatStepLabel(chrome.stepLabelTemplate, index);
 }
+
+const enTool = streamToolUiLabels.en;
+const zhTool = streamToolUiLabels["zh-hans"];
 
 const enGuideChrome: GuideChromeContent = {
   eyebrow: "Time Overlay guide",
@@ -321,45 +350,62 @@ const enGuides: Record<GuideSlug, GuideBaseContent> = {
       "ProRes 4444 alpha is large but lossless. Use it as a master, then transcode for delivery if file size matters. Premiere, DaVinci, and Final Cut all import this file as transparent media without further setup.",
   },
   "transparent-overlay-for-twitch": {
-    title: "Twitch & Streamlabs Timer Overlay: Add a Transparent Countdown",
+    title: "Streamlabs Countdown Timer: Free Overlay for Twitch",
+    h1: "How to Add a Countdown Timer in Streamlabs",
+    absoluteTitle: true,
     description:
-      "Add a transparent countdown timer overlay to Twitch in OBS or Streamlabs with a live Browser Source link or transparent WebM Media Source.",
+      "Add a free countdown timer to Streamlabs Desktop for your Twitch stream. Copy a live link, add it as a Browser Source, and match your canvas size.",
     intro:
-      "To add a transparent countdown overlay for Twitch in OBS or Streamlabs, you can either paste a live Browser Source link for instant transparent timing or export WebM (with alpha) as a Media Source. The background is already cut out, so digits stay clear over gameplay or webcam scenes. Twitch ended support for Twitch Studio after May 30, 2024, so this guide focuses on OBS Studio and Streamlabs Desktop.",
-    toolCallout: {
-      badge: "Stream Tool",
-      beforeLink: "Need a live transparent countdown for Twitch right now? Open our ",
-      linkLabel: "Stream Timer",
-      afterLink:
-        " to customize your duration and copy a ready-to-paste Browser Source link for OBS, Streamlabs, and TikTok LIVE.",
+      "Copy a live link from Time Overlay. In Streamlabs Desktop, click + in Sources, choose Browser Source, and paste the link. Set Width and Height to your canvas size, for example 1920 and 1080. The background is transparent, so you do not need a green screen.",
+    topCta: {
+      label: "Make a Streamlabs countdown",
+      note: "Pick a time and style, then copy the link. The live link is free, and there is no video to export.",
+      placement: "guide_streamlabs_top",
       href: "/stream-timer",
     },
-    recommendedFormat:
-      "WebM (with alpha) for streaming software. PNG sequence when quality matters more than file size.",
+    recommendedFormat: "Live link, added as a Browser Source.",
     steps: [
       {
-        title: "Pick a duration that matches the scene transition",
-        body:
-          "BRB scenes usually want 60 to 180 seconds. Pre-stream countdowns can run 5 to 10 minutes. Test with the default 30s, then dial in the exact length for your routine.",
+        title: "Copy your timer link",
+        body: `Open the stream timer. Pick 2, 5, 10, 15, or 30 minutes, or type your own time. Leave ${enTool.backgroundLabel} on ${enTool.transparentLabel}. Under "${enTool.endBehaviorLabel}", choose what viewers see at zero, then click ${enTool.copyButton}.`,
       },
       {
-        title: "Export WebM with alpha",
-        body:
-          "Choose a style preset that fits your stream aesthetic, then export 'WebM (with alpha)' from the export panel.",
+        title: "Add a Browser Source in Streamlabs Desktop",
+        body: "Open the scene where you want the timer. In Sources, click + and choose Browser Source. Give it a name and click Add Source.",
       },
       {
-        title: "Add to OBS or Streamlabs",
-        body:
-          "Add a Media Source. Point it at the downloaded WebM. Enable Loop if the countdown should restart. Resize the source so the timer is readable but does not block your face cam.",
+        title: "Paste the link and set the size",
+        body: "Replace the address in URL with your timer link. Set Width and Height to your canvas size, which you can find in Settings > Video under Base (Canvas) Resolution. For a 1080p canvas, enter 1920 and 1080.",
       },
       {
-        title: "Test with a local recording before going live",
-        body:
-          "Start a local OBS recording for 30 seconds. Confirm the alpha is preserved and the readability holds at your stream bitrate. Adjust opacity or position as needed.",
+        title: "Choose what happens when you switch scenes",
+        body: "Streamlabs turns on \"Shutdown source when not visible\" for a new Browser Source, so the countdown starts again each time you come back to the scene. To keep it running in the background, turn that option off and make sure \"Refresh browser when scene becomes active\" is off too.",
+      },
+      {
+        title: "Place the timer and record a short test",
+        body: "Drag the timer where you want it. To fill the canvas, right-click the source and choose Transform > Fit to Screen. Record a short clip before you go live to check that the numbers are easy to read.",
+      },
+    ],
+    sections: [
+      {
+        heading: "Use the countdown on your Twitch stream",
+        paragraphs: [
+          "Twitch shows the whole scene from Streamlabs Desktop, so there is nothing to install on Twitch. Once the timer is in your scene, viewers see it when you go live.",
+          "A Starting Soon screen can run for 5 to 10 minutes, and a Be Right Back break for 1 to 3 minutes. Keep the timer away from your webcam, alerts, and chat box.",
+          "Twitch ended support for Twitch Studio after May 30, 2024. If you used it before, follow the steps above in Streamlabs Desktop, or add the same link as a Browser source in OBS Studio.",
+        ],
+      },
+      {
+        heading: "Another option: a transparent WebM file",
+        paragraphs: [
+          "If you prefer a local video file, export WebM (with alpha) from the Time Overlay generator. This export is part of Time Overlay Pro. The live link is free.",
+          "In Streamlabs Desktop, add a Media File source and select the file you downloaded. OBS Studio calls this a Media Source. Turn on Loop only if you want the countdown to repeat.",
+        ],
+        generatorLinkLabel: "Open the Time Overlay generator",
       },
     ],
     closer:
-      "If your streaming software lags on WebM playback, fall back to PNG sequence routed through an Image Slideshow Source. The transparency is identical and the CPU load shifts to image decoding, which most systems handle more predictably under live load.",
+      "You can keep one link for each scene, for example 5 minutes for Starting Soon and 2 minutes for a break. Each link keeps its own time and style, so there is nothing to change when you switch.",
   },
 };
 
@@ -554,44 +600,62 @@ const zhHansGuides: Record<GuideSlug, GuideBaseContent> = {
       "ProRes 4444 alpha 文件较大，但质量无损。把它作为母版使用；如果交付时需要更小体积，再转码为发布格式。Premiere、DaVinci 和 Final Cut 都能把这个文件作为透明媒体导入。",
   },
   "transparent-overlay-for-twitch": {
-    title: "如何为 Twitch 添加透明倒计时叠加（OBS/Streamlabs）",
+    title: "Streamlabs 倒计时：Twitch 直播免费透明计时器",
+    h1: "如何在 Streamlabs 中添加倒计时",
+    absoluteTitle: true,
     description:
-      "为使用 OBS 或 Streamlabs 的 Twitch 直播添加透明倒计时：使用实时浏览器源链接，或从 Time Overlay 导出带 alpha 的 WebM 作为媒体源。",
+      "在 Streamlabs Desktop 为 Twitch 直播添加免费倒计时：复制直播链接，添加浏览器源，填上画布尺寸，背景自动透明。",
     intro:
-      "要为 Twitch 添加透明倒计时叠加，你可以直接在 OBS 或 Streamlabs 中粘贴实时浏览器源链接，也可以导出带 alpha 的 WebM 作为媒体源。背景已经抠除，数字能清楚叠在游戏画面或摄像头场景上。Twitch 已在 2024 年 5 月 30 日后停止支持 Twitch Studio，因此本指南重点面向 OBS Studio 与 Streamlabs Desktop。",
-    toolCallout: {
-      badge: "直播工具",
-      beforeLink: "想立刻拿到 Twitch 与 OBS 可用的透明倒计时链接？打开 ",
-      linkLabel: "直播倒计时工具",
-      afterLink: "，选好时间即可一键复制浏览器源地址，无需导出视频。",
+      "先在 Time Overlay 复制直播链接。打开 Streamlabs Desktop，在「源」面板点击 +，选择「浏览器源」，粘贴链接，再把宽度和高度设为画布尺寸，例如 1920 和 1080。背景是透明的，不需要绿幕。",
+    topCta: {
+      label: "制作 Streamlabs 倒计时",
+      note: "选好时间和样式，复制链接即可使用。直播链接免费，不用导出视频。",
+      placement: "guide_streamlabs_top",
       href: "/stream-timer",
     },
-    recommendedFormat:
-      "直播软件使用 WebM（带 alpha）。质量比文件体积更重要时使用 PNG 序列。",
+    recommendedFormat: "直播链接，添加为浏览器源。",
     steps: [
       {
-        title: "选择匹配场景切换的时长",
-        body:
-          "BRB 场景通常适合 60 到 180 秒。开播前倒计时可以是 5 到 10 分钟。先用默认 30 秒测试，再调整到符合你直播流程的长度。",
+        title: "复制计时器链接",
+        body: `打开直播倒计时页面，选择 2、5、10、15 或 30 分钟，也可以自己输入时间。「${zhTool.backgroundLabel}」保持「${zhTool.transparentLabel}」。在「${zhTool.endBehaviorLabel}」里选好归零后显示什么，然后点击「${zhTool.copyButton}」。`,
       },
       {
-        title: "导出带 alpha 的 WebM",
-        body:
-          "选择符合直播风格的样式预设，然后在导出面板选择“WebM（带 alpha）”。",
+        title: "在 Streamlabs Desktop 添加浏览器源",
+        body: "打开要放计时器的场景。在「源」面板点击 +，选择「浏览器源」，起个名字，再点击「添加源」。",
       },
       {
-        title: "添加到 OBS 或 Streamlabs",
-        body:
-          "添加媒体源，指向下载的 WebM 文件。如果倒计时需要循环，启用循环。调整来源尺寸，让计时器清楚可读，但不要挡住摄像头画面。",
+        title: "粘贴链接并设置尺寸",
+        body: "把 URL 换成你的计时器链接，宽度和高度设为画布尺寸。画布尺寸在「设置」>「视频」的「基础（画布）分辨率」里。1080p 画布填 1920 和 1080。",
       },
       {
-        title: "开播前用本地录制测试",
-        body:
-          "先录制 30 秒 OBS 本地视频。确认 alpha 被保留，并且在你的直播码率下仍然可读。必要时调整透明度或位置。",
+        title: "选择切换场景时怎么计时",
+        body: "Streamlabs 新建浏览器源时会打开「不可见时关闭源」，所以每次回到这个场景，倒计时都会从头开始。想让它在后台继续走，就关闭这个选项，并确认「场景激活时刷新浏览器」也是关闭的。",
+      },
+      {
+        title: "放好位置，录一小段检查",
+        body: "把计时器拖到合适的位置。想铺满画面，右键来源，选择「转换」>「适应屏幕」。开播前录一小段，确认数字清楚。",
+      },
+    ],
+    sections: [
+      {
+        heading: "在 Twitch 直播中使用倒计时",
+        paragraphs: [
+          "Twitch 播出的是 Streamlabs Desktop 里的整个场景，所以不需要在 Twitch 上安装任何东西。计时器放进场景后，开播时观众就能看到。",
+          "开播前的等待画面可以用 5 到 10 分钟，中途休息（BRB）可以用 1 到 3 分钟。位置避开摄像头、提醒和聊天框。",
+          "Twitch 已在 2024 年 5 月 30 日后停止支持 Twitch Studio。以前用它的话，可以按上面的步骤在 Streamlabs Desktop 中操作，也可以把同一个链接添加到 OBS Studio 的浏览器源。",
+        ],
+      },
+      {
+        heading: "备选：使用透明 WebM 文件",
+        paragraphs: [
+          "想用本地视频文件，可以在 Time Overlay 生成器里导出 WebM（带 alpha）。这种导出属于 Time Overlay Pro，直播链接则是免费的。",
+          "在 Streamlabs Desktop 中添加「媒体文件」来源，选择下载好的文件。OBS Studio 里对应的是「媒体源」。只有需要重复播放时才打开「循环」。",
+        ],
+        generatorLinkLabel: "打开 Time Overlay 生成器",
       },
     ],
     closer:
-      "如果直播软件播放 WebM 时卡顿，可以改用 PNG 序列，并通过图片幻灯片源载入。透明效果相同，CPU 负载会转向图像解码，许多系统在直播时处理这种方式更稳定。",
+      "可以给每个场景准备一个链接，例如开播前 5 分钟、休息 2 分钟。每个链接都保存自己的时间和样式，切换场景时不用再改。",
   },
 };
 
@@ -878,55 +942,82 @@ const enGuideEvidence: Record<GuideSlug, GuideEvidence> = {
   },
   "transparent-overlay-for-twitch": {
     publishedAt: "2026-07-03",
-    reviewedAt: "2026-08-28",
+    reviewedAt: TWITCH_GUIDE_REVIEWED_AT,
     reviewNote:
-      "The overlay workflow was reviewed against current OBS source documentation and the Time Overlay export path. Twitch receives the composited OBS program feed; the local source must be tested at the actual streaming canvas and bitrate before going live.",
-    workflowTitle: "Treat the timer as part of the scene system",
+      "The Streamlabs steps on this page were checked again against the public Streamlabs Desktop source code and the Streamlabs help article.",
+    workflowTitle: "From copied link to Twitch",
     workflowCaption:
-      "Build a local asset, place it in the starting-soon or break scene, then validate the full stream composition rather than judging the transparent file by itself.",
-    workflowStages: ["Design for scene", "Add media source", "Test stream output"],
-    verificationHeading: "What was verified for this guide",
+      "The timer runs as a live web page inside Streamlabs Desktop. Twitch receives the finished scene with the timer already in it.",
+    workflowStages: ["Copy the live link", "Add a Browser Source", "Go live on Twitch"],
+    verificationHeading: "What was checked for this guide",
     verificationItems: [
-      "The timer asset is composited by the streaming application before Twitch receives the program output.",
-      "OBS documents source ordering, sizing, local media, and alpha-capable PNG image sources.",
-      "Readability must be checked at the delivered stream resolution and bitrate, not only in the local preview canvas.",
+      "Menu names and the default Browser Source settings were checked in the public Streamlabs Desktop source code.",
+      "What the refresh and shutdown options do comes from Streamlabs and OBS.",
+      "The timer link, transparent background, and end options were checked in Time Overlay.",
     ],
-    troubleshootingHeading: "Livestream troubleshooting",
+    troubleshootingHeading: "Fix common Streamlabs timer problems",
     troubleshootingItems: [
       {
-        symptom: "The timer is clear locally but unreadable on Twitch",
+        symptom: "The timer does not update after I change it",
         resolution:
-          "Record or preview at the actual output resolution and bitrate. Increase numeral size, reduce glow and thin strokes, and move the timer away from detailed gameplay.",
+          "The time and style are saved in the link. Copy the new link and paste it into URL in the source properties. If the link is right but the picture does not change, click \"Refresh cache of current page\" in the same window.",
       },
       {
-        symptom: "The overlay covers chat, captions, or a webcam",
-        resolution:
-          "Use a safe corner template, test the scene with every dock or caption layer visible, and keep enough margin for mobile crops.",
+        symptom: "The countdown starts again when I switch scenes",
+        resolution: `This is the default for a new Browser Source in Streamlabs. In the source properties, turn off "Shutdown source when not visible" and "Refresh browser when scene becomes active" to keep the countdown running. To match a fixed start time, choose ${enTool.modeUntil} on the timer page. The time left stays correct after a reload.`,
       },
       {
-        symptom: "The countdown keeps looping after the scene ends",
+        symptom: "The countdown does not start again when I open the scene",
         resolution:
-          "Review the source's loop and visibility behavior, then test transitions into and out of the scene with a local recording before the broadcast.",
+          "Turn on \"Refresh browser when scene becomes active\". To start it again right away, click \"Refresh cache of current page\".",
+      },
+      {
+        symptom: "The timer is too small, blurry, or cut off",
+        resolution:
+          "A new Browser Source is 800 x 600. Change Width and Height to your canvas size, for example 1920 and 1080. Then right-click the source and choose Transform > Fit to Screen.",
+      },
+      {
+        symptom: "The background is not transparent",
+        resolution: `On the timer page, set ${enTool.backgroundLabel} to ${enTool.transparentLabel} and copy the link again. If you see a checkerboard on stream, you pasted the address of the preview tab. Use the ${enTool.copyButton} button instead.`,
+      },
+      {
+        symptom: "The timer is clear on my computer but hard to read on Twitch",
+        resolution:
+          "Record a short clip at your stream resolution and bitrate. If thin or glowing numbers look soft, pick a simpler style and keep the timer away from busy gameplay.",
+      },
+      {
+        symptom: "The timer covers my webcam, alerts, or chat box",
+        resolution:
+          "Turn on every layer in the scene before you place the timer, and leave some space at the edges.",
+      },
+      {
+        symptom: "A WebM countdown keeps looping",
+        resolution: "Open the properties of the Media File source and turn off Loop.",
       },
     ],
-    sourcesHeading: "First-party references",
+    sourcesHeading: "Official references",
     sourcesIntro:
-      "OBS documentation defines how the local asset enters the scene. Twitch receives the final encoded scene rather than the source file directly. Twitch's own notice documents why Twitch Studio is no longer included as a current workflow.",
+      "Streamlabs and OBS describe how a Browser Source works. Twitch's own notice covers the end of Twitch Studio.",
     sources: [
       {
-        label: "OBS Sources Guide",
+        label: "Browser Source in Streamlabs Desktop",
+        publisher: "Streamlabs",
+        href: "https://streamlabs.com/content-hub/post/introducing-browser-source-interaction-for-streamlabs-desktop",
+      },
+      {
+        label: "Streamlabs Desktop source code",
+        publisher: "Streamlabs",
+        href: "https://github.com/streamlabs/desktop",
+      },
+      {
+        label: "OBS Browser Source",
         publisher: "OBS Project",
-        href: "https://obsproject.com/kb/sources-guide",
+        href: "https://obsproject.com/kb/browser-source",
       },
       {
         label: "OBS Media Sources",
         publisher: "OBS Project",
         href: "https://obsproject.com/kb/media-sources",
-      },
-      {
-        label: "OBS Image Sources and alpha support",
-        publisher: "OBS Project",
-        href: "https://obsproject.com/kb/image-sources",
       },
       {
         label: "Twitch Studio support discontinuation notice",
@@ -948,7 +1039,8 @@ const zhHansEvidenceCopy: Record<
     | "workflowStages"
     | "verificationItems"
     | "troubleshootingItems"
-  >
+  > &
+    Partial<Pick<GuideEvidence, "reviewNote">>
 > = {
   "add-countdown-to-obs": {
     workflowTitle: "OBS 浏览器源 3 步流程",
@@ -1096,30 +1188,54 @@ const zhHansEvidenceCopy: Record<
     ],
   },
   "transparent-overlay-for-twitch": {
-    workflowTitle: "把计时器当作直播场景系统的一部分",
+    reviewNote:
+      "本页的 Streamlabs 步骤已对照 Streamlabs Desktop 公开源码和 Streamlabs 官方文章重新核对。",
+    workflowTitle: "从复制链接到 Twitch 开播",
     workflowCaption:
-      "先生成本地素材，放入开播前或休息场景，再验证完整直播画面，而不是只查看透明文件本身。",
-    workflowStages: ["按场景设计", "添加媒体源", "测试直播输出"],
+      "计时器以实时网页的形式运行在 Streamlabs Desktop 里。Twitch 收到的是合成好的场景，计时器已经在画面中。",
+    workflowStages: ["复制直播链接", "添加浏览器源", "在 Twitch 开播"],
     verificationItems: [
-      "计时器先由直播软件合成，Twitch 接收到的是最终节目画面。",
-      "OBS 官方资料记录了来源顺序、尺寸、本地媒体和支持 alpha 的 PNG 图片源。",
-      "可读性必须在实际输出分辨率和码率下验证，不能只看本地画布。",
+      "菜单名称和浏览器源的默认设置，已在 Streamlabs Desktop 公开源码中核对。",
+      "刷新和关闭这两个选项的作用，以 Streamlabs 和 OBS 的官方说明为准。",
+      "计时器链接、透明背景和归零后的选项，已在 Time Overlay 中核对。",
     ],
     troubleshootingItems: [
       {
+        symptom: "改了时间，直播里的计时器没有更新",
+        resolution:
+          "时间和样式都保存在链接里。改完后重新复制链接，粘贴到来源属性的 URL 中。如果链接没错但画面没动，在同一个窗口点击「刷新当前页面缓存」。",
+      },
+      {
+        symptom: "切换场景后，倒计时重新开始",
+        resolution: `Streamlabs 新建的浏览器源会默认这样。在来源属性里关闭「不可见时关闭源」和「场景激活时刷新浏览器」，倒计时就会继续走。如果要对准固定的开播时间，在计时器页面选择「${zhTool.modeUntil}」，重新加载后剩余时间仍然正确。`,
+      },
+      {
+        symptom: "回到场景时，倒计时没有从头开始",
+        resolution:
+          "打开「场景激活时刷新浏览器」。想马上重新开始，点击「刷新当前页面缓存」。",
+      },
+      {
+        symptom: "计时器太小、模糊或被裁掉",
+        resolution:
+          "新建的浏览器源是 800 x 600。把宽度和高度改成画布尺寸，例如 1920 和 1080，再右键来源，选择「转换」>「适应屏幕」。",
+      },
+      {
+        symptom: "背景不透明",
+        resolution: `在计时器页面把「${zhTool.backgroundLabel}」设为「${zhTool.transparentLabel}」，重新复制链接。如果直播里出现棋盘格，说明粘贴的是预览标签页的地址，请改用「${zhTool.copyButton}」。`,
+      },
+      {
         symptom: "本地很清楚，但 Twitch 画面看不清",
         resolution:
-          "按实际输出分辨率和码率录制，增大数字、减少发光和细线，并避开细节复杂的游戏画面。",
+          "按直播的分辨率和码率录一小段。数字细或发光多时，换一个更简洁的样式，并避开细节复杂的游戏画面。",
       },
       {
-        symptom: "计时器遮挡聊天、字幕或摄像头",
+        symptom: "计时器挡住摄像头、提醒或聊天框",
         resolution:
-          "选择安全角落模板，显示所有字幕与摄像头层后测试，并为移动端裁切保留边距。",
+          "打开场景里的所有图层再检查位置，并在画面边缘留一点空。",
       },
       {
-        symptom: "离开场景后倒计时仍在循环",
-        resolution:
-          "检查来源的循环与可见性行为，并在直播前用本地录制测试进入和离开场景。",
+        symptom: "WebM 倒计时一直循环",
+        resolution: "打开「媒体文件」来源的属性，关闭「循环」。",
       },
     ],
   },
@@ -1132,6 +1248,7 @@ const zhHansGuideEvidence: Record<GuideSlug, GuideEvidence> = Object.fromEntries
       ...evidence,
       ...zhHansEvidenceCopy[slug as GuideSlug],
       reviewNote:
+        zhHansEvidenceCopy[slug as GuideSlug].reviewNote ??
         "本页已在 2026-08-28 依据当前 Time Overlay 输出行为和所列第一方资料复核。没有在当前设备完成的编辑器导入测试会明确说明，不把文档核验表述为实机结论。",
       verificationHeading: "本页核验范围",
       troubleshootingHeading: "常见问题排查",

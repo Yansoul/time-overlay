@@ -367,7 +367,7 @@ const enGuides: Record<GuideSlug, GuideBaseContent> = {
     steps: [
       {
         title: "Copy your timer link",
-        body: `Open the stream timer. Pick 2, 5, 10, 15, or 30 minutes, or type your own time. Leave ${enTool.backgroundLabel} on ${enTool.transparentLabel}. Under "${enTool.endBehaviorLabel}", choose what viewers see at zero, then click ${enTool.copyButton}.`,
+        body: `Open the stream timer. Pick 2, 5, 10, 15, or 30 minutes, or type your own time. Leave ${enTool.backgroundLabel} on ${enTool.transparentLabel}, and check that ${enTool.resolutionLabel} is 1920x1080, because some styles change it. Under "${enTool.endBehaviorLabel}", choose what viewers see at zero, then click ${enTool.copyButton}.`,
       },
       {
         title: "Add a Browser Source in Streamlabs Desktop",
@@ -617,7 +617,7 @@ const zhHansGuides: Record<GuideSlug, GuideBaseContent> = {
     steps: [
       {
         title: "复制计时器链接",
-        body: `打开直播倒计时页面，选择 2、5、10、15 或 30 分钟，也可以自己输入时间。「${zhTool.backgroundLabel}」保持「${zhTool.transparentLabel}」。在「${zhTool.endBehaviorLabel}」里选好归零后显示什么，然后点击「${zhTool.copyButton}」。`,
+        body: `打开直播倒计时页面，选择 2、5、10、15 或 30 分钟，也可以自己输入时间。「${zhTool.backgroundLabel}」保持「${zhTool.transparentLabel}」，并确认「${zhTool.resolutionLabel}」是 1920x1080，因为有些样式会改变它。在「${zhTool.endBehaviorLabel}」里选好归零后显示什么，然后点击「${zhTool.copyButton}」。`,
       },
       {
         title: "在 Streamlabs Desktop 添加浏览器源",

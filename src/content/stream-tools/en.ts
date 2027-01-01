@@ -187,7 +187,7 @@ export const enStreamToolPages: {
     ],
     relatedHeading: "Related streaming tools and guides",
     otherToolLabel: "OBS Countdown Timer (3-step OBS Browser Source setup)",
-    guideLabel: "Read the Twitch & Streamlabs transparent overlay guide",
+    guideLabel: "Streamlabs countdown timer: step-by-step guide for Twitch",
     guideSlug: "transparent-overlay-for-twitch",
     homeLabel: "Open full PNG / WebM timer overlay generator",
   },

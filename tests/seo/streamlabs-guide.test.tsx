@@ -16,7 +16,8 @@ import {
   type GuideSlug,
 } from "@/content/guides";
 import { getRootPageContent } from "@/content/root";
-import { buildLocalizedPath } from "@/lib/i18n";
+import { getStreamToolPageCopy } from "@/content/stream-tools";
+import { buildLocalizedPath, enabledLocales } from "@/lib/i18n";
 import { renderGuideMarkdown } from "@/lib/markdown/render";
 import { buildSitemapEntries, GUIDE_SLUGS } from "@/lib/site";
 
@@ -108,6 +109,14 @@ describe("Streamlabs countdown guide", () => {
       expect(text.indexOf(guide.workflowTitle)).toBeLessThan(
         text.indexOf(guide.steps[0].title),
       );
+    }
+  });
+
+  it("is named after the Streamlabs countdown on every stream timer page", () => {
+    for (const locale of enabledLocales) {
+      const page = getStreamToolPageCopy(locale, "stream");
+      expect(page.guideSlug).toBe(SLUG);
+      expect(page.guideLabel).toContain("Streamlabs");
     }
   });
 

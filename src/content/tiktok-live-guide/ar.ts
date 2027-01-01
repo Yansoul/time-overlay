@@ -5,19 +5,23 @@ import { streamToolUiLabels } from "@/content/stream-tools/ui-labels";
 const { studio, obs } = tiktokLiveGuideAppLabels.ar;
 const tool = streamToolUiLabels.ar;
 
+// Kept left to right. Inside Arabic text the two numbers would swap places.
+const SIZE = "\u20661080 x 1920\u2069";
+const DEFAULT_SIZE = "\u2066800 x 600\u2069";
+
 export const arTiktokLiveGuide: TiktokLiveGuideCopy = {
   title: "كيفية إضافة مؤقت عد تنازلي في بث تيك توك (LIVE Studio)",
   description:
-    "أضف مؤقت عد تنازلي شفافًا إلى بث تيك توك المباشر: انسخ رابط المؤقت العمودي 9:16، وأضفه في LIVE Studio، واضبط المقاس على 1080 x 1920.",
+    "أضف مؤقت عد تنازلي شفافًا إلى بث تيك توك المباشر: انسخ رابط المؤقت العمودي 9:16، وأضفه في LIVE Studio، واضبط العرض على 1080 والارتفاع على 1920.",
   eyebrow: "دليل بث تيك توك",
   h1: "كيفية إضافة مؤقت عد تنازلي في بث تيك توك المباشر",
   intro: `اختر المؤقت العمودي 9:16، وحدد الوقت، ثم انسخ الرابط. في TikTok LIVE Studio انقر على "${studio.addSource}"، واختر "${studio.link}"، والصق الرابط. فعّل "${studio.customResolution}"، واكتب 1080 في خانة W و 1920 في خانة H.`,
   ctaLabel: "أنشئ عدًا تنازليًا لبث تيك توك",
-  ctaNote: "مجاني وبدون علامة مائية. يفتح بمقاس 1080 x 1920 وخلفية شفافة.",
+  ctaNote: `مجاني وبدون علامة مائية. يفتح بمقاس ${SIZE} وخلفية شفافة.`,
   reviewedLabel: "تمت مطابقة أسماء الأزرار مع LIVE Studio 1.41.2 بتاريخ",
   cardLabel: "كيفية إضافة مؤقت عد تنازلي في بث تيك توك المباشر",
   imageAlt:
-    "مؤقت Time Overlay بمقاس 1080 x 1920، وفي المعاينة عد تنازلي من 05:00 مع رابط جاهز للنسخ",
+    `مؤقت Time Overlay بمقاس ${SIZE}، وفي المعاينة عد تنازلي من 05:00 مع رابط جاهز للنسخ`,
   imageCaption: `يفتح الزر أعلاه هذه الصفحة. حدد الوقت ثم انقر على "${tool.copyButton}".`,
   studioHeading: "أضف العد التنازلي في TikTok LIVE Studio",
   studioIntro: "يحتاج حسابك في تيك توك إلى صلاحية البث المباشر قبل أن تبدأ البث.",
@@ -25,7 +29,7 @@ export const arTiktokLiveGuide: TiktokLiveGuideCopy = {
   studioSteps: [
     {
       title: "انسخ رابط المؤقت العمودي",
-      body: `في صفحة المؤقت، تأكد أن "${tool.resolutionLabel}" هو 1080x1920. اختر مدة جاهزة أو اكتب الدقائق والثواني بنفسك. من "${tool.endBehaviorLabel}" اختر ما يراه المشاهدون عند الصفر، ثم انقر على "${tool.copyButton}".`,
+      body: `في صفحة المؤقت، تأكد أن "${tool.resolutionLabel}" هو ${SIZE}. اختر مدة جاهزة أو اكتب الدقائق والثواني بنفسك. من "${tool.endBehaviorLabel}" اختر ما يراه المشاهدون عند الصفر، ثم انقر على "${tool.copyButton}".`,
     },
     {
       title: "افتح مشهدًا عموديًا",
@@ -36,7 +40,7 @@ export const arTiktokLiveGuide: TiktokLiveGuideCopy = {
       body: `أسفل المشهد، انقر على "${studio.addSource}" واختر "${studio.link}". الصق رابط المؤقت في خانة "${studio.link}".`,
     },
     {
-      title: "اضبط المقاس على 1080 x 1920",
+      title: `اضبط المقاس على ${SIZE}`,
       body: `فعّل "${studio.customResolution}". اكتب 1080 في خانة W و 1920 في خانة H. انقر على "${studio.preview}" للتأكد من المؤقت، ثم أضف المصدر إلى المشهد.`,
     },
     {
@@ -56,7 +60,7 @@ export const arTiktokLiveGuide: TiktokLiveGuideCopy = {
     },
     {
       title: "Time Overlay",
-      body: "اختر Time Overlay إذا أعجبك أحد تصاميمه، أو أردت تخطيطًا شفافًا بمقاس 1080 x 1920، أو أردت استخدام الرابط نفسه في OBS. يمكنك أيضًا تحديد ما يحدث عند الصفر: البقاء عند 00:00، أو الاختفاء، أو عرض رسالة، أو البدء من جديد. يتبع Time Overlay الساعة فقط، لذلك لا تضيف الهدايا وقتًا إليه.",
+      body: `اختر Time Overlay إذا أعجبك أحد تصاميمه، أو أردت تخطيطًا شفافًا بمقاس ${SIZE}، أو أردت استخدام الرابط نفسه في OBS. يمكنك أيضًا تحديد ما يحدث عند الصفر: البقاء عند 00:00، أو الاختفاء، أو عرض رسالة، أو البدء من جديد. يتبع Time Overlay الساعة فقط، لذلك لا تضيف الهدايا وقتًا إليه.`,
     },
   ],
   obsHeading: "أضف العد التنازلي عبر OBS",
@@ -64,7 +68,7 @@ export const arTiktokLiveGuide: TiktokLiveGuideCopy = {
   obsSteps: [
     {
       title: "اجعل اللوحة عمودية",
-      body: `في OBS، افتح "${obs.settings}" ثم "${obs.video}". اضبط "${obs.baseResolution}" و"${obs.outputResolution}" على 1080x1920.`,
+      body: `في OBS، افتح "${obs.settings}" ثم "${obs.video}". اضبط "${obs.baseResolution}" و"${obs.outputResolution}" على ${SIZE}.`,
     },
     {
       title: "أضف مصدر متصفح",
@@ -92,7 +96,7 @@ export const arTiktokLiveGuide: TiktokLiveGuideCopy = {
     },
     {
       question: "لماذا يظهر المؤقت مقصوصًا أو صغيرًا جدًا؟",
-      answer: `يفتح LIVE Studio الرابط بمقاس 800 x 600 إلى أن تفعّل "${studio.customResolution}". فعّل الخيار واكتب 1080 في خانة W و 1920 في خانة H. إذا كان القص يظهر عند المشاهدين فقط، فافتح "${studio.screenAdaptation}" واختر "${studio.fitToScreen}" بدلًا من "${studio.fillScreen}".`,
+      answer: `يفتح LIVE Studio الرابط بمقاس ${DEFAULT_SIZE} إلى أن تفعّل "${studio.customResolution}". فعّل الخيار واكتب 1080 في خانة W و 1920 في خانة H. إذا كان القص يظهر عند المشاهدين فقط، فافتح "${studio.screenAdaptation}" واختر "${studio.fitToScreen}" بدلًا من "${studio.fillScreen}".`,
     },
     {
       question: "ماذا يحدث عندما يصل العد إلى الصفر؟",

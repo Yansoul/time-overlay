@@ -164,6 +164,15 @@ describe("TikTok LIVE guide", () => {
     },
   );
 
+  it("keeps sizes in order inside right-to-left text", async () => {
+    const text = JSON.stringify(getTiktokLiveGuideCopy("ar"));
+    const sizes = text.match(/.?\d+ ?x ?\d+.?/g) ?? [];
+    expect(sizes.length).toBeGreaterThan(5);
+    for (const size of sizes) {
+      expect(size).toMatch(/^\u2066\d+ x \d+\u2069$/);
+    }
+  });
+
   it("is linked from the stream timer, the guide index, llms.txt and the sitemap", async () => {
     for (const locale of tiktokLiveGuideLocales) {
       expect(

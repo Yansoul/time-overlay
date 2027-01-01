@@ -180,7 +180,11 @@ export function TiktokLiveGuidePage({
               </figure>
               <p className="mt-6 text-sm text-muted-foreground">
                 {copy.reviewedLabel}{" "}
-                <time dateTime={TIKTOK_LIVE_GUIDE_REVIEWED_AT}>
+                <time
+                  dir="ltr"
+                  dateTime={TIKTOK_LIVE_GUIDE_REVIEWED_AT}
+                  className="inline-block whitespace-nowrap"
+                >
                   {TIKTOK_LIVE_GUIDE_REVIEWED_AT}
                 </time>
               </p>

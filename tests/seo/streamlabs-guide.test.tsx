@@ -18,7 +18,9 @@ import {
 import { getRootPageContent } from "@/content/root";
 import { getStreamToolPageCopy } from "@/content/stream-tools";
 import { buildLocalizedPath, enabledLocales } from "@/lib/i18n";
+import { GENERATOR_DURATION_LIMIT_SECONDS } from "@/lib/generator/defaults";
 import { renderGuideMarkdown } from "@/lib/markdown/render";
+import { isProFormat } from "@/lib/pro/entitlements";
 import { buildSitemapEntries, GUIDE_SLUGS } from "@/lib/site";
 
 const SLUG = "transparent-overlay-for-twitch";
@@ -59,6 +61,9 @@ describe("Streamlabs countdown guide", () => {
       params: Promise.resolve({ locale: "zh-hans", slug: SLUG }),
     });
     expect(chinese.alternates?.canonical).toBe(`/zh-hans/guides/${SLUG}`);
+    expect(chinese.title).toEqual({
+      absolute: "Streamlabs 倒计时：Twitch 直播免费透明计时器",
+    });
 
     const doc = await renderGuide("en", SLUG);
     expect(doc.querySelector("h1")?.textContent).toBe(
@@ -88,7 +93,29 @@ describe("Streamlabs countdown guide", () => {
       expect(order).not.toContain(-1);
       expect(order).toEqual([...order].sort((a, b) => a - b));
       expect(text).toContain("Twitch Studio");
-      expect(text).toContain("Time Overlay Pro");
+
+      // The article headline is the visible heading, not the title tag.
+      expect(doc.querySelector("h1")?.textContent).toBe(guide.h1);
+      const headlines = [
+        ...doc.querySelectorAll('script[type="application/ld+json"]'),
+      ]
+        .flatMap((script) => JSON.parse(script.textContent ?? "null"))
+        .filter((node) => node["@type"] === "TechArticle")
+        .map((node) => node.headline);
+      expect(headlines).toEqual([guide.h1]);
+
+      // One link to the generator, in the WebM section. The old hero button
+      // must not compete with the main button.
+      const generatorLinks = [
+        ...doc.querySelectorAll<HTMLAnchorElement>('main a[href$="#tool"]'),
+      ];
+      expect(generatorLinks).toHaveLength(1);
+      expect(generatorLinks[0].getAttribute("href")).toBe(
+        locale === "en" ? "/#tool" : `/${locale}#tool`,
+      );
+      expect(generatorLinks[0].closest("section")?.querySelector("h2")?.textContent)
+        .toContain("WebM");
+      expect(text).not.toContain("2026-08-28");
 
       const markdown = renderGuideMarkdown(guide, chrome);
       expect(markdown.startsWith(`# ${guide.h1}\n`)).toBe(true);
@@ -97,6 +124,30 @@ describe("Streamlabs countdown guide", () => {
       }
     },
   );
+
+  it("says WebM with alpha is free up to the limit the generator enforces", () => {
+    expect(isProFormat("webm")).toBe(false);
+    const minutes = GENERATOR_DURATION_LIMIT_SECONDS / 60;
+    const webm = (locale: GuideContentLocale) =>
+      getGuidePageContent(locale, SLUG).guide.sections!.at(-1)!.paragraphs[0];
+    expect(webm("en")).toContain(
+      `It is free for timers up to ${minutes} minutes. Longer timers need Time Overlay Pro.`,
+    );
+    expect(webm("zh-hans")).toContain(
+      `${minutes} 分钟以内免费，更长的倒计时需要 Time Overlay Pro。`,
+    );
+  });
+
+  it("tells readers to turn both options off to keep the countdown running", () => {
+    const step = (locale: GuideContentLocale) =>
+      getGuidePageContent(locale, SLUG).guide.steps[3].body;
+    expect(step("en")).toContain(
+      'turn that option off and make sure "Refresh browser when scene becomes active" is off too',
+    );
+    expect(step("zh-hans")).toContain(
+      "就关闭这个选项，并确认「场景激活时刷新浏览器」也是关闭的",
+    );
+  });
 
   it("leaves the layout of every other guide as it was", async () => {
     for (const slug of GUIDE_SLUGS.filter((item) => item !== SLUG)) {

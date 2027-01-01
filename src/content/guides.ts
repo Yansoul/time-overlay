@@ -371,7 +371,7 @@ const enGuides: Record<GuideSlug, GuideBaseContent> = {
       },
       {
         title: "Add a Browser Source in Streamlabs Desktop",
-        body: "Open the scene where you want the timer. In Sources, click + and choose Browser Source. Give it a name and click Add Source.",
+        body: "Open the scene where you want the timer. In Sources, click +. Select Browser Source and click Add Source, then give it a name and click Add Source again. If Streamlabs lists your existing sources first, turn on \"Add a new source instead\" so this scene gets its own timer.",
       },
       {
         title: "Paste the link and set the size",
@@ -379,7 +379,7 @@ const enGuides: Record<GuideSlug, GuideBaseContent> = {
       },
       {
         title: "Choose what happens when you switch scenes",
-        body: "Streamlabs turns on \"Shutdown source when not visible\" for a new Browser Source, so the countdown starts again each time you come back to the scene. To keep it running in the background, turn that option off and make sure \"Refresh browser when scene becomes active\" is off too.",
+        body: `Streamlabs turns on "Shutdown source when not visible" for a new Browser Source, so the countdown starts again each time you come back to the scene. To keep it running in the background, turn that option off and make sure "Refresh browser when scene becomes active" is off too. The countdown then runs from the moment the source loads, so check the time left before you switch to the scene. To hit a fixed start time, use ${enTool.modeUntil} on the timer page.`,
       },
       {
         title: "Place the timer and record a short test",
@@ -398,7 +398,7 @@ const enGuides: Record<GuideSlug, GuideBaseContent> = {
       {
         heading: "Another option: a transparent WebM file",
         paragraphs: [
-          "If you prefer a local video file, export WebM (with alpha) from the Time Overlay generator. This export is part of Time Overlay Pro. The live link is free.",
+          "If you prefer a local video file, export WebM (with alpha) from the Time Overlay generator. It is free for timers up to 5 minutes. Longer timers need Time Overlay Pro. Keep the browser tab visible until the download starts.",
           "In Streamlabs Desktop, add a Media File source and select the file you downloaded. OBS Studio calls this a Media Source. Turn on Loop only if you want the countdown to repeat.",
         ],
         generatorLinkLabel: "Open the Time Overlay generator",
@@ -621,7 +621,7 @@ const zhHansGuides: Record<GuideSlug, GuideBaseContent> = {
       },
       {
         title: "在 Streamlabs Desktop 添加浏览器源",
-        body: "打开要放计时器的场景。在「源」面板点击 +，选择「浏览器源」，起个名字，再点击「添加源」。",
+        body: "打开要放计时器的场景。在「源」面板点击 +，选中「浏览器源」，点击「添加源」，起个名字，再点一次「添加源」。如果先列出了已有的源，就打开「添加新源替代」，让这个场景用自己的计时器。",
       },
       {
         title: "粘贴链接并设置尺寸",
@@ -629,11 +629,11 @@ const zhHansGuides: Record<GuideSlug, GuideBaseContent> = {
       },
       {
         title: "选择切换场景时怎么计时",
-        body: "Streamlabs 新建浏览器源时会打开「不可见时关闭源」，所以每次回到这个场景，倒计时都会从头开始。想让它在后台继续走，就关闭这个选项，并确认「场景激活时刷新浏览器」也是关闭的。",
+        body: `Streamlabs 新建浏览器源时会打开「不可见时关闭源」，所以每次回到这个场景，倒计时都会从头开始。想让它在后台继续走，就关闭这个选项，并确认「场景激活时刷新浏览器」也是关闭的。这时倒计时从源加载时开始算，切到这个场景前先看一下还剩多少时间。要对准固定的开播时间，就在计时器页面选择「${zhTool.modeUntil}」。`,
       },
       {
         title: "放好位置，录一小段检查",
-        body: "把计时器拖到合适的位置。想铺满画面，右键来源，选择「转换」>「适应屏幕」。开播前录一小段，确认数字清楚。",
+        body: "把计时器拖到合适的位置。想铺满画面，右键点击这个源，选择「转换」>「适应屏幕」。开播前录一小段，确认数字清楚。",
       },
     ],
     sections: [
@@ -648,8 +648,8 @@ const zhHansGuides: Record<GuideSlug, GuideBaseContent> = {
       {
         heading: "备选：使用透明 WebM 文件",
         paragraphs: [
-          "想用本地视频文件，可以在 Time Overlay 生成器里导出 WebM（带 alpha）。这种导出属于 Time Overlay Pro，直播链接则是免费的。",
-          "在 Streamlabs Desktop 中添加「媒体文件」来源，选择下载好的文件。OBS Studio 里对应的是「媒体源」。只有需要重复播放时才打开「循环」。",
+          "想用本地视频文件，可以在 Time Overlay 生成器里导出 WebM（带 alpha）。5 分钟以内免费，更长的倒计时需要 Time Overlay Pro。下载开始前，请让浏览器标签页一直显示在前台。",
+          "在 Streamlabs Desktop 中添加「媒体文件」源，选择下载好的文件。OBS Studio 里对应的是「媒体源」。只有需要重复播放时才打开「循环」。",
         ],
         generatorLinkLabel: "打开 Time Overlay 生成器",
       },
@@ -964,7 +964,7 @@ const enGuideEvidence: Record<GuideSlug, GuideEvidence> = {
       },
       {
         symptom: "The countdown starts again when I switch scenes",
-        resolution: `This is the default for a new Browser Source in Streamlabs. In the source properties, turn off "Shutdown source when not visible" and "Refresh browser when scene becomes active" to keep the countdown running. To match a fixed start time, choose ${enTool.modeUntil} on the timer page. The time left stays correct after a reload.`,
+        resolution: `This is the default for a new Browser Source in Streamlabs. In the source properties, turn off "Shutdown source when not visible" and "Refresh browser when scene becomes active" to keep the countdown running from the moment the source loads. To start it again by hand, click "Refresh cache of current page". To match a fixed start time, choose ${enTool.modeUntil} on the timer page. The time left stays correct after a reload.`,
       },
       {
         symptom: "The countdown does not start again when I open the scene",
@@ -1203,11 +1203,11 @@ const zhHansEvidenceCopy: Record<
       {
         symptom: "改了时间，直播里的计时器没有更新",
         resolution:
-          "时间和样式都保存在链接里。改完后重新复制链接，粘贴到来源属性的 URL 中。如果链接没错但画面没动，在同一个窗口点击「刷新当前页面缓存」。",
+          "时间和样式都保存在链接里。改完后重新复制链接，粘贴到源属性的 URL 中。如果链接没错但画面没动，在同一个窗口点击「刷新当前页面缓存」。",
       },
       {
         symptom: "切换场景后，倒计时重新开始",
-        resolution: `Streamlabs 新建的浏览器源会默认这样。在来源属性里关闭「不可见时关闭源」和「场景激活时刷新浏览器」，倒计时就会继续走。如果要对准固定的开播时间，在计时器页面选择「${zhTool.modeUntil}」，重新加载后剩余时间仍然正确。`,
+        resolution: `Streamlabs 新建的浏览器源会默认这样。在源属性里关闭「不可见时关闭源」和「场景激活时刷新浏览器」，倒计时就会从源加载时起一直走。想手动重新开始，点击「刷新当前页面缓存」。如果要对准固定的开播时间，在计时器页面选择「${zhTool.modeUntil}」，重新加载后剩余时间仍然正确。`,
       },
       {
         symptom: "回到场景时，倒计时没有从头开始",
@@ -1217,7 +1217,7 @@ const zhHansEvidenceCopy: Record<
       {
         symptom: "计时器太小、模糊或被裁掉",
         resolution:
-          "新建的浏览器源是 800 x 600。把宽度和高度改成画布尺寸，例如 1920 和 1080，再右键来源，选择「转换」>「适应屏幕」。",
+          "新建的浏览器源是 800 x 600。把宽度和高度改成画布尺寸，例如 1920 和 1080，再右键点击这个源，选择「转换」>「适应屏幕」。",
       },
       {
         symptom: "背景不透明",
@@ -1235,7 +1235,7 @@ const zhHansEvidenceCopy: Record<
       },
       {
         symptom: "WebM 倒计时一直循环",
-        resolution: "打开「媒体文件」来源的属性，关闭「循环」。",
+        resolution: "打开「媒体文件」源的属性，关闭「循环」。",
       },
     ],
   },

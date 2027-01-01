@@ -173,7 +173,7 @@ describe("Streamlabs countdown guide", () => {
 
   it("updates the sitemap date of this guide only", () => {
     for (const entry of buildSitemapEntries()) {
-      if (!/\/guides\/[^/]+$/.test(entry.url)) {
+      if (!GUIDE_SLUGS.some((slug) => entry.url.endsWith(`/guides/${slug}`))) {
         continue;
       }
       expect((entry.lastModified as Date).toISOString().slice(0, 10)).toBe(

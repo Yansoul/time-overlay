@@ -15,9 +15,11 @@ import {
   buildRobotsDefinition,
   buildSitemapEntries,
   createPageMetadata,
+  GUIDE_SLUGS,
   siteConfig,
   STAGE_TOOL_PATHS,
   streamToolPublishedLocales,
+  tiktokLiveGuideLocales,
 } from "@/lib/site";
 
 describe("localized SEO helpers", () => {
@@ -116,8 +118,9 @@ describe("localized SEO helpers", () => {
     // + (5 supporting + 6 guides + 1 comparison) × 2 locales
     // + 1 English-only product page (/presenter-timer) and its 4 topic pages
     // + 4 English-only live synced stage timer pages
-    // + 2 English-only TM-12 pages (/subathon-timer, /stopwatch-overlay).
-    expect(entries.length).toBe(120);
+    // + 2 English-only TM-12 pages (/subathon-timer, /stopwatch-overlay)
+    // + the TikTok LIVE guide in each of its published locales.
+    expect(entries.length).toBe(120 + tiktokLiveGuideLocales.length);
     expect(entries.length).toBe(
       17 +
         17 +
@@ -127,7 +130,8 @@ describe("localized SEO helpers", () => {
         1 +
         4 +
         STAGE_TOOL_PATHS.length +
-        2,
+        2 +
+        tiktokLiveGuideLocales.length,
     );
 
     const homepageRoots = entries.filter((entry) => {
@@ -142,7 +146,7 @@ describe("localized SEO helpers", () => {
     expect(homepageRoots.every((entry) => entry.alternates?.languages)).toBe(true);
 
     const guideEntries = entries.filter((entry) =>
-      entry.url.includes("/guides/"),
+      GUIDE_SLUGS.some((slug) => entry.url.endsWith(`/guides/${slug}`)),
     );
     expect(guideEntries.length).toBe(12);
     expect(

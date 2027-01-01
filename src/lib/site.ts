@@ -82,6 +82,7 @@ type GuideRouteDefinition = {
   readonly changeFrequency: "monthly";
   readonly priority: 0.6;
   readonly locales: readonly AppLocale[];
+  readonly lastReviewed?: string;
 };
 
 type ComparisonRouteDefinition = {
@@ -193,6 +194,28 @@ const guideRoutes: readonly GuideRouteDefinition[] = GUIDE_SLUGS.map((slug) => (
   priority: 0.6 as const,
   locales: secondaryContentLocales,
 }));
+
+// Has its own route and copy, so it can be published in more languages than the
+// other guides. Add a locale here once its copy exists.
+export const TIKTOK_LIVE_GUIDE_PATH =
+  "/guides/add-countdown-to-tiktok-live" as const;
+export const TIKTOK_LIVE_GUIDE_REVIEWED_AT = "2027-01-02";
+export const tiktokLiveGuideLocales = ["en"] as const satisfies readonly AppLocale[];
+export type TiktokLiveGuideLocale = (typeof tiktokLiveGuideLocales)[number];
+
+export function isTiktokLiveGuideLocale(
+  locale: string,
+): locale is TiktokLiveGuideLocale {
+  return (tiktokLiveGuideLocales as readonly string[]).includes(locale);
+}
+
+const tiktokLiveGuideRoute: GuideRouteDefinition = {
+  href: TIKTOK_LIVE_GUIDE_PATH,
+  changeFrequency: "monthly",
+  priority: 0.6,
+  locales: tiktokLiveGuideLocales,
+  lastReviewed: TIKTOK_LIVE_GUIDE_REVIEWED_AT,
+};
 
 const comparisonRoutes: readonly ComparisonRouteDefinition[] = COMPARE_SLUGS.map(
   (slug) => ({
@@ -324,6 +347,7 @@ export const publicRouteDefinitions: readonly PublicRouteDefinition[] = [
   ...supportingRoutes,
   ...productRoutes,
   ...guideRoutes,
+  tiktokLiveGuideRoute,
   ...comparisonRoutes,
   ...stageToolRoutes,
 ] as const;

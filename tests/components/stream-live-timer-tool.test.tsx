@@ -16,6 +16,7 @@ describe("StreamLiveTimerTool", () => {
     (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT =
       true;
     window.localStorage.clear();
+    window.sessionStorage.clear();
     container = document.createElement("div");
     document.body.append(container);
     root = createRoot(container);
@@ -36,6 +37,7 @@ describe("StreamLiveTimerTool", () => {
     delete window.gtag;
     vi.unstubAllEnvs();
     vi.clearAllMocks();
+    vi.restoreAllMocks();
   });
 
   function copyButton(): HTMLButtonElement {
@@ -290,5 +292,109 @@ describe("StreamLiveTimerTool", () => {
         });
       }
     }
+  });
+
+  async function renderAt(path: string): Promise<URL> {
+    window.history.replaceState({}, "", path);
+    await act(async () => {
+      root.render(
+        <StreamLiveTimerTool
+          key={path}
+          locale="en"
+          pagePath="/stream-timer"
+          defaultTemplateId="twitch-neon"
+          labels={getStreamToolUiLabels("en")}
+        />,
+      );
+    });
+    return new URL(linkInput().value);
+  }
+
+  function stubNavigation(type: NavigationTimingType) {
+    vi.spyOn(performance, "getEntriesByType").mockReturnValue([
+      { type } as unknown as PerformanceEntry,
+    ]);
+  }
+
+  /** A reload starts a new document, so the old tree never unmounts. */
+  async function reloadAt(path: string): Promise<URL> {
+    const stored = { ...window.sessionStorage };
+    await act(async () => root.unmount());
+    Object.entries(stored).forEach(([key, value]) =>
+      window.sessionStorage.setItem(key, value),
+    );
+    root = createRoot(container);
+    stubNavigation("reload");
+    return renderAt(path);
+  }
+
+  const look = (link: URL) =>
+    ["template", "size", "bg", "duration"].map((key) => link.searchParams.get(key));
+
+  async function pickStyle(name: string) {
+    await act(async () => {
+      [...container.querySelectorAll("button")]
+        .find((button) => button.textContent === name)!
+        .click();
+    });
+  }
+
+  it("opens in portrait with ?size=portrait-1080 and reports only the path", async () => {
+    const link = await renderAt("/stream-timer?size=portrait-1080");
+    expect(look(link)).toEqual(["twitch-neon", "portrait-1080", "transparent", "300"]);
+
+    await act(async () => {
+      copyButton().click();
+    });
+    const copied = vi
+      .mocked(window.pvuv!)
+      .mock.calls.find(([, event]) => event === "live_link_copied");
+    expect(copied?.[2]).toMatchObject({
+      templateId: "twitch-neon",
+      resolution: "portrait-1080",
+      sourcePath: "/stream-timer",
+    });
+  });
+
+  it("ignores every other ?size= value and ?template=", async () => {
+    const baseline = (await renderAt("/stream-timer")).href;
+    for (const query of [
+      "size=",
+      "size=nope",
+      "size=landscape-720",
+      "size=PORTRAIT-1080",
+      "template=vertical-stream",
+    ]) {
+      expect((await renderAt(`/stream-timer?${query}`)).href).toBe(baseline);
+    }
+  });
+
+  it("keeps the style and size the user picked when the page reloads", async () => {
+    const path = "/stream-timer?size=portrait-1080";
+    await renderAt(path);
+    await pickStyle("Center Mono");
+    const picked = look(new URL(linkInput().value));
+    expect(picked.slice(0, 2)).toEqual(["center-mono", "landscape-720"]);
+    expect(look(await reloadAt(path))).toEqual(picked);
+  });
+
+  it("opens in portrait again on a reload without changes and on a new visit", async () => {
+    const path = "/stream-timer?size=portrait-1080";
+    await renderAt(path);
+    expect((await reloadAt(path)).searchParams.get("size")).toBe("portrait-1080");
+
+    await pickStyle("Center Mono");
+    await act(async () => root.unmount());
+    root = createRoot(container);
+    expect(look(await renderAt(path)).slice(0, 2)).toEqual([
+      "twitch-neon",
+      "portrait-1080",
+    ]);
+  });
+
+  it("stores nothing without the parameter", async () => {
+    await renderAt("/stream-timer");
+    await pickStyle("Center Mono");
+    expect(window.sessionStorage).toHaveLength(0);
   });
 });

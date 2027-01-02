@@ -82,6 +82,7 @@ type GuideRouteDefinition = {
   readonly changeFrequency: "monthly";
   readonly priority: 0.6;
   readonly locales: readonly AppLocale[];
+  readonly lastReviewed?: string;
 };
 
 type ComparisonRouteDefinition = {
@@ -187,11 +188,16 @@ export const SUPPORTING_PATHS = [
 
 export const secondaryContentLocales = ["en", "zh-hans"] as const satisfies readonly AppLocale[];
 
+export const TWITCH_GUIDE_REVIEWED_AT = "2027-01-02";
+
 const guideRoutes: readonly GuideRouteDefinition[] = GUIDE_SLUGS.map((slug) => ({
   href: `/guides/${slug}` as const,
   changeFrequency: "monthly" as const,
   priority: 0.6 as const,
   locales: secondaryContentLocales,
+  ...(slug === "transparent-overlay-for-twitch"
+    ? { lastReviewed: TWITCH_GUIDE_REVIEWED_AT }
+    : {}),
 }));
 
 const comparisonRoutes: readonly ComparisonRouteDefinition[] = COMPARE_SLUGS.map(

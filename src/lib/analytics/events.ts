@@ -35,6 +35,7 @@ export type AnalyticsEventName =
   | "pro_purchase_verify_failed"
   | "pro_restore_succeeded"
   | "pro_restore_failed"
+  | "guide_cta_clicked"
   | "live_link_dialog_opened"
   | "live_link_copied"
   | "live_link_use_case_answered"

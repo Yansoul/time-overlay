@@ -539,7 +539,7 @@ describe("TM-4/TM-5/TM-10 SEO expansion: /obs-countdown-timer and /stream-timer 
       "en",
       "transparent-overlay-for-twitch",
     );
-    expect(enTwitchGuide.guide.toolCallout?.href).toBe("/stream-timer");
+    expect(enTwitchGuide.guide.topCta?.href).toBe("/stream-timer");
     const enTwitchHtml = renderToStaticMarkup(
       React.createElement(GuidePage, {
         guide: enTwitchGuide.guide,
@@ -555,7 +555,7 @@ describe("TM-4/TM-5/TM-10 SEO expansion: /obs-countdown-timer and /stream-timer 
       "zh-hans",
       "transparent-overlay-for-twitch",
     );
-    expect(zhTwitchGuide.guide.toolCallout?.href).toBe("/stream-timer");
+    expect(zhTwitchGuide.guide.topCta?.href).toBe("/stream-timer");
   });
 
   it("renders SSR HTML with H1, JSON-LD, 3-step visual diagrams, and internal links for new tool pages", () => {

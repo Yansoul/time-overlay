@@ -43,6 +43,9 @@ export function renderGuideMarkdown(
   const steps = guide.steps
     .map((step, index) => `### ${index + 1}. ${step.title}\n\n${step.body}`)
     .join("\n\n");
+  const sections = (guide.sections ?? []).map((section) =>
+    [`## ${section.heading}`, ...section.paragraphs].join("\n\n"),
+  );
   const faqItems = guide.faqItems ?? [];
   const faq =
     faqItems.length > 0
@@ -66,16 +69,25 @@ export function renderGuideMarkdown(
     .map((source) => `- [${source.label}](${source.href}) — ${source.publisher}`)
     .join("\n");
 
-  return [
-    `# ${guide.title}`,
-    `**Author:** ${publicationConfig.authorName}  \n**Published:** ${guide.publishedAt}  \n**Reviewed:** ${guide.reviewedAt}`,
-    guide.intro,
-    `**${chrome.markdownRecommendedExportLabel}:** ${guide.recommendedFormat}`,
+  const evidence = [
     `## ${guide.verificationHeading}`,
     guide.reviewNote,
     verification,
+  ];
+  const instructions = [
     `## ${chrome.markdownStepsHeading}`,
     steps,
+    ...sections,
+  ];
+
+  return [
+    `# ${guide.h1 ?? guide.title}`,
+    `**Author:** ${publicationConfig.authorName}  \n**Published:** ${guide.publishedAt}  \n**Reviewed:** ${guide.reviewedAt}`,
+    guide.intro,
+    `**${chrome.markdownRecommendedExportLabel}:** ${guide.recommendedFormat}`,
+    ...(guide.topCta
+      ? [...instructions, ...evidence]
+      : [...evidence, ...instructions]),
     `## ${guide.troubleshootingHeading}`,
     troubleshooting,
     ...faq,

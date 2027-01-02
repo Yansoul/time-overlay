@@ -58,7 +58,7 @@ describe("TM-9 AgentReady fixes", () => {
     const mappedMirrors = entries.map((entry) => entry.mirrorPath).sort();
 
     expect(mappedMirrors).toEqual(expectedMirrors);
-    expect(entries).toHaveLength(16);
+    expect(entries).toHaveLength(18);
 
     for (const entry of entries) {
       expect(resolveMarkdownMirrorUrlForPathname(entry.pagePath)).toBe(
@@ -67,7 +67,7 @@ describe("TM-9 AgentReady fixes", () => {
     }
   });
 
-  it("emits text/markdown alternate metadata on all 16 mirrored pages while preserving hreflang and canonical", async () => {
+  it("emits text/markdown alternate metadata on the mirrored pages while preserving hreflang and canonical", async () => {
     const enHomeMeta = await generateDefaultLayoutMetadata();
     expect(enHomeMeta.alternates?.types?.["text/markdown"]).toBe(
       "https://timeoverlay.co/md/home",

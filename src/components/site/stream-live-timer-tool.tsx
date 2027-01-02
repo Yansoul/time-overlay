@@ -145,6 +145,86 @@ function parseInputNumber(value: string): number {
   return Number.isFinite(parsed) ? parsed : 0;
 }
 
+type StreamLook = {
+  templateId: TemplateId;
+  resolutionPresetId: ResolutionPresetId;
+};
+
+/** Sizes a link to this page may ask for. Any other value is ignored. */
+const REQUESTABLE_SIZES: readonly ResolutionPresetId[] = ["portrait-1080"];
+const STORED_LOOK_KEY = "time-overlay:stream-timer-look";
+
+function readRequestedSize(): ResolutionPresetId | undefined {
+  const requested = new URLSearchParams(window.location.search).get("size");
+  return REQUESTABLE_SIZES.find((size) => size === requested);
+}
+
+/**
+ * True when this very address was reloaded. The entry describes the document, so
+ * it also says "reload" after another page was reloaded and a link led here.
+ */
+function isReloadOfThisPage(): boolean {
+  const [navigation] = performance.getEntriesByType(
+    "navigation",
+  ) as PerformanceNavigationTiming[];
+  const [loadedAddress] = (navigation?.name ?? "").split("#");
+  const [currentAddress] = window.location.href.split("#");
+  return navigation?.type === "reload" && loadedAddress === currentAddress;
+}
+
+function readStoredLook(): StreamLook | null {
+  try {
+    const stored = JSON.parse(
+      window.sessionStorage.getItem(STORED_LOOK_KEY) ?? "null",
+    ) as Partial<StreamLook> | null;
+    const templateId = STREAM_TEMPLATE_IDS.find(
+      (id) => id === stored?.templateId,
+    );
+    const resolution = STREAM_RESOLUTIONS.find(
+      (preset) => preset.id === stored?.resolutionPresetId,
+    );
+    return templateId && resolution
+      ? { templateId, resolutionPresetId: resolution.id }
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+function storeLook(look: StreamLook): void {
+  try {
+    window.sessionStorage.setItem(STORED_LOOK_KEY, JSON.stringify(look));
+  } catch {
+    // Without storage a reload opens the size in the address again.
+  }
+}
+
+function clearStoredLook(): void {
+  try {
+    window.sessionStorage.removeItem(STORED_LOOK_KEY);
+  } catch {
+    // Nothing was stored.
+  }
+}
+
+function applyStreamLook(
+  current: GeneratorSettings,
+  { templateId, resolutionPresetId }: StreamLook,
+): GeneratorSettings {
+  const next =
+    templateId === current.templateId
+      ? current
+      : applyGeneratorTemplate(current, templateId);
+  return normalizeGeneratorSettings({
+    ...next,
+    canvas: {
+      ...next.canvas,
+      backgroundMode: current.canvas.backgroundMode,
+      resolutionPresetId,
+    },
+  });
+}
+
 type StreamLiveTimerToolProps = {
   locale: EnabledLocale;
   pagePath: string;
@@ -193,6 +273,8 @@ export function StreamLiveTimerTool({
   const cardActiveRef = useRef(false);
   const rafRef = useRef<number | null>(null);
   const startedAtRef = useRef<number | null>(null);
+  const lookChangedRef = useRef(false);
+  const keepSizeRef = useRef(false);
 
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
@@ -217,6 +299,41 @@ export function StreamLiveTimerTool({
     },
     [],
   );
+
+  // `?size=portrait-1080` lets a guide open the tool in portrait. Other styles
+  // then keep that size until the user changes it. On a reload, a style or size
+  // the user picked wins over the address.
+  useEffect(() => {
+    const requested = readRequestedSize();
+    if (!requested) {
+      return;
+    }
+    keepSizeRef.current = true;
+    if (!isReloadOfThisPage()) {
+      // A full page change skips the cleanup below and leaves an old choice.
+      clearStoredLook();
+    }
+    const choice = readStoredLook();
+    setSettings((current) =>
+      applyStreamLook(
+        current,
+        choice ?? {
+          templateId: current.templateId,
+          resolutionPresetId: requested,
+        },
+      ),
+    );
+    return clearStoredLook;
+  }, []);
+
+  useEffect(() => {
+    if (lookChangedRef.current && readRequestedSize()) {
+      storeLook({
+        templateId: settings.templateId,
+        resolutionPresetId: settings.canvas.resolutionPresetId,
+      });
+    }
+  }, [settings.canvas.resolutionPresetId, settings.templateId]);
 
   const minutes = parseInputNumber(minutesInput);
   const seconds = parseInputNumber(secondsInput);
@@ -461,6 +578,16 @@ export function StreamLiveTimerTool({
   };
 
   const handleTemplateSelect = (templateId: TemplateId) => {
+    lookChangedRef.current = true;
+    if (keepSizeRef.current) {
+      setSettings((current) =>
+        applyStreamLook(current, {
+          templateId,
+          resolutionPresetId: current.canvas.resolutionPresetId,
+        }),
+      );
+      return;
+    }
     setSettings((current) => {
       const next = applyGeneratorTemplate(current, templateId, { isPro });
       return {
@@ -489,6 +616,7 @@ export function StreamLiveTimerTool({
   };
 
   const handleResolutionChange = (resolutionPresetId: ResolutionPresetId) => {
+    lookChangedRef.current = true;
     setSettings((current) =>
       normalizeGeneratorSettings(
         {

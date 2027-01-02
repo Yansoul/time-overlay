@@ -84,6 +84,11 @@ export function buildStreamToolPath(
     : buildLocalizedPath(path, "en");
 }
 
+/** Where the main button of the TikTok LIVE guide leads: the tool in portrait. */
+export function buildTiktokLiveGuideToolPath(locale: EnabledLocale): string {
+  return `${buildStreamToolPath("/stream-timer", locale)}?size=portrait-1080`;
+}
+
 export function buildPrimaryNavigation(
   locale: EnabledLocale,
   content: RootPageContent,

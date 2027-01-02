@@ -11,6 +11,7 @@ import {
   getStreamToolUiLabels,
   type StreamToolPageCopy,
 } from "@/content/stream-tools";
+import { getTiktokLiveGuideCopy } from "@/content/tiktok-live-guide";
 import {
   buildLocalizedPath,
   type EnabledLocale,
@@ -21,7 +22,12 @@ import {
   buildHowToJsonLd,
   buildSoftwareApplicationJsonLd,
 } from "@/lib/seo/jsonld";
-import { siteConfig, streamToolPublishedLocales } from "@/lib/site";
+import {
+  isTiktokLiveGuideLocale,
+  siteConfig,
+  streamToolPublishedLocales,
+  TIKTOK_LIVE_GUIDE_PATH,
+} from "@/lib/site";
 import {
   buildFooterNavigation,
   buildPrimaryNavigation,
@@ -322,6 +328,17 @@ export function StreamToolPage({ locale, page, chrome }: StreamToolPageProps) {
                   &gt;
                 </span>
               </Link>
+              {page.kind === "stream" && isTiktokLiveGuideLocale(locale) ? (
+                <Link
+                  href={buildLocalizedPath(TIKTOK_LIVE_GUIDE_PATH, locale)}
+                  className="cyber-panel-muted cyber-chamfer flex items-center justify-between gap-3 px-4 py-4 text-sm font-medium text-foreground transition-colors hover:border-primary/60 hover:text-primary"
+                >
+                  <span>{getTiktokLiveGuideCopy(locale).cardLabel}</span>
+                  <span aria-hidden="true" className="font-mono text-xs text-primary">
+                    &gt;
+                  </span>
+                </Link>
+              ) : null}
               <Link
                 href={homeHref}
                 className="cyber-panel-muted cyber-chamfer flex items-center justify-between gap-3 px-4 py-4 text-sm font-medium text-foreground transition-colors hover:border-primary/60 hover:text-primary"

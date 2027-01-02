@@ -65,6 +65,7 @@ import {
   buildSitemapEntries,
   isStreamToolPublishedLocale,
   streamToolPublishedLocales,
+  tiktokLiveGuideLocales,
 } from "@/lib/site";
 import { buildStreamToolPath } from "@/lib/site-navigation";
 
@@ -395,9 +396,9 @@ describe("TM-4/TM-5/TM-10 SEO expansion: /obs-countdown-timer and /stream-timer 
     }
   });
 
-  it("lists all 34 published stream tool URLs in sitemap (120 total URLs) with complete 18-entry bidirectional hreflang alternates", () => {
+  it("lists all 34 published stream tool URLs in sitemap with complete 18-entry bidirectional hreflang alternates", () => {
     const entries = buildSitemapEntries();
-    expect(entries).toHaveLength(120);
+    expect(entries).toHaveLength(120 + tiktokLiveGuideLocales.length);
 
     const obsEntries = entries.filter((entry) =>
       /\/obs-countdown-timer$/.test(entry.url),

@@ -16,6 +16,7 @@ describe("StreamLiveTimerTool", () => {
     (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT =
       true;
     window.localStorage.clear();
+    window.sessionStorage.clear();
     container = document.createElement("div");
     document.body.append(container);
     root = createRoot(container);
@@ -36,6 +37,7 @@ describe("StreamLiveTimerTool", () => {
     delete window.gtag;
     vi.unstubAllEnvs();
     vi.clearAllMocks();
+    vi.restoreAllMocks();
   });
 
   function copyButton(): HTMLButtonElement {
@@ -290,5 +292,238 @@ describe("StreamLiveTimerTool", () => {
         });
       }
     }
+  });
+
+  async function renderAt(path: string): Promise<URL> {
+    window.history.replaceState({}, "", path);
+    await act(async () => {
+      root.render(
+        <StreamLiveTimerTool
+          key={path}
+          locale="en"
+          pagePath="/stream-timer"
+          defaultTemplateId="twitch-neon"
+          labels={getStreamToolUiLabels("en")}
+        />,
+      );
+    });
+    return new URL(linkInput().value);
+  }
+
+  function stubNavigation(type: NavigationTimingType, loadedPath: string) {
+    vi.spyOn(performance, "getEntriesByType").mockReturnValue([
+      {
+        type,
+        name: new URL(loadedPath, window.location.origin).href,
+      } as unknown as PerformanceEntry,
+    ]);
+  }
+
+  /** Loads a document the browser way: the old tree goes without unmounting. */
+  async function loadAt(
+    path: string,
+    type: NavigationTimingType,
+    loadedPath = path,
+  ): Promise<URL> {
+    const stored = { ...window.sessionStorage };
+    await act(async () => root.unmount());
+    Object.entries(stored).forEach(([key, value]) =>
+      window.sessionStorage.setItem(key, value),
+    );
+    root = createRoot(container);
+    stubNavigation(type, loadedPath);
+    return renderAt(path);
+  }
+
+  const reloadAt = (path: string) => loadAt(path, "reload");
+
+  const look = (link: URL) =>
+    ["template", "size", "bg", "duration"].map((key) => link.searchParams.get(key));
+
+  async function pickStyle(name: string) {
+    await act(async () => {
+      [...container.querySelectorAll("button")]
+        .find((button) => button.textContent === name)!
+        .click();
+    });
+  }
+
+  it("opens in portrait with ?size=portrait-1080 and reports only the path", async () => {
+    const link = await renderAt("/stream-timer?size=portrait-1080");
+    expect(look(link)).toEqual(["twitch-neon", "portrait-1080", "transparent", "300"]);
+
+    await act(async () => {
+      copyButton().click();
+    });
+    const copied = vi
+      .mocked(window.pvuv!)
+      .mock.calls.find(([, event]) => event === "live_link_copied");
+    expect(copied?.[2]).toMatchObject({
+      templateId: "twitch-neon",
+      resolution: "portrait-1080",
+      sourcePath: "/stream-timer",
+    });
+  });
+
+  it("ignores every other ?size= value and ?template=", async () => {
+    const baseline = (await renderAt("/stream-timer")).href;
+    for (const query of [
+      "size=",
+      "size=nope",
+      "size=landscape-720",
+      "size=PORTRAIT-1080",
+      "template=vertical-stream",
+    ]) {
+      expect((await renderAt(`/stream-timer?${query}`)).href).toBe(baseline);
+    }
+  });
+
+  async function pickSize(size: string) {
+    const select = container.querySelector("select")!;
+    await act(async () => {
+      select.value = size;
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+  }
+
+  const currentLook = () => look(new URL(linkInput().value)).slice(0, 2);
+
+  it("keeps portrait for every style until the user changes the size, also after a reload", async () => {
+    const path = "/stream-timer?size=portrait-1080";
+    await renderAt(path);
+    for (const [name, id] of [
+      ["OBS Starting Soon", "obs-starting-soon"],
+      ["OBS Break Timer", "obs-break-timer"],
+      ["Clean Corner", "clean-corner"],
+      ["Vertical Stream", "vertical-stream"],
+      ["Twitch Neon", "twitch-neon"],
+      ["Center Mono", "center-mono"],
+    ]) {
+      await pickStyle(name);
+      expect(currentLook()).toEqual([id, "portrait-1080"]);
+    }
+    await reloadAt(path);
+    expect(currentLook()).toEqual(["center-mono", "portrait-1080"]);
+    await pickStyle("Clean Corner");
+    expect(currentLook()).toEqual(["clean-corner", "portrait-1080"]);
+
+    await pickSize("landscape-1080");
+    expect(currentLook()).toEqual(["clean-corner", "landscape-1080"]);
+    await reloadAt(path);
+    expect(currentLook()).toEqual(["clean-corner", "landscape-1080"]);
+  });
+
+  it("uses each style's own size without the parameter, as before", async () => {
+    await renderAt("/stream-timer");
+    await pickStyle("Center Mono");
+    expect(currentLook()).toEqual(["center-mono", "landscape-720"]);
+    await pickStyle("Vertical Stream");
+    expect(currentLook()).toEqual(["vertical-stream", "portrait-1080"]);
+  });
+
+  it("opens in portrait again on a reload without changes and on a new visit", async () => {
+    const path = "/stream-timer?size=portrait-1080";
+    await renderAt(path);
+    expect((await reloadAt(path)).searchParams.get("size")).toBe("portrait-1080");
+
+    await pickStyle("Center Mono");
+    await act(async () => root.unmount());
+    root = createRoot(container);
+    expect(look(await renderAt(path)).slice(0, 2)).toEqual([
+      "twitch-neon",
+      "portrait-1080",
+    ]);
+  });
+
+  it("stores nothing without the parameter", async () => {
+    await renderAt("/stream-timer");
+    await pickStyle("Center Mono");
+    expect(window.sessionStorage).toHaveLength(0);
+  });
+
+  describe("with ?size=portrait-1080, whatever came before", () => {
+    const path = "/stream-timer?size=portrait-1080";
+
+    it("forgets a size left by a full page change, also on the next reload", async () => {
+      await renderAt(path);
+      await pickSize("landscape-720");
+      await loadAt(path, "navigate");
+      expect(currentLook()).toEqual(["twitch-neon", "portrait-1080"]);
+      await reloadAt(path);
+      expect(currentLook()).toEqual(["twitch-neon", "portrait-1080"]);
+    });
+
+    it("forgets it too when another page was reloaded and a link led here", async () => {
+      await renderAt(path);
+      await pickSize("landscape-720");
+      await loadAt(path, "reload", "/guides/add-countdown-to-tiktok-live");
+      expect(currentLook()).toEqual(["twitch-neon", "portrait-1080"]);
+    });
+
+    it.each([
+      ["size, then style", ["size", "style"]],
+      ["style, then size", ["style", "size"]],
+    ])("keeps both choices over reloads (%s)", async (_name, order) => {
+      await renderAt(path);
+      for (const change of order) {
+        await (change === "size"
+          ? pickSize("landscape-1080")
+          : pickStyle("Center Mono"));
+      }
+      for (let reload = 0; reload < 2; reload += 1) {
+        await reloadAt(path);
+        expect(currentLook()).toEqual(["center-mono", "landscape-1080"]);
+      }
+    });
+
+    it("keeps a size change that came without a style change", async () => {
+      await renderAt(path);
+      await pickSize("landscape-720");
+      await reloadAt(path);
+      expect(currentLook()).toEqual(["twitch-neon", "landscape-720"]);
+    });
+
+    it("keeps the last size after a change back to portrait", async () => {
+      await renderAt(path);
+      await pickSize("landscape-720");
+      await reloadAt(path);
+      await pickSize("portrait-1080");
+      await pickStyle("Clean Corner");
+      await reloadAt(path);
+      expect(currentLook()).toEqual(["clean-corner", "portrait-1080"]);
+    });
+
+    it("ignores a stored choice it does not know", async () => {
+      await renderAt(path);
+      await pickStyle("Center Mono");
+      const [key] = Object.keys(window.sessionStorage);
+      for (const value of [
+        "{",
+        "null",
+        '{"templateId":"center-mono","resolutionPresetId":"landscape-2160"}',
+        '{"templateId":"luxury-event","resolutionPresetId":"portrait-1080"}',
+      ]) {
+        window.sessionStorage.setItem(key, value);
+        await reloadAt(path);
+        expect(currentLook()).toEqual(["twitch-neon", "portrait-1080"]);
+      }
+    });
+
+    it("does not carry a choice over to the page without the parameter", async () => {
+      await renderAt(path);
+      await pickStyle("Center Mono");
+      await loadAt("/stream-timer", "navigate");
+      expect(currentLook()).toEqual(["twitch-neon", "landscape-1080"]);
+    });
+
+    it("keeps the background the user picked when the style changes", async () => {
+      await renderAt(path);
+      await pickStyle(getStreamToolUiLabels("en").solidLabel);
+      await pickStyle("Center Mono");
+      expect(new URL(linkInput().value).searchParams.get("bg")).not.toBe(
+        "transparent",
+      );
+      expect(currentLook()).toEqual(["center-mono", "portrait-1080"]);
+    });
   });
 });

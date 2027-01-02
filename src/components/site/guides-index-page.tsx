@@ -9,12 +9,16 @@ import {
   type GuideSlug,
 } from "@/content/guides";
 import type { RootPageContent } from "@/content/root/types";
+import { getTiktokLiveGuideCopy } from "@/content/tiktok-live-guide";
 import { buildLocalizedPath } from "@/lib/i18n";
 import { publicationConfig } from "@/lib/publication";
 import {
   GUIDE_SLUGS,
+  isTiktokLiveGuideLocale,
   secondaryContentLocales,
   siteConfig,
+  TIKTOK_LIVE_GUIDE_PATH,
+  TIKTOK_LIVE_GUIDE_REVIEWED_AT,
 } from "@/lib/site";
 import {
   buildFooterNavigation,
@@ -31,24 +35,50 @@ type GuidesIndexPageProps = {
   locale: GuideContentLocale;
 };
 
+type GuidePath = `/guides/${GuideSlug}` | typeof TIKTOK_LIVE_GUIDE_PATH;
+
+type GuideCard = {
+  path: GuidePath;
+  title: string;
+  description: string;
+  reviewedAt: string;
+};
+
 const guideGroups: readonly {
   id: "stream" | "edit" | "master";
-  slugs: readonly GuideSlug[];
+  paths: readonly GuidePath[];
 }[] = [
   {
     id: "stream",
-    slugs: ["add-countdown-to-obs", "transparent-overlay-for-twitch"],
+    paths: [
+      "/guides/add-countdown-to-obs",
+      "/guides/transparent-overlay-for-twitch",
+      TIKTOK_LIVE_GUIDE_PATH,
+    ],
   },
   {
     id: "edit",
-    slugs: [
-      "add-countdown-to-premiere",
-      "add-countdown-to-davinci-resolve",
-      "add-countdown-to-final-cut-pro",
+    paths: [
+      "/guides/add-countdown-to-premiere",
+      "/guides/add-countdown-to-davinci-resolve",
+      "/guides/add-countdown-to-final-cut-pro",
     ],
   },
-  { id: "master", slugs: ["png-to-prores"] },
+  { id: "master", paths: ["/guides/png-to-prores"] },
 ];
+
+function buildTiktokLiveGuideCard(locale: GuideContentLocale): GuideCard | null {
+  if (!isTiktokLiveGuideLocale(locale)) {
+    return null;
+  }
+  const copy = getTiktokLiveGuideCopy(locale);
+  return {
+    path: TIKTOK_LIVE_GUIDE_PATH,
+    title: copy.h1,
+    description: copy.description,
+    reviewedAt: TIKTOK_LIVE_GUIDE_REVIEWED_AT,
+  };
+}
 
 export function GuidesIndexPage({ chrome, locale }: GuidesIndexPageProps) {
   const isChinese = locale === "zh-hans";
@@ -96,10 +126,17 @@ export function GuidesIndexPage({ chrome, locale }: GuidesIndexPageProps) {
         reviewed: "Reviewed",
       };
 
-  const guides = GUIDE_SLUGS.map((slug) => ({
-    slug,
-    content: getGuidePageContent(locale, slug).guide,
-  }));
+  const guides: GuideCard[] = GUIDE_SLUGS.map((slug) => {
+    const { title, description, reviewedAt } = getGuidePageContent(
+      locale,
+      slug,
+    ).guide;
+    return { path: `/guides/${slug}`, title, description, reviewedAt };
+  });
+  const tiktokLiveGuide = buildTiktokLiveGuideCard(locale);
+  if (tiktokLiveGuide) {
+    guides.push(tiktokLiveGuide);
+  }
   const pagePath = buildLocalizedPath("/guides", locale);
   const pageUrl = new URL(pagePath, siteConfig.url).toString();
   const headerNavItems = buildPrimaryNavigation(locale, chrome);
@@ -107,11 +144,11 @@ export function GuidesIndexPage({ chrome, locale }: GuidesIndexPageProps) {
   const itemListJsonLd = buildItemListJsonLd({
     name: copy.heading,
     description: copy.lead,
-    items: guides.map(({ slug, content }) => ({
-      name: content.title,
-      description: content.description,
+    items: guides.map(({ path, title, description }) => ({
+      name: title,
+      description,
       url: new URL(
-        buildLocalizedPath(`/guides/${slug}`, locale),
+        buildLocalizedPath(path, locale),
         siteConfig.url,
       ).toString(),
     })),
@@ -211,11 +248,11 @@ export function GuidesIndexPage({ chrome, locale }: GuidesIndexPageProps) {
                   </h2>
                 </div>
                 <div className="mt-5 grid gap-5 lg:grid-cols-3">
-                  {group.slugs.map((slug) => {
-                    const guide = getGuidePageContent(locale, slug).guide;
-                    return (
+                  {guides
+                    .filter((guide) => group.paths.includes(guide.path))
+                    .map((guide) => (
                       <article
-                        key={slug}
+                        key={guide.path}
                         className="cyber-panel-muted cyber-chamfer flex h-full flex-col px-5 py-5"
                       >
                         <div className="flex items-center justify-between gap-3 font-mono text-[9px] uppercase tracking-[0.2em] text-muted-foreground">
@@ -231,15 +268,14 @@ export function GuidesIndexPage({ chrome, locale }: GuidesIndexPageProps) {
                           {guide.description}
                         </p>
                         <Link
-                          href={buildLocalizedPath(`/guides/${slug}`, locale)}
+                          href={buildLocalizedPath(guide.path, locale)}
                           className="mt-6 inline-flex min-h-10 items-center justify-between border-t border-border/60 pt-4 font-mono text-[10px] uppercase tracking-[0.22em] text-tertiary transition-colors hover:text-primary"
                         >
                           <span>{copy.open}</span>
                           <span aria-hidden="true">→</span>
                         </Link>
                       </article>
-                    );
-                  })}
+                    ))}
                 </div>
               </section>
             ))}

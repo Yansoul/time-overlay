@@ -42,6 +42,7 @@ import {
   buildSitemapEntries,
   STOPWATCH_OVERLAY_PATH,
   SUBATHON_TIMER_PATH,
+  tiktokLiveGuideLocales,
 } from "@/lib/site";
 
 const FORBIDDEN_DASH_PATTERN = /[\u2013\u2014]|——/;
@@ -230,9 +231,9 @@ describe("TM-12 SEO, copy redlines, discovery files, and cross-links", () => {
     }
   });
 
-  it("expands sitemap.xml to exactly 120 URLs, updates /llms.txt, and preserves robots.txt Disallow rules", () => {
+  it("expands sitemap.xml, updates /llms.txt, and preserves robots.txt Disallow rules", () => {
     const entries = buildSitemapEntries();
-    expect(entries).toHaveLength(120);
+    expect(entries).toHaveLength(120 + tiktokLiveGuideLocales.length);
 
     const subathonEntry = entries.find(
       (e) => e.url === "https://timeoverlay.co/subathon-timer",

@@ -15,6 +15,7 @@ import { getStreamToolPageCopy } from "@/content/stream-tools";
 import { STAGE_TOOL_SLUGS, stageToolPages } from "@/content/stage-tools/en";
 import { stopwatchOverlayEnCopy } from "@/content/stopwatch-overlay/en";
 import { subathonTimerEnCopy } from "@/content/subathon-timer/en";
+import { getTiktokLiveGuideCopy } from "@/content/tiktok-live-guide";
 import {
   buildLocalizedPath,
   defaultLocale,
@@ -23,8 +24,10 @@ import {
 import {
   COMPARE_SLUGS,
   GUIDE_SLUGS,
+  isTiktokLiveGuideLocale,
   siteConfig,
   streamToolPublishedLocales,
+  TIKTOK_LIVE_GUIDE_PATH,
 } from "@/lib/site";
 import { buildStreamToolPath } from "@/lib/site-navigation";
 
@@ -104,6 +107,11 @@ export function buildLlmsTxt(locale: EnabledLocale = defaultLocale): string {
       const guide = guideContent.guides[slug];
       return `- [${guide.title}](${abs(localized(`/guides/${slug}`))}): ${guide.description} Markdown: ${abs(localizedMarkdown(`/guides/${slug}`))}`;
     }),
+    ...(isTiktokLiveGuideLocale(locale)
+      ? [
+          `- [${getTiktokLiveGuideCopy(locale).h1}](${abs(localized(TIKTOK_LIVE_GUIDE_PATH))}): ${getTiktokLiveGuideCopy(locale).description} Markdown: ${abs(localizedMarkdown(TIKTOK_LIVE_GUIDE_PATH))}`,
+        ]
+      : []),
     "",
     locale === "zh-hans"
       ? "## 多语言直播计时器"
